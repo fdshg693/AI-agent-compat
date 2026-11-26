@@ -27,6 +27,7 @@ agent-logs show claude:1a2b3c --kind tool_call --json --raw
 agent-logs search "uv sync"                     # 本文とツール呼び出しの横断検索（大文字小文字を区別しない）
 agent-logs search "Edit|Write" -e --kind tool_call --since 3d
 agent-logs stats --by model --since 30d         # 集計（tool / project / model / day / month / source / tool-name）
+agent-logs export --since 7d --tool claude      # 選んだセッションの全文を NDJSON で標準出力へ（外部へは送らない）
 ```
 
 ### 共通フィルタ
@@ -40,6 +41,8 @@ agent-logs stats --by model --since 30d         # 集計（tool / project / mode
 | `--json`                     | 一覧系（`sources`・`sessions`・`show`・`search`）は NDJSON、`stats` は JSON 1 個       |
 
 `search` はマッチの前後だけを出す（`--width`、既定 120 文字）。全文は `show` で、元のレコードは `show --json --raw` で見る。ヒットが無いと終了コード 1。
+
+`export` は選んだセッションを、セッション行のあとにそのイベント行が続く NDJSON で標準出力へ流す。外部へは送らない。`--since` / `--until` はセッションの開始・終了での選別だけで、選ばれたセッションのイベントは先頭からすべて出す。警告が 1 件でも出ると終了コード 2（他のサブコマンドは警告でも 0 のまま）。出力先が閉じたときは 0。
 
 各ツールの読み取りに失敗しても、警告を stderr に出して他のツールは続ける。
 
