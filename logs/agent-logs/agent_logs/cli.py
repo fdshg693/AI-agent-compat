@@ -1,9 +1,10 @@
-"""``agent-logs``: read-only search and stats over local AI coding agent logs.
+"""``agent-logs``: read-only search, stats, and export over local AI coding agent logs.
 
-Subcommands: sources / sessions / show / search / stats. Human tables by default;
-``--json`` emits NDJSON for list-like output (sources, sessions, show, search) and
-one JSON object for ``stats``. Adapter problems go to stderr as warnings and never
-abort the other tools.
+Subcommands: sources / sessions / show / search / stats / export. Human tables by
+default; ``--json`` emits NDJSON for list-like output (sources, sessions, show,
+search) and one JSON object for ``stats``. ``export`` is always NDJSON and does not
+upload. Adapter problems go to stderr as warnings and never abort the other tools.
+``export`` exits 2 when any warning was reported.
 """
 
 from __future__ import annotations
@@ -89,6 +90,24 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("stats", help="aggregate counts / tokens / cost")
     _common(p)
     p.add_argument("--by", choices=GROUP_KEYS, default="tool", help="group key (default tool)")
+
+    p = sub.add_parser(
+        "export",
+        help="stream selected sessions and all of their events as NDJSON (no upload)",
+    )
+    g = p.add_argument_group("filters")
+    g.add_argument("--tool", type=_tools_arg, help=f"comma list: {','.join(TOOL_NAMES)}")
+    g.add_argument(
+        "--since",
+        type=_time_arg,
+        help="keep sessions that end at or after this time; events inside them are not cut",
+    )
+    g.add_argument(
+        "--until",
+        type=_time_arg,
+        help="keep sessions that start at or before this time; events inside them are not cut",
+    )
+    g.add_argument("--project", help="case-insensitive substring of the project path")
     return parser
 
 
@@ -107,14 +126,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         project=getattr(args, "project", None),
         role=getattr(args, "role", None),
     )
+    pipe_closed = False
     try:
         code = _COMMANDS[args.command](args, adapters, filters)
     except BrokenPipeError:
+        # A consumer that only counts bytes may close the pipe early.
+        pipe_closed = True
         code = 0
     except KeyboardInterrupt:
         code = 130
-    for msg in load_errors + [w for a in adapters for w in a.warnings]:
+    warnings = load_errors + [w for a in adapters for w in a.warnings]
+    for msg in warnings:
         print(f"warning: {msg}", file=sys.stderr)
+    # search and the other commands stay 0 when an adapter warns. export does not,
+    # so a later upload can refuse to advance its cursor on a partial read.
+    if args.command == "export" and warnings and not pipe_closed and code == 0:
+        return 2
     return code
 
 
@@ -306,12 +333,32 @@ def cmd_stats(args, adapters, f: Filters) -> int:
     return 0
 
 
+def cmd_export(_args, adapters, f: Filters) -> int:
+    """One session line, then that session's events, without buffering the rest.
+
+    ``--since`` / ``--until`` select sessions only. Events are not cut by time,
+    so a session that spans the cutoff still starts at its first event.
+    """
+    by_name = {a.name: a for a in adapters}
+    for session in iter_sessions(adapters, f):
+        _emit({"record": "session", **session.to_dict()})
+        for event in iter_events(by_name[session.tool], session):
+            _emit({"record": "event", **event.to_dict()})
+    return 0
+
+
+def _emit(item: dict) -> None:
+    sys.stdout.write(json.dumps(item, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
 _COMMANDS = {
     "sources": cmd_sources,
     "sessions": cmd_sessions,
     "show": cmd_show,
     "search": cmd_search,
     "stats": cmd_stats,
+    "export": cmd_export,
 }
 
 # ---------------------------------------------------------------- formatting

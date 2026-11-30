@@ -13,12 +13,14 @@ meta:
   requires_skills: claude-logs-investigate, cursor-logs, cline-logs, kilo-logs, antigravity-logs, codex-logs
   status: experimental
   description: no description
-  version: 1.0.0
+  version: 1.0.1
 ---
 
 # agent-logs CLI の使い方
 
 `agent-logs` は各 AI コーディングツールのローカルログを共通の形（Session / Event）に揃えて、一覧・検索・集計する読み取り専用の CLI。ログを書き換えず、外部へ送らない。インデックスを持たず毎回走査する。
+
+`export` は正規化した Session / Event を手元の NDJSON として標準出力へ流すだけで、外部へは送らない。
 
 フラグの正本は `agent-logs <subcommand> --help`。オプション表はこのスキルに転記しない。
 
