@@ -16,6 +16,7 @@ import shutil
 
 import pytest
 
+from agent_tooling.adapters.antigravity import notify as antigravity_notify
 from agent_tooling.adapters.claude import notify as claude_notify
 from agent_tooling.adapters.codex import notify as codex_notify
 from agent_tooling.adapters.kilo import notify as kilo_notify
@@ -35,7 +36,7 @@ def calls(monkeypatch):
         recorded.append(("remove", args, kwargs))
         return {"ok": True, "mode": "fake"}
 
-    for module in (claude_notify, codex_notify, kilo_notify):
+    for module in (claude_notify, codex_notify, kilo_notify, antigravity_notify):
         monkeypatch.setattr(module, "notify_post", post)
         monkeypatch.setattr(module, "notify_remove", remove)
     return recorded
@@ -287,6 +288,9 @@ def _run_generated(
     env = os.environ.copy()
     # ヘルパー（~/Library/...）を見つけさせない。通知を出さないイベントだけを流す
     env["HOME"] = str(tmp_path)
+    # Antigravity の印のファイル（一時ディレクトリ）も実環境に作らない
+    for key in ("TMP", "TEMP", "TMPDIR"):
+        env[key] = str(tmp_path)
     return subprocess.run(
         [sys.executable, str(GENERATED / agent / "notify.py")],
         input=stdin,
@@ -451,3 +455,331 @@ def test_kilo_ts_sidecar_behaviour():
         timeout=120,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+# ---------------------------------------------------------------------------
+# Antigravity
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def ag_tmp(monkeypatch, tmp_path):
+    """印のファイルを一時ディレクトリに置く。"""
+    monkeypatch.setattr(antigravity_notify.tempfile, "gettempdir", lambda: str(tmp_path))
+    return tmp_path
+
+
+def _ag(event: str, **extra) -> dict:
+    return {
+        "hookEventName": event,
+        "conversationId": "conv1",
+        "rootConversationId": "conv1",
+        "cwd": "/work/proj",
+        **extra,
+    }
+
+
+def _ag_tool(event: str, name: str, args: dict | None = None, **extra) -> dict:
+    return _ag(event, toolCall={"name": name, "args": args or {}, "id": "call_1"}, **extra)
+
+
+def _ag_stop(reason: str = "NO_TOOL_CALL", *, idle: bool = True, **extra) -> dict:
+    return _ag("Stop", terminationReason=reason, fullyIdle=idle, executionNum=0, **extra)
+
+
+def _transcript(tmp_path: Path, *steps, raw: str = "") -> str:
+    path = tmp_path / "transcript_full.jsonl"
+    lines = [json.dumps(step, ensure_ascii=False) for step in steps]
+    path.write_text("\n".join(lines) + "\n" + raw, encoding="utf-8")
+    return str(path)
+
+
+def _mark(name: str = "conv1", suffix: str = "") -> Path:
+    path = antigravity_notify.mark_path(name, suffix)
+    assert path is not None
+    return path
+
+
+QUESTION_ARGS = {"questions": [{"question": "好きな色は？", "options": ["赤"]}, {"question": "次"}]}
+PLAN_ARGS = {"ArtifactMetadata": {"RequestFeedback": True, "Summary": "s"}, "Content": "# plan"}
+
+
+@pytest.mark.parametrize(
+    ("payload", "title", "body", "sound"),
+    [
+        (
+            _ag_tool("PreToolUse", "ask_question", QUESTION_ARGS),
+            "❓ 質問 [proj]",
+            "好きな色は？",
+            "Glass",
+        ),
+        (_ag_tool("PreToolUse", "ask_question"), "❓ 質問 [proj]", "回答が必要です", "Glass"),
+        (
+            _ag_stop("ERROR", error="boom"),
+            "⚠️ エラー [proj]",
+            "boom",
+            "Glass",
+        ),
+        (_ag_stop("ERROR", error=""), "⚠️ エラー [proj]", "エラーで停止しました", "Glass"),
+        (
+            _ag_stop("MAX_INVOCATIONS"),
+            "⚠️ 上限で停止 [proj]",
+            "MAX_INVOCATIONS",
+            "Glass",
+        ),
+        (
+            _ag_stop("MAX_TOKEN_BUDGET_EXCEEDED"),
+            "⚠️ 上限で停止 [proj]",
+            "MAX_TOKEN_BUDGET_EXCEEDED",
+            "Glass",
+        ),
+        (_ag_stop(), "✅ 完了 [proj]", "応答が完了しました", "Hero"),
+    ],
+)
+def test_antigravity_posts(calls, ag_tmp, payload, title, body, sound):
+    result = antigravity_notify.handle(payload)
+    assert result["action"] == "post"
+    ((kind, args, kwargs),) = calls
+    assert kind == "post"
+    assert args == (title, "/work/proj", body)
+    assert kwargs["sound"] == sound
+    assert kwargs["notification_id"] == "conv1"
+    assert kwargs["timeout"] == 2.0
+    assert kwargs["helper_app"].name == "AntigravityNotify.app"
+    assert _mark().is_file()
+
+
+def test_antigravity_stop_body_is_last_planner_response(calls, ag_tmp):
+    transcript = _transcript(
+        ag_tmp,
+        {"step_index": 0, "type": "USER_INPUT", "content": "hi"},
+        {"step_index": 1, "type": "PLANNER_RESPONSE", "content": "前の応答"},
+        {"step_index": 2, "type": "PLANNER_RESPONSE", "content": "最後の応答"},
+        {"step_index": 3, "type": "PLANNER_RESPONSE", "content": "  "},
+        {"step_index": 4, "type": "SYSTEM_MESSAGE", "content": "sys"},
+        raw="{broken\n",
+    )
+    antigravity_notify.handle(_ag_stop(transcriptPath=transcript))
+    assert calls[0][1][2] == "最後の応答"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [None, "", "not json\n[]\n", json.dumps({"type": "USER_INPUT", "content": "x"}) + "\n"],
+)
+def test_antigravity_last_response_missing(ag_tmp, content):
+    if content is None:
+        path = str(ag_tmp / "missing.jsonl")
+    else:
+        path = ag_tmp / "t.jsonl"
+        path.write_text(content, encoding="utf-8")
+    assert antigravity_notify.last_response(str(path)) == ""
+    assert antigravity_notify.last_response("") == ""
+
+
+def test_antigravity_last_response_reads_only_the_tail(ag_tmp, monkeypatch):
+    monkeypatch.setattr(antigravity_notify, "TRANSCRIPT_TAIL_BYTES", 200)
+    big = {"type": "PLANNER_RESPONSE", "content": "古い" + "x" * 500}
+    last = {"type": "PLANNER_RESPONSE", "content": "最後"}
+    path = _transcript(ag_tmp, big, last)
+    assert antigravity_notify.last_response(path) == "最後"
+    # 末尾に収まらない 1 行は諦める（途中から読んだ行は捨てる）
+    path = _transcript(ag_tmp, big)
+    assert antigravity_notify.last_response(path) == ""
+
+
+def test_antigravity_post_without_ok_does_not_mark(ag_tmp, monkeypatch):
+    monkeypatch.setattr(
+        antigravity_notify, "notify_post", lambda *a, **k: {"ok": False, "mode": "unsupported"}
+    )
+    monkeypatch.setattr(antigravity_notify, "notify_remove", lambda *a, **k: {"ok": False})
+    assert antigravity_notify.handle(_ag_stop())["action"] == "post"
+    assert not _mark().exists()
+    # 印が無いので、次の PreInvocation は何もしない
+    assert antigravity_notify.handle(_ag("PreInvocation", invocationNum=0)) == {"action": "none"}
+
+
+def test_antigravity_plan_review(calls, ag_tmp):
+    assert antigravity_notify.handle(_ag_tool("PreToolUse", "write_file", PLAN_ARGS)) == {
+        "action": "none"
+    }
+    assert calls == []
+    assert _mark(suffix=".review").is_file()
+    # 実行の途中のモデル呼び出しでは印がまだ無いので消さない
+    assert antigravity_notify.handle(_ag("PreInvocation", invocationNum=1)) == {"action": "none"}
+    transcript = _transcript(ag_tmp, {"type": "PLANNER_RESPONSE", "content": "プランです"})
+    antigravity_notify.handle(_ag_stop(transcriptPath=transcript))
+    ((kind, args, kwargs),) = calls
+    assert args == ("📋 プラン確認待ち [proj]", "/work/proj", "プランです")
+    assert kwargs["sound"] == "Glass"
+    assert not _mark(suffix=".review").exists()
+    # 次の完了は普通の完了
+    antigravity_notify.handle(_ag_stop())
+    assert calls[-1][1][0] == "✅ 完了 [proj]"
+
+
+def test_antigravity_plan_review_mark_is_consumed_by_any_idle_stop(calls, ag_tmp):
+    antigravity_notify.handle(_ag_tool("PreToolUse", "write_file", PLAN_ARGS))
+    antigravity_notify.handle(_ag_stop("ERROR", error="e"))
+    assert not _mark(suffix=".review").exists()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"Content": "x"},
+        {"ArtifactMetadata": {"RequestFeedback": False}},
+        {"ArtifactMetadata": "x"},
+    ],
+)
+def test_antigravity_write_file_without_feedback_does_nothing(calls, ag_tmp, args):
+    assert antigravity_notify.handle(_ag_tool("PreToolUse", "write_file", args)) == {
+        "action": "none"
+    }
+    assert not _mark(suffix=".review").exists()
+
+
+def test_antigravity_not_fully_idle_stop_keeps_review_mark(calls, ag_tmp):
+    antigravity_notify.handle(_ag_tool("PreToolUse", "write_file", PLAN_ARGS))
+    assert antigravity_notify.handle(_ag_stop(idle=False)) == {"action": "none"}
+    assert _mark(suffix=".review").is_file()
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        _ag_tool("PostToolUse", "ask_question", QUESTION_ARGS, result="A1: 赤", error=""),
+        _ag_stop("USER_CANCELED"),
+        _ag_stop("USER_CANCELED", idle=False),
+    ],
+)
+def test_antigravity_removes(calls, ag_tmp, payload):
+    _mark().parent.mkdir(parents=True, exist_ok=True)
+    _mark().touch()
+    _mark(suffix=".review").touch()
+    assert antigravity_notify.handle(payload)["action"] == "remove"
+    ((kind, args, kwargs),) = calls
+    assert (kind, args) == ("remove", ("conv1",))
+    assert kwargs["timeout"] == 2.0
+    assert kwargs["helper_app"].name == "AntigravityNotify.app"
+    assert not _mark().exists()
+
+
+def test_antigravity_pre_invocation_removes_only_with_mark(calls, ag_tmp):
+    payload = _ag("PreInvocation", invocationNum=0, initialNumSteps=3)
+    assert antigravity_notify.handle(payload) == {"action": "none"}
+    assert calls == []
+    antigravity_notify.handle(_ag_tool("PreToolUse", "ask_question", QUESTION_ARGS))
+    assert _mark().is_file()
+    assert antigravity_notify.handle(payload)["action"] == "remove"
+    assert not _mark().exists()
+    assert antigravity_notify.handle(payload) == {"action": "none"}
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        _ag_tool("PreToolUse", "ask_question", QUESTION_ARGS, conversationId="child"),
+        _ag_tool("PreToolUse", "write_file", PLAN_ARGS, conversationId="child"),
+        _ag_stop(conversationId="child"),
+        _ag_stop("USER_CANCELED", conversationId="child"),
+        _ag("PreInvocation", invocationNum=0, conversationId="child"),
+    ],
+)
+def test_antigravity_ignores_child_conversations(calls, ag_tmp, payload):
+    _mark().parent.mkdir(parents=True, exist_ok=True)
+    _mark().touch()
+    assert antigravity_notify.handle(payload) == {"action": "none"}
+    assert calls == []
+    assert not _mark(suffix=".review").exists()
+    assert not _mark("child").exists()
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        _ag_tool("PreToolUse", "run_command", {"CommandLine": "dir"}),
+        _ag_tool("PostToolUse", "run_command", result="ok"),
+        _ag_stop(idle=False),
+        _ag_stop("TERMINAL_STEP_TYPE"),
+        _ag_stop("INJECTED_RESPONSE"),
+        _ag_stop("SOMETHING_NEW"),
+        _ag("SessionStart"),
+        _ag("PostInvocation", invocationNum=0),
+        {"conversationId": "conv1"},
+    ],
+)
+def test_antigravity_ignores_other_events(calls, ag_tmp, payload):
+    assert antigravity_notify.handle(payload) == {"action": "none"}
+    assert calls == []
+
+
+def test_antigravity_identifier_falls_back_to_conversation_id(calls, ag_tmp):
+    payload = _ag_stop()
+    del payload["rootConversationId"]
+    antigravity_notify.handle(payload)
+    assert calls[0][2]["notification_id"] == "conv1"
+
+
+def test_antigravity_cwd_falls_back_to_workspace(calls, ag_tmp):
+    antigravity_notify.handle(_ag_stop(cwd="", workspacePaths=["/ws/other"]))
+    assert calls[0][1][:2] == ("✅ 完了 [other]", "/ws/other")
+
+
+def test_antigravity_mark_path_sanitizes_id(ag_tmp):
+    assert _mark("../a b/c").name == "abc"
+    assert antigravity_notify.mark_path("../") is None
+
+
+@pytest.mark.parametrize(
+    ("payload", "event"),
+    [
+        ({"toolCall": {"name": "x"}, "stepIdx": 1}, "PreToolUse"),
+        ({"toolCall": {"name": "x"}, "result": "", "error": ""}, "PostToolUse"),
+        ({"invocationNum": 0}, "PreInvocation"),
+        ({"fullyIdle": True, "error": ""}, "Stop"),
+        ({"terminationReason": "NO_TOOL_CALL"}, "Stop"),
+        ({"conversationId": "c"}, ""),
+        ({"hookEventName": "Stop", "toolCall": {}}, "Stop"),
+    ],
+)
+def test_antigravity_event_name(payload, event):
+    assert antigravity_notify.event_name(payload) == event
+
+
+@pytest.mark.parametrize(
+    ("event", "output"),
+    [
+        ("PreToolUse", {"decision": "allow"}),
+        ("", {"decision": "allow"}),
+        ("PostToolUse", {}),
+        ("PreInvocation", {}),
+        ("Stop", {}),
+    ],
+)
+def test_antigravity_output(event, output):
+    assert antigravity_notify.output_for(event) == output
+
+
+@pytest.mark.parametrize(
+    ("stdin", "stdout"),
+    [
+        (json.dumps(_ag("PreInvocation", invocationNum=0)), {}),
+        (json.dumps(_ag_stop(idle=False)), {}),
+        (json.dumps(_ag_stop("TERMINAL_STEP_TYPE")), {}),
+        (json.dumps(_ag_tool("PreToolUse", "run_command")), {"decision": "allow"}),
+        (
+            json.dumps(_ag_tool("PreToolUse", "ask_question", conversationId="child")),
+            {"decision": "allow"},
+        ),
+        (json.dumps(_ag_tool("PostToolUse", "run_command", result="")), {}),
+        (json.dumps({"toolCall": {"name": "run_command"}, "stepIdx": 0}), {"decision": "allow"}),
+        ("not json", {"decision": "allow"}),
+        ("[]", {"decision": "allow"}),
+    ],
+)
+def test_antigravity_generated_prints_one_json_and_exits_zero(stdin, stdout, tmp_path):
+    result = _run_generated(stdin, tmp_path, "antigravity")
+    assert result.returncode == 0
+    assert json.loads(result.stdout) == stdout
+    assert result.stdout.count("\n") == 1

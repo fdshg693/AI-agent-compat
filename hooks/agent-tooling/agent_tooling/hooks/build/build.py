@@ -198,6 +198,11 @@ ENTRIES: tuple[Entry, ...] = (
         output="hooks/generated/codex/notify.py",
     ),
     Entry(
+        name="antigravity:notify",
+        source="adapters/antigravity/notify.py",
+        output="hooks/generated/antigravity/notify.py",
+    ),
+    Entry(
         name="kilo:notify",
         source="adapters/kilo/notify.py",
         output="hooks/generated/kilo/notify.py",
