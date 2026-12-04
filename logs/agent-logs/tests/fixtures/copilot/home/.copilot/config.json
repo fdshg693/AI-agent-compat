@@ -1,0 +1,11 @@
+{
+  "loggedInUsers": [
+    {
+      "login": "alice"
+    }
+  ],
+  "token": "FAKE-COPILOT-CONFIG-SECRET",
+  "trustedFolders": [
+    "C:\\work\\demo"
+  ]
+}

@@ -1,0 +1,9 @@
+{"type": "session.start", "data": {"sessionId": "00000000-0000-4000-8000-0000000000c2", "startTime": "2026-01-04T08:00:01.000Z", "selectedModel": "claude-fake-haiku", "context": {"cwd": "C:\\work\\demo"}}, "id": "e0029", "timestamp": "2026-01-04T08:00:01.000Z", "parentId": null}
+{"type": "session.context_changed", "data": {"cwd": "C:\\work\\demo\\sub", "gitRoot": "C:\\work\\demo", "branch": "dev"}, "id": "e0030", "timestamp": "2026-01-04T08:00:02.000Z", "parentId": null}
+{"type": "user.message", "data": {"content": "run the tests", "turnId": "t1"}, "id": "e0031", "timestamp": "2026-01-04T08:00:05.000Z", "parentId": null}
+{"type": "assistant.message", "data": {"content": "Running them.", "model": "claude-fake-haiku", "outputTokens": 7, "toolRequests": [], "turnId": "t1"}, "id": "e0032", "timestamp": "2026-01-04T08:00:10.000Z", "parentId": null}
+{"type": "session.usage_record", "data": {"usage": {"model": "claude-fake-haiku", "inputTokens": 500, "outputTokens": 7, "cacheReadTokens": 200, "cacheWriteTokens": 290}}, "id": "e0033", "timestamp": "2026-01-04T08:00:10.000Z", "parentId": null}
+{"type": "tool.execution_start", "data": {"toolCallId": "call-2", "toolName": "powershell", "arguments": {"command": "just test"}}, "id": "e0034", "timestamp": "2026-01-04T08:00:11.000Z", "parentId": null}
+{"type": "tool.execution_complete", "data": {"toolCallId": "call-2", "success": false, "error": {"code": "failure", "message": "exit code 1"}}, "id": "e0035", "timestamp": "2026-01-04T08:00:12.000Z", "parentId": null}
+{"type": "session.usage_record", "data": {"usage": {"model": "claude-fake-haiku", "inputTokens": 600, "outputTokens": 3, "cacheReadTokens": 490, "cacheWriteTokens": 100}}, "id": "e0036", "timestamp": "2026-01-04T08:00:13.000Z", "parentId": null}
+{"type": "assistant.mes
