@@ -80,8 +80,8 @@ def test_backend_exception_does_not_escape(monkeypatch):
 
 def test_backend_tables_cover_the_same_platforms():
     assert set(notify._SOUND_BACKENDS) == set(notify._POPUP_SPAWNERS) == {"win32", "darwin", "wsl"}
-    # 後から消せるのは macOS のヘルパー経由だけ
-    assert set(notify._POST_BACKENDS) == set(notify._REMOVE_BACKENDS) == {"darwin"}
+    # 後から消せるのは macOS のヘルパー経由と WSL のトーストだけ
+    assert set(notify._POST_BACKENDS) == set(notify._REMOVE_BACKENDS) == {"darwin", "wsl"}
     # 子プロセスで描くのは Windows だけ
     assert set(notify._POPUP_WINDOWS) <= set(notify._POPUP_SPAWNERS)
 
@@ -562,7 +562,7 @@ def test_mac_spawn_popup_ignores_windows_only_arguments(monkeypatch, helper_app,
 
 
 @pytest.mark.parametrize("platform", ["win32", "linux"])
-def test_post_and_remove_unsupported_outside_macos(monkeypatch, platform):
+def test_post_and_remove_unsupported_outside_macos_and_wsl(monkeypatch, platform):
     monkeypatch.setattr(notify.sys, "platform", platform)
     expected = {"ok": False, "mode": "unsupported", "detail": f"platform={platform}"}
     assert notify.notify_post("T", "S", "B", notification_id="sid") == expected
@@ -701,9 +701,24 @@ def test_wsl_dispatches_to_wsl_backends(monkeypatch):
     assert notify.notify_sound(None) == {"ok": True}
     assert notify.notify_sound(None, enabled=False) == {"ok": False, "mode": "disabled"}
     assert calls == [None]
-    # 抑止のボタンを持たないので抑止なし。post/remove は Windows と同じく未対応
+    # 抑止のボタンを持たないので抑止なし
     assert notify.notify_suppression(Path("."), "sid") == {"snooze": None, "mute": None}
-    assert notify.notify_post("T", "S", "B")["mode"] == "unsupported"
+    # post は本文を整形して WSL のバックエンドへ、remove は timeout を渡す
+    posted, removed = [], []
+    monkeypatch.setitem(
+        notify._POST_BACKENDS, "wsl", lambda *a, **k: posted.append((a, k)) or {"ok": True}
+    )
+    monkeypatch.setitem(
+        notify._REMOVE_BACKENDS, "wsl", lambda *a, **k: removed.append((a, k)) or {"ok": True}
+    )
+    assert notify.notify_post("T", "S", "a\n  b", sound="Glass", notification_id="sid") == {
+        "ok": True
+    }
+    assert posted == [
+        (("T", "S", "a b"), {"sound": "Glass", "notification_id": "sid", "helper_app": None})
+    ]
+    assert notify.notify_remove("sid", timeout=2) == {"ok": True}
+    assert removed == [(("sid",), {"helper_app": None, "timeout": 2})]
 
 
 def test_wsl_interop_available_checks_markers(monkeypatch, tmp_path):
@@ -791,6 +806,52 @@ def test_wsl_spawn_popup_embeds_values_as_base64(fake_powershell):
     assert '<toast duration="long">' in script and '<audio silent="true"/>' in script
     # 値は base64 でしか入らない（引用符が生で埋め込まれない）
     assert "it\u2019s" not in script and "'q'" not in script
+
+
+def test_wsl_post_shows_tagged_toast_without_expiry(fake_powershell):
+    result = notify_wsl._wsl_post(
+        "❓ 質問 [x]",
+        "~/w",
+        "it\u2019s 'q'",
+        sound="Glass",
+        notification_id="s" * 80,
+        helper_app=Path("A.app"),
+    )
+    assert result == {"ok": True, "mode": "toast"}
+    ((argv, kwargs),) = fake_powershell
+    script = _decode_command(argv)
+    assert _b64("❓ 質問 [x]") in script and _b64("~/w") in script
+    assert _b64("it\u2019s 'q'") in script and "'q'" not in script
+    assert _b64("s" * 64) in script and "$toast.Group = 'agent-tooling'" in script
+    assert "$seconds = 0" in script  # 消すまで残す
+    assert "ms-winsoundevent:Notification.Default" in script
+    assert kwargs["start_new_session"] is True
+
+
+def test_wsl_post_without_sound_is_silent(fake_powershell):
+    notify_wsl._wsl_post("T", "S", "B", notification_id="sid")
+    ((argv, _),) = fake_powershell
+    assert '<audio silent="true"/>' in _decode_command(argv)
+
+
+def test_wsl_remove_uses_history_with_same_tag_and_group(fake_powershell):
+    assert notify_wsl._wsl_remove("s" * 80, timeout=2) == {"ok": True, "mode": "toast_remove"}
+    ((argv, _),) = fake_powershell
+    script = _decode_command(argv)
+    assert "History.Remove((D '" + _b64("s" * 64) + "'), 'agent-tooling'," in script
+    assert _b64(notify_wsl._WSL_TOAST_APP_ID) in script
+
+
+def test_wsl_remove_without_id_does_nothing(fake_powershell):
+    assert notify_wsl._wsl_remove("") == {"ok": False, "mode": "no_id"}
+    assert fake_powershell == []
+
+
+def test_wsl_post_and_remove_report_missing_powershell(monkeypatch):
+    monkeypatch.setattr(notify_wsl, "_wsl_powershell", lambda: None)
+    expected = {"ok": False, "mode": "powershell_missing"}
+    assert notify_wsl._wsl_post("T", "S", "B", notification_id="sid") == expected
+    assert notify_wsl._wsl_remove("sid") == expected
 
 
 def test_wsl_windows_path_uses_wslpath(monkeypatch, tmp_path):

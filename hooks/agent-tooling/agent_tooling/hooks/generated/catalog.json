@@ -334,7 +334,7 @@
     },
     {
       "id": "notify",
-      "description": "ユーザーの操作が要るとき（質問・プラン承認・許可・入力要求・応答完了）にセッション単位の通知を出し、応答したら消す（macOS の通知センター。stop_alert とは併用しない）",
+      "description": "ユーザーの操作が要るとき（質問・プラン承認・許可・入力要求・応答完了）にセッション単位の通知を出し、応答したら消す（macOS は通知センター、WSL は Windows のトースト通知。stop_alert とは併用しない）",
       "distributable": true,
       "requiresTools": [],
       "agents": {

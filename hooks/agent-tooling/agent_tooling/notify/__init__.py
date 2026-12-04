@@ -24,7 +24,7 @@ from .text import shorten_home as shorten_home
 from .state import _state_check
 from .text import truncate_body as truncate_body
 from .windows import _win_play_sound, _win_run_popup, _win_spawn_popup
-from .wsl import _wsl_interop_available, _wsl_play_sound, _wsl_spawn_popup
+from .wsl import _wsl_interop_available, _wsl_play_sound, _wsl_post, _wsl_remove, _wsl_spawn_popup
 
 # OS ごとのバックエンド（キーは `_platform_key()`）。OS を足すときはモジュールを足してここに 1 行ずつ足す。
 # `_SOUND_BACKENDS` と `_POPUP_SPAWNERS` の OS 集合は揃える。`_POPUP_WINDOWS` は
@@ -33,10 +33,10 @@ _SOUND_BACKENDS = {"win32": _win_play_sound, "darwin": _mac_play_sound, "wsl": _
 _POPUP_SPAWNERS = {"win32": _win_spawn_popup, "darwin": _mac_spawn_popup, "wsl": _wsl_spawn_popup}
 _POPUP_WINDOWS = {"win32": _win_run_popup}
 # identifier 付きで出す・消す（同じ id の通知を置き換え・削除できる）。後から消せる仕組みを
-# 持つ OS だけが持つ。Windows のポップアップは別プロセスで後から消せないので載せない。
-# `_POST_BACKENDS` と `_REMOVE_BACKENDS` の OS 集合は揃える。
-_POST_BACKENDS = {"darwin": _mac_post}
-_REMOVE_BACKENDS = {"darwin": _mac_remove}
+# 持つ OS だけが持つ（macOS の通知センター、WSL のトーストの Tag）。Windows のポップアップは
+# 別プロセスで後から消せないので載せない。`_POST_BACKENDS` と `_REMOVE_BACKENDS` の OS 集合は揃える。
+_POST_BACKENDS = {"darwin": _mac_post, "wsl": _wsl_post}
+_REMOVE_BACKENDS = {"darwin": _mac_remove, "wsl": _wsl_remove}
 
 
 def _platform_key() -> str:
@@ -191,7 +191,8 @@ def notify_post(
     `body` はここで整形する（`truncate_body()`）。`notification_id` が同じ通知は
     置き換わる（空なら置き換えの対象にしない）。`sound` は通知の音の名前（macOS は
     `Glass`・`Hero` などのシステムサウンド名。空なら音なし）。`helper_app` は通知ヘルパー
-    `<Name>.app`（`mac_helper_app()`）。対応は macOS だけで、それ以外は `unsupported`。
+    `<Name>.app`（`mac_helper_app()`）。対応は macOS と WSL（トースト。待たずに戻る。
+    `sound` は名前を問わず、空でなければトーストの既定音）で、それ以外は `unsupported`。
     """
     backend = _POST_BACKENDS.get(_platform_key())
     if backend is None:
@@ -217,8 +218,9 @@ def notify_remove(
 ) -> dict:
     """`notification_id` の通知を消す。`timeout` 秒（省略時は既定の上限）で打ち切る。
 
-    id が空なら何もしない（`no_id`）。対応は macOS のヘルパー経由だけで、それ以外は
-    `unsupported`。ヘルパーが無いと消せない（`helper_missing`）。
+    id が空なら何もしない（`no_id`）。対応は macOS のヘルパー経由（ヘルパーが無いと消せない。
+    `helper_missing`）と WSL（トーストの Tag で消す。待たずに戻り `timeout` は使わない）で、
+    それ以外は `unsupported`。
     """
     backend = _REMOVE_BACKENDS.get(_platform_key())
     if backend is None:

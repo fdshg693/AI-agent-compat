@@ -1235,7 +1235,7 @@ _WSL_TOAST_SCRIPT = """$ErrorActionPreference = 'Stop'
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
 $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-$xml.LoadXml('<toast duration="long"><visual><binding template="ToastGeneric"><text/><text/><text placement="attribution"/></binding></visual><audio silent="true"/></toast>')
+$xml.LoadXml('<toast duration="long"><visual><binding template="ToastGeneric"><text/><text/><text placement="attribution"/></binding></visual>{audio}</toast>')
 $nodes = $xml.GetElementsByTagName('text')
 $values = @((D '{title}'), (D '{body}'), (D '{subtitle}'))
 for ($i = 0; $i -lt 3; $i++) {{ $nodes.Item($i).AppendChild($xml.CreateTextNode($values[$i])) | Out-Null }}
@@ -1245,6 +1245,16 @@ if ($tag) {{ $toast.Tag = $tag; $toast.Group = 'agent-tooling' }}
 $seconds = {seconds}
 if ($seconds -gt 0) {{ $toast.ExpirationTime = [DateTimeOffset]::Now.AddSeconds($seconds) }}
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier((D '{app_id}')).Show($toast)
+"""
+
+
+# トーストの音。`notify_popup` は `notify_sound` が別に鳴らすので消す
+_WSL_TOAST_SILENT = '<audio silent="true"/>'
+_WSL_TOAST_SOUND = '<audio src="ms-winsoundevent:Notification.Default"/>'
+
+_WSL_TOAST_REMOVE_SCRIPT = """$ErrorActionPreference = 'Stop'
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.UI.Notifications.ToastNotificationManager]::History.Remove((D '{tag}'), 'agent-tooling', (D '{app_id}'))
 """
 
 
@@ -1335,16 +1345,67 @@ def _wsl_spawn_popup(
         seconds_value = max(0, int(float(seconds)))
     except (TypeError, ValueError):
         seconds_value = 0
+    return _wsl_show_toast(
+        project, truncate_body(text), subtitle, notification_id, seconds_value, _WSL_TOAST_SILENT
+    )
+
+
+def _wsl_show_toast(
+    title: str, body: str, subtitle: str, notification_id: str, seconds: int, audio: str
+) -> dict:
+    """トーストを出す（`seconds` が 0 なら期限なし）。`body` は整形済みのものを渡す。"""
     script = _WSL_TOAST_SCRIPT.format(
-        title=_wsl_b64(project),
-        body=_wsl_b64(truncate_body(text)),
+        title=_wsl_b64(title),
+        body=_wsl_b64(body),
         subtitle=_wsl_b64(subtitle),
         tag=_wsl_b64(notification_id[:_WSL_TOAST_TAG_MAX]),
-        seconds=seconds_value,
+        seconds=seconds,
         app_id=_wsl_b64(_WSL_TOAST_APP_ID),
+        audio=audio,
     )
     failed = _wsl_spawn(script)
     return failed if failed is not None else {"ok": True, "mode": "toast"}
+
+
+def _wsl_post(
+    title: str,
+    subtitle: str,
+    body: str,
+    *,
+    sound: str = "",
+    notification_id: str = "",
+    helper_app: Path | None = None,
+) -> dict:
+    """identifier 付きのトーストを出す。待たずに戻る。`body` は呼び出し側で整形済み。
+
+    同じ `notification_id` は置き換わり、`_wsl_remove` で消すまで通知センターに残る。
+    `sound` は名前（macOS の `Glass` など）を問わず、空でなければトーストの既定音を鳴らす。
+    `helper_app`（macOS 用）は使わない。
+    """
+    del helper_app
+    audio = _WSL_TOAST_SOUND if sound else _WSL_TOAST_SILENT
+    return _wsl_show_toast(title, body, subtitle, notification_id, 0, audio)
+
+
+def _wsl_remove(
+    notification_id: str,
+    *,
+    helper_app: Path | None = None,
+    timeout: float | None = None,
+) -> dict:
+    """`notification_id`（Tag）のトーストを通知センターから消す。待たずに戻る。
+
+    切り離して起動するので `timeout` は使わない（同期フックでもすぐ戻る）。`helper_app` も使わない。
+    """
+    del helper_app, timeout
+    if not notification_id:
+        return {"ok": False, "mode": "no_id"}
+    script = _WSL_TOAST_REMOVE_SCRIPT.format(
+        tag=_wsl_b64(notification_id[:_WSL_TOAST_TAG_MAX]),
+        app_id=_wsl_b64(_WSL_TOAST_APP_ID),
+    )
+    failed = _wsl_spawn(script)
+    return failed if failed is not None else {"ok": True, "mode": "toast_remove"}
 
 
 # --- inlined from notify/__init__.py ---
@@ -1355,10 +1416,10 @@ _SOUND_BACKENDS = {"win32": _win_play_sound, "darwin": _mac_play_sound, "wsl": _
 _POPUP_SPAWNERS = {"win32": _win_spawn_popup, "darwin": _mac_spawn_popup, "wsl": _wsl_spawn_popup}
 _POPUP_WINDOWS = {"win32": _win_run_popup}
 # identifier 付きで出す・消す（同じ id の通知を置き換え・削除できる）。後から消せる仕組みを
-# 持つ OS だけが持つ。Windows のポップアップは別プロセスで後から消せないので載せない。
-# `_POST_BACKENDS` と `_REMOVE_BACKENDS` の OS 集合は揃える。
-_POST_BACKENDS = {"darwin": _mac_post}
-_REMOVE_BACKENDS = {"darwin": _mac_remove}
+# 持つ OS だけが持つ（macOS の通知センター、WSL のトーストの Tag）。Windows のポップアップは
+# 別プロセスで後から消せないので載せない。`_POST_BACKENDS` と `_REMOVE_BACKENDS` の OS 集合は揃える。
+_POST_BACKENDS = {"darwin": _mac_post, "wsl": _wsl_post}
+_REMOVE_BACKENDS = {"darwin": _mac_remove, "wsl": _wsl_remove}
 
 
 def _platform_key() -> str:
@@ -1513,7 +1574,8 @@ def notify_post(
     `body` はここで整形する（`truncate_body()`）。`notification_id` が同じ通知は
     置き換わる（空なら置き換えの対象にしない）。`sound` は通知の音の名前（macOS は
     `Glass`・`Hero` などのシステムサウンド名。空なら音なし）。`helper_app` は通知ヘルパー
-    `<Name>.app`（`mac_helper_app()`）。対応は macOS だけで、それ以外は `unsupported`。
+    `<Name>.app`（`mac_helper_app()`）。対応は macOS と WSL（トースト。待たずに戻る。
+    `sound` は名前を問わず、空でなければトーストの既定音）で、それ以外は `unsupported`。
     """
     backend = _POST_BACKENDS.get(_platform_key())
     if backend is None:
@@ -1539,8 +1601,9 @@ def notify_remove(
 ) -> dict:
     """`notification_id` の通知を消す。`timeout` 秒（省略時は既定の上限）で打ち切る。
 
-    id が空なら何もしない（`no_id`）。対応は macOS のヘルパー経由だけで、それ以外は
-    `unsupported`。ヘルパーが無いと消せない（`helper_missing`）。
+    id が空なら何もしない（`no_id`）。対応は macOS のヘルパー経由（ヘルパーが無いと消せない。
+    `helper_missing`）と WSL（トーストの Tag で消す。待たずに戻り `timeout` は使わない）で、
+    それ以外は `unsupported`。
     """
     backend = _REMOVE_BACKENDS.get(_platform_key())
     if backend is None:

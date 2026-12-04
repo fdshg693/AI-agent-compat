@@ -14,7 +14,7 @@
 
 - `__init__.py` — 公開 API（`notify_sound`・`notify_popup`・`run_notify_popup`・`notify_post`・`notify_remove`・`resolve_project_title`・`truncate_body`・`shorten_home`・`format_title`・`mac_helper_app`・`notify_state_dir`・`notify_suppression`・`suppression_reason`）と、`_platform_key()`（`sys.platform`。interop が有効な WSL だけ `wsl`）→ バックエンドの表
 - `windows.py` — winsound／winreg の音と tkinter のポップアップ（子プロセスで描く。Win32 API は `ctypes`）。同じセッションの古い窓の置き換えと、スヌーズ・消音のボタンもここ
-- `wsl.py` — WSL の判定（`_wsl_interop_available`）と、Windows 側の `powershell.exe` で鳴らす音・トースト通知（下の「WSL」）
+- `wsl.py` — WSL の判定（`_wsl_interop_available`）と、Windows 側の `powershell.exe` で鳴らす音・トースト通知。identifier 付きの投稿・削除（`_wsl_post`・`_wsl_remove`）もここ（下の「WSL」）
 - `state.py` — 抑止（スヌーズ・消音）の状態ファイルの読み書きと判定。OS 非依存。トップレベル名は `_state_` 接頭辞
 - `macos.py` — 通知センターへの通知（Swift ヘルパー → osascript）と afplay の音。identifier 付きの投稿・削除（`_mac_post`・`_mac_remove`）もここ
 - `macos_helper/` — 通知ヘルパーのソース（`main.swift`・`Info.plist.in`）と `build.sh`。Python ではないのでインライン化されない
@@ -47,7 +47,8 @@
 - 音: `sound_path` は `wslpath -w` で Windows のパスにする（`/mnt/c/…` は `C:\…`、それ以外は `\\wsl.localhost\…` の UNC。どちらも `SoundPlayer` で読める）。無い・失敗なら `SystemSounds.Asterisk`、ただし Asterisk に音が割り当てられていない（`HKCU\AppEvents\Schemes\Apps\.Default\SystemAsterisk\.Current` の値が空。サウンドスキーム「なし」など）なら `[Console]::Beep` のトーン（Windows 版の `_win_play_beep_or_tone` と同じ判定。Asterisk は無音でも成功してしまう）
 - 視覚通知: WinRT のトースト（追加モジュール不要。`duration="long"` で約 25 秒出し、その後は通知センターに残る）。送信元は Windows PowerShell の AppUserModelId で、表示名は「Windows PowerShell」（レジストリへの登録はしない）。タイトル＝`project`、本文＝`text`、下段（attribution）＝`subtitle`。トーストの音は消す（`notify_sound` と二重に鳴らさない）。`notification_id` を Tag（64 文字まで）にして同じ id を置き換え、`seconds` 後に通知センターから消す
 - スヌーズ・消音のボタンは無い（トーストのボタンは COM のアクティベーション登録が要る）。`_POPUP_WINDOWS` に載らないので `notify_suppression` は常に抑止なし。Windows 側の `state.json` とも共有しない
-- `notify_post`／`notify_remove` は Windows と同じく未対応（Tag と `History.Remove` で作れるので、必要になったら足す）
+- `notify_post`: 同じトーストを Tag＝`notification_id`（64 文字まで）、Group＝`agent-tooling` で出す。期限なし（`notify_remove` で消すまで通知センターに残る）。`sound` は名前（`Glass`・`Hero` など macOS 向け）を問わず、空でなければトーストの既定音（`ms-winsoundevent:Notification.Default`）、空なら無音。`helper_app` は使わない
+- `notify_remove`: `ToastNotificationManager.History.Remove(tag, 'agent-tooling', <AppUserModelId>)` で消す。切り離して起動するので `timeout` は使わず、同期フック（SessionEnd）でもすぐ戻る。`ok` は「起動できた」まで
 
 ### 抑止の状態ファイル（`state.py`）
 
@@ -59,10 +60,10 @@
 
 identifier 付きで出す・消す API（scenario `notify` が使う）:
 
-| API                                                                         | macOS                                                                                               | その他（Windows を含む） |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------ |
-| `notify_post(title, subtitle, body, *, sound, notification_id, helper_app)` | 下の順で出す。`body` はここで整形する。`sound` は通知の音の名前（`Glass`・`Hero` など。空なら無音） | `unsupported`            |
-| `notify_remove(notification_id, *, helper_app, timeout)`                    | ヘルパーの `remove --id`。ヘルパーが無いと消せない（`helper_missing`）。`timeout` 省略時は 6 秒     | `unsupported`            |
+| API                                                                         | macOS                                                                                               | WSL                                         | その他（Windows を含む） |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------ |
+| `notify_post(title, subtitle, body, *, sound, notification_id, helper_app)` | 下の順で出す。`body` はここで整形する。`sound` は通知の音の名前（`Glass`・`Hero` など。空なら無音） | Tag 付きのトースト（期限なし、上の「WSL」） | `unsupported`            |
+| `notify_remove(notification_id, *, helper_app, timeout)`                    | ヘルパーの `remove --id`。ヘルパーが無いと消せない（`helper_missing`）。`timeout` 省略時は 6 秒     | `History.Remove`（待たない）                | `unsupported`            |
 
 Windows のポップアップは別プロセスで後から消せないので、この 2 つの表（`_POST_BACKENDS`・`_REMOVE_BACKENDS`）には載せない。両表の OS 集合は揃える（テストで検査）。`notify_popup` と違い有効/無効の引数は無い（フックを登録するかどうかで決める）
 
