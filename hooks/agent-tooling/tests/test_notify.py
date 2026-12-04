@@ -1,4 +1,4 @@
-"""agent_tooling/notify/: OS ごとの振り分けと Windows／macOS バックエンドの分岐。
+"""agent_tooling/notify/: OS ごとの振り分けと Windows／macOS／WSL バックエンドの分岐。
 
 実際の音・ウィンドウ・通知は出さない（winsound・subprocess を差し替える）。
 """
@@ -16,6 +16,14 @@ from agent_tooling import notify
 from agent_tooling.notify import macos as notify_macos
 from agent_tooling.notify import project as notify_project
 from agent_tooling.notify import windows as notify_windows
+from agent_tooling.notify import wsl as notify_wsl
+
+
+@pytest.fixture(autouse=True)
+def _not_wsl(monkeypatch):
+    """WSL 上で実行しても `sys.platform = "linux"` が素の Linux として振る舞うようにする。"""
+    monkeypatch.setattr(notify, "_wsl_interop_available", lambda: False)
+
 
 # ---------------------------------------------------------------------------
 # 振り分け
@@ -71,7 +79,7 @@ def test_backend_exception_does_not_escape(monkeypatch):
 
 
 def test_backend_tables_cover_the_same_platforms():
-    assert set(notify._SOUND_BACKENDS) == set(notify._POPUP_SPAWNERS) == {"win32", "darwin"}
+    assert set(notify._SOUND_BACKENDS) == set(notify._POPUP_SPAWNERS) == {"win32", "darwin", "wsl"}
     # 後から消せるのは macOS のヘルパー経由だけ
     assert set(notify._POST_BACKENDS) == set(notify._REMOVE_BACKENDS) == {"darwin"}
     # 子プロセスで描くのは Windows だけ
@@ -666,3 +674,139 @@ def test_project_title_falls_back_to_marker_then_unknown(tmp_path, monkeypatch):
     anchor = hooks / "stop_alert.py"
     assert notify.resolve_project_title(None, anchor=anchor, marker=".claude") == "proj"
     assert notify.resolve_project_title(None, anchor=anchor) == notify.UNKNOWN_PROJECT_TITLE
+
+
+# ---------------------------------------------------------------------------
+# WSL
+# ---------------------------------------------------------------------------
+
+
+def test_platform_key_distinguishes_wsl(monkeypatch):
+    monkeypatch.setattr(notify.sys, "platform", "linux")
+    assert notify._platform_key() == "linux"
+    monkeypatch.setattr(notify, "_wsl_interop_available", lambda: True)
+    assert notify._platform_key() == "wsl"
+    # interop の印があっても linux 以外ではそのまま
+    monkeypatch.setattr(notify.sys, "platform", "win32")
+    assert notify._platform_key() == "win32"
+
+
+def test_wsl_dispatches_to_wsl_backends(monkeypatch):
+    monkeypatch.setattr(notify.sys, "platform", "linux")
+    monkeypatch.setattr(notify, "_wsl_interop_available", lambda: True)
+    calls = []
+    monkeypatch.setitem(
+        notify._SOUND_BACKENDS, "wsl", lambda path: calls.append(path) or {"ok": True}
+    )
+    assert notify.notify_sound(None) == {"ok": True}
+    assert notify.notify_sound(None, enabled=False) == {"ok": False, "mode": "disabled"}
+    assert calls == [None]
+    # 抑止のボタンを持たないので抑止なし。post/remove は Windows と同じく未対応
+    assert notify.notify_suppression(Path("."), "sid") == {"snooze": None, "mute": None}
+    assert notify.notify_post("T", "S", "B")["mode"] == "unsupported"
+
+
+def test_wsl_interop_available_checks_markers(monkeypatch, tmp_path):
+    marker = tmp_path / "WSLInterop-late"
+    monkeypatch.setattr(notify_wsl, "_WSL_INTEROP_MARKERS", (tmp_path / "WSLInterop", marker))
+    assert notify_wsl._wsl_interop_available() is False
+    marker.write_text("enabled", encoding="utf-8")
+    assert notify_wsl._wsl_interop_available() is True
+
+
+def _decode_command(argv):
+    import base64
+
+    assert argv[:4] == ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand"]
+    return base64.b64decode(argv[4]).decode("utf-16-le")
+
+
+def _b64(value):
+    import base64
+
+    return base64.b64encode(value.encode("utf-8")).decode("ascii")
+
+
+@pytest.fixture
+def fake_powershell(monkeypatch):
+    spawned = []
+    monkeypatch.setattr(notify_wsl, "_wsl_powershell", lambda: "powershell.exe")
+    monkeypatch.setattr(
+        notify_wsl.subprocess, "Popen", lambda argv, **kwargs: spawned.append((argv, kwargs))
+    )
+    return spawned
+
+
+def test_wsl_play_sound_converts_path_and_detaches(fake_powershell, monkeypatch, tmp_path):
+    monkeypatch.setattr(notify_wsl, "_wsl_windows_path", lambda path: r"\\wsl.localhost\x\a.wav")
+    result = notify_wsl._wsl_play_sound(tmp_path / "a.wav")
+    assert result == {"ok": True, "mode": "powershell", "path": r"\\wsl.localhost\x\a.wav"}
+    ((argv, kwargs),) = fake_powershell
+    assert _b64(r"\\wsl.localhost\x\a.wav") in _decode_command(argv)
+    assert kwargs["start_new_session"] is True
+    assert kwargs["stdout"] is subprocess.DEVNULL
+
+
+def test_wsl_play_sound_falls_back_to_default_when_wslpath_fails(fake_powershell, monkeypatch):
+    monkeypatch.setattr(notify_wsl, "_wsl_windows_path", lambda path: None)
+    result = notify_wsl._wsl_play_sound(Path("a.wav"))
+    assert result["ok"] is True and result["path"] is None
+    assert "wslpath failed" in result["detail"]
+    assert notify_wsl._wsl_play_sound(None) == {"ok": True, "mode": "powershell", "path": None}
+    for argv, _ in fake_powershell:
+        script = _decode_command(argv)
+        assert "$path = D ''" in script
+        # Asterisk が未割り当て（サウンドスキーム「なし」など）なら Windows 版と同じくトーン
+        assert "SystemAsterisk" in script and "[Console]::Beep(880, 300)" in script
+
+
+def test_wsl_powershell_missing(monkeypatch):
+    monkeypatch.setattr(notify_wsl, "_wsl_powershell", lambda: None)
+    expected = {"ok": False, "mode": "powershell_missing"}
+    assert notify_wsl._wsl_play_sound(None) == expected
+    assert notify_wsl._wsl_spawn_popup("t", 1, "p", Path("x.py"), "--popup") == expected
+
+
+def test_wsl_spawn_popup_embeds_values_as_base64(fake_powershell):
+    result = notify_wsl._wsl_spawn_popup(
+        "line1\n  it\u2019s 'q'",
+        300,
+        "proj [x]",
+        Path("x.py"),
+        "--popup",
+        subtitle="~/w",
+        notification_id="s" * 80,
+        helper_app=Path("A.app"),
+        session_id="sid",
+        state_dir=Path("."),
+    )
+    assert result == {"ok": True, "mode": "toast"}
+    ((argv, _),) = fake_powershell
+    script = _decode_command(argv)
+    assert _b64("proj [x]") in script
+    assert _b64("line1 it\u2019s 'q'") in script  # truncate_body で空白を潰す
+    assert _b64("~/w") in script
+    assert _b64("s" * 64) in script  # Tag は 64 文字まで
+    assert "$seconds = 300" in script
+    assert '<toast duration="long">' in script and '<audio silent="true"/>' in script
+    # 値は base64 でしか入らない（引用符が生で埋め込まれない）
+    assert "it\u2019s" not in script and "'q'" not in script
+
+
+def test_wsl_windows_path_uses_wslpath(monkeypatch, tmp_path):
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout="C:\\a.wav\n", stderr="")
+
+    monkeypatch.setattr(notify_wsl.subprocess, "run", fake_run)
+    assert notify_wsl._wsl_windows_path(tmp_path / "a.wav") == "C:\\a.wav"
+    assert calls == [["wslpath", "-w", str(tmp_path / "a.wav")]]
+
+    monkeypatch.setattr(
+        notify_wsl.subprocess,
+        "run",
+        lambda argv, **kwargs: subprocess.CompletedProcess(argv, 1, stdout="", stderr="x"),
+    )
+    assert notify_wsl._wsl_windows_path(tmp_path / "a.wav") is None

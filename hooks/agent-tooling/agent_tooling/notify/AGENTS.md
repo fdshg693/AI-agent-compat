@@ -12,8 +12,9 @@
 
 ### 構成
 
-- `__init__.py` — 公開 API（`notify_sound`・`notify_popup`・`run_notify_popup`・`notify_post`・`notify_remove`・`resolve_project_title`・`truncate_body`・`shorten_home`・`format_title`・`mac_helper_app`・`notify_state_dir`・`notify_suppression`・`suppression_reason`）と、`sys.platform` → バックエンドの表
+- `__init__.py` — 公開 API（`notify_sound`・`notify_popup`・`run_notify_popup`・`notify_post`・`notify_remove`・`resolve_project_title`・`truncate_body`・`shorten_home`・`format_title`・`mac_helper_app`・`notify_state_dir`・`notify_suppression`・`suppression_reason`）と、`_platform_key()`（`sys.platform`。interop が有効な WSL だけ `wsl`）→ バックエンドの表
 - `windows.py` — winsound／winreg の音と tkinter のポップアップ（子プロセスで描く。Win32 API は `ctypes`）。同じセッションの古い窓の置き換えと、スヌーズ・消音のボタンもここ
+- `wsl.py` — WSL の判定（`_wsl_interop_available`）と、Windows 側の `powershell.exe` で鳴らす音・トースト通知（下の「WSL」）
 - `state.py` — 抑止（スヌーズ・消音）の状態ファイルの読み書きと判定。OS 非依存。トップレベル名は `_state_` 接頭辞
 - `macos.py` — 通知センターへの通知（Swift ヘルパー → osascript）と afplay の音。identifier 付きの投稿・削除（`_mac_post`・`_mac_remove`）もここ
 - `macos_helper/` — 通知ヘルパーのソース（`main.swift`・`Info.plist.in`）と `build.sh`。Python ではないのでインライン化されない
@@ -22,11 +23,12 @@
 
 ### 対応 OS と仕組み
 
-| OS                 | 音（`notify_sound`）                                                        | 視覚通知（`notify_popup`）                                                                                   |
-| ------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Windows（`win32`） | `sound_path` の WAV を winsound で同期再生。無い・失敗ならビープ／トーン    | `entry_script` を `popup_flag` 付きで再実行し、子プロセスが tkinter で描く（下の「Windows のポップアップ」） |
-| macOS（`darwin`）  | `sound_path`（無ければ `Glass.aiff`）を afplay で鳴らす。切り離して待たない | 通知センターへ同期で出す（上限 6 秒）。タイトル＝`project`、サブタイトル＝`subtitle`。`seconds` は使わない   |
-| その他             | `unsupported`                                                               | `unsupported`                                                                                                |
+| OS                 | 音（`notify_sound`）                                                                                              | 視覚通知（`notify_popup`）                                                                                   |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Windows（`win32`） | `sound_path` の WAV を winsound で同期再生。無い・失敗ならビープ／トーン                                          | `entry_script` を `popup_flag` 付きで再実行し、子プロセスが tkinter で描く（下の「Windows のポップアップ」） |
+| macOS（`darwin`）  | `sound_path`（無ければ `Glass.aiff`）を afplay で鳴らす。切り離して待たない                                       | 通知センターへ同期で出す（上限 6 秒）。タイトル＝`project`、サブタイトル＝`subtitle`。`seconds` は使わない   |
+| WSL（`wsl`）       | `powershell.exe` を切り離して起動し、WAV を `SoundPlayer` で鳴らす。無い・失敗なら Asterisk、未割り当てならトーン | Windows のトースト通知を `powershell.exe` で出す。切り離して待たない（下の「WSL」）                          |
+| その他             | `unsupported`                                                                                                     | `unsupported`                                                                                                |
 
 ### Windows のポップアップ
 
@@ -35,6 +37,17 @@
 - 子プロセスの argv は `popup_flag text seconds project session_id state_dir`（空は `""`）。`run_notify_popup(text, seconds, project, app_name, *, session_id, state_dir)` が受ける。窓の例外は握りつぶさない（手で `--popup` を実行したときに見えるように。子プロセスの出力は捨てている）
 - **置き換え**: `state_dir/popup-<session_id>.json`（子プロセス自身の pid と起動時刻）を見て、同じセッションの古い窓のプロセスを終了してから出す。pid 再利用で無関係なプロセスを終了しないよう起動時刻の一致を確かめる。`session_id` か `state_dir` が空なら置き換えない
 - **スヌーズ・消音のボタン**: 「15分スヌーズ」「1時間スヌーズ」（全体。押すと窓を閉じる）、「このセッションを消音」（`session_id` が無いと押せない）「すべて消音（今日中）」「解除」（窓は残す）。抑止中は状態の行に残り時間を出す（30 秒ごとに更新）。`state_dir` が無ければボタンを出さない
+
+### WSL
+
+- **判定**: `sys.platform == "linux"` かつ `/proc/sys/fs/binfmt_misc/WSLInterop`（または `WSLInterop-late`）がある。環境変数は見ない。interop が無効な WSL は素の Linux と同じく `unsupported`。テストは `notify._wsl_interop_available` を差し替えて固定する（`tests/test_notify.py` の autouse フィクスチャ。差し替えないと WSL 上でだけ結果が変わる）
+- `powershell.exe` は PATH → `/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe` の順に探し、無ければ `powershell_missing`
+- `powershell.exe -NoProfile -NonInteractive -EncodedCommand …` を `start_new_session` で切り離し、出力は捨てる（起動に 0.5〜1 秒かかるため）。戻り値の `ok` は「起動できた」まで
+- 文字列は UTF-8 の base64 でスクリプトに埋め込み、PowerShell 側で復号する（PowerShell は `‘’` なども引用符として扱うので、`'` の二重化だけでは漏れる）
+- 音: `sound_path` は `wslpath -w` で Windows のパスにする（`/mnt/c/…` は `C:\…`、それ以外は `\\wsl.localhost\…` の UNC。どちらも `SoundPlayer` で読める）。無い・失敗なら `SystemSounds.Asterisk`、ただし Asterisk に音が割り当てられていない（`HKCU\AppEvents\Schemes\Apps\.Default\SystemAsterisk\.Current` の値が空。サウンドスキーム「なし」など）なら `[Console]::Beep` のトーン（Windows 版の `_win_play_beep_or_tone` と同じ判定。Asterisk は無音でも成功してしまう）
+- 視覚通知: WinRT のトースト（追加モジュール不要。`duration="long"` で約 25 秒出し、その後は通知センターに残る）。送信元は Windows PowerShell の AppUserModelId で、表示名は「Windows PowerShell」（レジストリへの登録はしない）。タイトル＝`project`、本文＝`text`、下段（attribution）＝`subtitle`。トーストの音は消す（`notify_sound` と二重に鳴らさない）。`notification_id` を Tag（64 文字まで）にして同じ id を置き換え、`seconds` 後に通知センターから消す
+- スヌーズ・消音のボタンは無い（トーストのボタンは COM のアクティベーション登録が要る）。`_POPUP_WINDOWS` に載らないので `notify_suppression` は常に抑止なし。Windows 側の `state.json` とも共有しない
+- `notify_post`／`notify_remove` は Windows と同じく未対応（Tag と `History.Remove` で作れるので、必要になったら足す）
 
 ### 抑止の状態ファイル（`state.py`）
 
@@ -63,8 +76,8 @@ macOS の通知は次の順に試す。
 
 ### バックエンド（OS）を足す
 
-1. `<os>.py` を足す。トップレベル名はすべて OS 名の接頭辞付きにする（`_win_…`／`_mac_…`）。インライン化でトップレベル名が 1 つの名前空間に平坦化され、同名はビルドエラーになる
-2. `__init__.py` の表に 1 行ずつ足す。`_SOUND_BACKENDS` と `_POPUP_SPAWNERS` の OS 集合は揃える（テストで検査）。`_POPUP_WINDOWS` は視覚通知を子プロセスで描く OS だけが持つ。スポナーは `(text, seconds, project, entry_script, popup_flag, *, subtitle, notification_id, helper_app, session_id, state_dir)` を受け、使わない引数は無視する（macOS は `session_id`・`state_dir` を `**_win_only` で受け流す）
+1. `<os>.py` を足す。トップレベル名はすべて OS 名の接頭辞付きにする（`_win_…`／`_mac_…`／`_wsl_…`）。インライン化でトップレベル名が 1 つの名前空間に平坦化され、同名はビルドエラーになる
+2. `__init__.py` の表に 1 行ずつ足す。`sys.platform` で区別できない OS（WSL）は `_platform_key()` にキーを足す。`_SOUND_BACKENDS` と `_POPUP_SPAWNERS` の OS 集合は揃える（テストで検査）。`_POPUP_WINDOWS` は視覚通知を子プロセスで描く OS だけが持つ。スポナーは `(text, seconds, project, entry_script, popup_flag, *, subtitle, notification_id, helper_app, session_id, state_dir)` を受け、使わない引数は無視する（macOS は `session_id`・`state_dir` を `**_win_only` で、WSL は使わない引数を `**_other_os_only` で受け流す）
 3. バックエンドのモジュールは `__init__.py` の最上位で import する。関数内の `agent_tooling`／相対 import はビルドエラー。OS 依存の標準ライブラリ（`winsound`・`winreg`・`tkinter` など）だけを関数内で import する
 4. `subprocess.CREATE_NO_WINDOW` などの Windows 専用属性は `sys.platform == "win32"` でガードする
 5. `../../tests/test_notify.py` に振り分けと分岐のテストを足す（実際の音・ウィンドウは出さず、モジュールや `Popen` を差し替える）

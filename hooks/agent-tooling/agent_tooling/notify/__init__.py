@@ -1,7 +1,8 @@
 """端末種別ごとの通知（音・視覚通知）。フック本体ではない。
 
 各エージェントのアダプタ（例: `adapters/claude/stop_alert.py`）から呼ぶ共通処理。
-`sys.platform` で下の表からバックエンドを選び、表に無い OS では
+`_platform_key()`（`sys.platform`。interop が有効な WSL だけ `wsl`）で下の表から
+バックエンドを選び、表に無い OS では
 `{"ok": False, "mode": "unsupported"}` を返すだけにする。
 
 約束事（詳細は同じディレクトリの AGENTS.md）:
@@ -23,18 +24,26 @@ from .text import shorten_home as shorten_home
 from .state import _state_check
 from .text import truncate_body as truncate_body
 from .windows import _win_play_sound, _win_run_popup, _win_spawn_popup
+from .wsl import _wsl_interop_available, _wsl_play_sound, _wsl_spawn_popup
 
-# OS ごとのバックエンド。OS を足すときはモジュールを足してここに 1 行ずつ足す。
+# OS ごとのバックエンド（キーは `_platform_key()`）。OS を足すときはモジュールを足してここに 1 行ずつ足す。
 # `_SOUND_BACKENDS` と `_POPUP_SPAWNERS` の OS 集合は揃える。`_POPUP_WINDOWS` は
 # 視覚通知を子プロセスで描く OS（Windows）だけが持つ。
-_SOUND_BACKENDS = {"win32": _win_play_sound, "darwin": _mac_play_sound}
-_POPUP_SPAWNERS = {"win32": _win_spawn_popup, "darwin": _mac_spawn_popup}
+_SOUND_BACKENDS = {"win32": _win_play_sound, "darwin": _mac_play_sound, "wsl": _wsl_play_sound}
+_POPUP_SPAWNERS = {"win32": _win_spawn_popup, "darwin": _mac_spawn_popup, "wsl": _wsl_spawn_popup}
 _POPUP_WINDOWS = {"win32": _win_run_popup}
 # identifier 付きで出す・消す（同じ id の通知を置き換え・削除できる）。後から消せる仕組みを
 # 持つ OS だけが持つ。Windows のポップアップは別プロセスで後から消せないので載せない。
 # `_POST_BACKENDS` と `_REMOVE_BACKENDS` の OS 集合は揃える。
 _POST_BACKENDS = {"darwin": _mac_post}
 _REMOVE_BACKENDS = {"darwin": _mac_remove}
+
+
+def _platform_key() -> str:
+    """バックエンドの表を引くキー。`sys.platform`、ただし interop が有効な WSL は `wsl`。"""
+    if sys.platform == "linux" and _wsl_interop_available():
+        return "wsl"
+    return sys.platform
 
 
 def _unsupported() -> dict:
@@ -44,9 +53,10 @@ def _unsupported() -> dict:
 def notify_sound(sound_path: Path | None, *, enabled: bool = True) -> dict:
     """通知音を鳴らす。`sound_path` は再生するファイル（無ければ OS の既定音）。
 
-    Windows は再生が終わるまで待つ（WAV のみ）。macOS は afplay を切り離して待たない。
+    Windows は再生が終わるまで待つ（WAV のみ）。macOS は afplay を、WSL は Windows 側の
+    `powershell.exe` を切り離して待たない。
     """
-    backend = _SOUND_BACKENDS.get(sys.platform)
+    backend = _SOUND_BACKENDS.get(_platform_key())
     if backend is None:
         return _unsupported()
     if not enabled:
@@ -82,8 +92,11 @@ def notify_popup(
       本文=`text` を整形したもの）。`notification_id` が同じ通知は置き換わる。
       `helper_app` は通知ヘルパー `<Name>.app`（`mac_helper_app()`）。
       `seconds`・`session_id`・`state_dir` は使わない
+    - WSL: Windows のトースト通知を `powershell.exe` で出す（切り離して待たない）。
+      タイトル=`project`、本文=`text`、下段=`subtitle`。`notification_id` が同じ通知は置き換わり、
+      `seconds` 後に通知センターから消える。`entry_script`・`helper_app`・`session_id`・`state_dir` は使わない
     """
-    backend = _POPUP_SPAWNERS.get(sys.platform)
+    backend = _POPUP_SPAWNERS.get(_platform_key())
     if backend is None:
         return _unsupported()
     if not enabled:
@@ -118,7 +131,7 @@ def run_notify_popup(
 
     手で実行したときに見えるよう、窓の例外はそのまま出す（子プロセスの出力は捨てている）。
     """
-    backend = _POPUP_WINDOWS.get(sys.platform)
+    backend = _POPUP_WINDOWS.get(_platform_key())
     if backend is not None:
         backend(text, seconds, project, app_name, session_id=session_id, state_dir=state_dir)
 
@@ -144,7 +157,7 @@ def notify_suppression(state_dir: Path | None, session_id: str = "") -> dict:
     それ以外の OS・`state_dir` が無い・状態ファイルが読めないときは抑止なしを返す。
     """
     none = {"snooze": None, "mute": None}
-    if sys.platform not in _POPUP_WINDOWS or state_dir is None:
+    if _platform_key() not in _POPUP_WINDOWS or state_dir is None:
         return none
     try:
         return _state_check(state_dir, session_id)
@@ -180,7 +193,7 @@ def notify_post(
     `Glass`・`Hero` などのシステムサウンド名。空なら音なし）。`helper_app` は通知ヘルパー
     `<Name>.app`（`mac_helper_app()`）。対応は macOS だけで、それ以外は `unsupported`。
     """
-    backend = _POST_BACKENDS.get(sys.platform)
+    backend = _POST_BACKENDS.get(_platform_key())
     if backend is None:
         return _unsupported()
     try:
@@ -207,7 +220,7 @@ def notify_remove(
     id が空なら何もしない（`no_id`）。対応は macOS のヘルパー経由だけで、それ以外は
     `unsupported`。ヘルパーが無いと消せない（`helper_missing`）。
     """
-    backend = _REMOVE_BACKENDS.get(sys.platform)
+    backend = _REMOVE_BACKENDS.get(_platform_key())
     if backend is None:
         return _unsupported()
     try:

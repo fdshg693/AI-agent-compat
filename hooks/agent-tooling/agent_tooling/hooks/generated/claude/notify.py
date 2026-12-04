@@ -45,6 +45,8 @@ import uuid
 from datetime import datetime
 import sys
 import re
+import base64
+import shutil
 
 
 # --- inlined from adapters/claude/common/dotenv.py ---
@@ -1195,18 +1197,178 @@ def _win_show_popup_window(
     root.mainloop()
 
 
+# --- inlined from notify/wsl.py ---
+# interop が有効な WSL にだけあるファイル（新しい WSL は `-late`）
+_WSL_INTEROP_MARKERS = (
+    Path("/proc/sys/fs/binfmt_misc/WSLInterop"),
+    Path("/proc/sys/fs/binfmt_misc/WSLInterop-late"),
+)
+# Windows の PATH を連結しない設定（`appendWindowsPath = false`）でも見つける
+_WSL_POWERSHELL_FALLBACK = Path("/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe")
+# トーストの送信元。登録不要で使える Windows PowerShell の AppUserModelId
+_WSL_TOAST_APP_ID = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"
+# トーストの Tag の上限（Windows の制約）
+_WSL_TOAST_TAG_MAX = 64
+_WSL_WSLPATH_TIMEOUT_SECONDS = 5.0
+
+_WSL_DECODE = (
+    "function D([string]$s) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($s)) }\n"
+)
+
+# `$path` が空なら既定音。Windows 版（`_win_play_beep_or_tone`）と同じく、Asterisk に音が
+# 割り当てられていない（値が空。サウンドスキーム「なし」など）ときは Beep のトーンにする。
+# キーや値が無いときはスキームの既定に頼って Asterisk を鳴らす。SystemSounds は非同期なので、
+# 鳴り終わるまでプロセスを残す
+_WSL_SOUND_SCRIPT = """$path = D '{path}'
+try {{
+  if (-not $path) {{ throw 'no file' }}
+  (New-Object System.Media.SoundPlayer $path).PlaySync()
+}} catch {{
+  $current = (Get-ItemProperty -LiteralPath 'HKCU:\\AppEvents\\Schemes\\Apps\\.Default\\SystemAsterisk\\.Current' -ErrorAction SilentlyContinue).'(default)'
+  if ($null -ne $current -and -not $current.Trim()) {{
+    [Console]::Beep(880, 300)
+  }} else {{
+    [System.Media.SystemSounds]::Asterisk.Play()
+    Start-Sleep -Milliseconds 1500
+  }}
+}}
+"""
+
+_WSL_TOAST_SCRIPT = """$ErrorActionPreference = 'Stop'
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+$xml.LoadXml('<toast duration="long"><visual><binding template="ToastGeneric"><text/><text/><text placement="attribution"/></binding></visual><audio silent="true"/></toast>')
+$nodes = $xml.GetElementsByTagName('text')
+$values = @((D '{title}'), (D '{body}'), (D '{subtitle}'))
+for ($i = 0; $i -lt 3; $i++) {{ $nodes.Item($i).AppendChild($xml.CreateTextNode($values[$i])) | Out-Null }}
+$toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+$tag = D '{tag}'
+if ($tag) {{ $toast.Tag = $tag; $toast.Group = 'agent-tooling' }}
+$seconds = {seconds}
+if ($seconds -gt 0) {{ $toast.ExpirationTime = [DateTimeOffset]::Now.AddSeconds($seconds) }}
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier((D '{app_id}')).Show($toast)
+"""
+
+
+def _wsl_interop_available() -> bool:
+    """interop が有効な WSL か（`sys.platform` は見ない。呼び出し側が linux に限る）。"""
+    return any(marker.exists() for marker in _WSL_INTEROP_MARKERS)
+
+
+def _wsl_b64(value: str) -> str:
+    return base64.b64encode(value.encode("utf-8")).decode("ascii")
+
+
+def _wsl_powershell() -> str | None:
+    found = shutil.which("powershell.exe")
+    if found:
+        return found
+    return str(_WSL_POWERSHELL_FALLBACK) if _WSL_POWERSHELL_FALLBACK.is_file() else None
+
+
+def _wsl_encoded_argv(powershell: str, script: str) -> list[str]:
+    encoded = base64.b64encode((_WSL_DECODE + script).encode("utf-16-le")).decode("ascii")
+    return [powershell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
+
+
+def _wsl_spawn(script: str) -> dict | None:
+    """スクリプトを `powershell.exe` で切り離して実行する。起動できなければ結果の dict を返す。"""
+    powershell = _wsl_powershell()
+    if powershell is None:
+        return {"ok": False, "mode": "powershell_missing"}
+    kwargs = {"start_new_session": True} if sys.platform != "win32" else {}
+    subprocess.Popen(
+        _wsl_encoded_argv(powershell, script),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        close_fds=True,
+        **kwargs,
+    )
+    return None
+
+
+def _wsl_windows_path(path: Path) -> str | None:
+    """WSL のパスを Windows から読めるパスにする（`/mnt/c/…` → `C:\\…`、他は UNC）。"""
+    try:
+        result = subprocess.run(
+            ["wslpath", "-w", str(Path(path).absolute())],
+            capture_output=True,
+            text=True,
+            timeout=_WSL_WSLPATH_TIMEOUT_SECONDS,
+            stdin=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    converted = result.stdout.strip()
+    return converted if result.returncode == 0 and converted else None
+
+
+def _wsl_play_sound(sound_path: Path | None) -> dict:
+    """`sound_path`（WAV）を Windows 側で鳴らす。無い・変換できなければ既定音。待たずに戻る。"""
+    windows_path = _wsl_windows_path(sound_path) if sound_path is not None else None
+    failed = _wsl_spawn(_WSL_SOUND_SCRIPT.format(path=_wsl_b64(windows_path or "")))
+    if failed is not None:
+        return failed
+    result = {"ok": True, "mode": "powershell", "path": windows_path}
+    if sound_path is not None and windows_path is None:
+        result["detail"] = f"wslpath failed: {sound_path}"
+    return result
+
+
+def _wsl_spawn_popup(
+    text: str,
+    seconds: float,
+    project: str,
+    entry_script: Path,
+    popup_flag: str,
+    *,
+    subtitle: str = "",
+    notification_id: str = "",
+    **_other_os_only: object,
+) -> dict:
+    """トースト通知を出す（タイトル=`project`、本文=`text`、下段=`subtitle`）。待たずに戻る。
+
+    `entry_script`・`popup_flag`（Windows の子プロセス用）、`helper_app`（macOS 用）、
+    `session_id`・`state_dir`（Windows の置き換え・抑止用）は使わない。
+    """
+    del entry_script, popup_flag
+    try:
+        seconds_value = max(0, int(float(seconds)))
+    except (TypeError, ValueError):
+        seconds_value = 0
+    script = _WSL_TOAST_SCRIPT.format(
+        title=_wsl_b64(project),
+        body=_wsl_b64(truncate_body(text)),
+        subtitle=_wsl_b64(subtitle),
+        tag=_wsl_b64(notification_id[:_WSL_TOAST_TAG_MAX]),
+        seconds=seconds_value,
+        app_id=_wsl_b64(_WSL_TOAST_APP_ID),
+    )
+    failed = _wsl_spawn(script)
+    return failed if failed is not None else {"ok": True, "mode": "toast"}
+
+
 # --- inlined from notify/__init__.py ---
-# OS ごとのバックエンド。OS を足すときはモジュールを足してここに 1 行ずつ足す。
+# OS ごとのバックエンド（キーは `_platform_key()`）。OS を足すときはモジュールを足してここに 1 行ずつ足す。
 # `_SOUND_BACKENDS` と `_POPUP_SPAWNERS` の OS 集合は揃える。`_POPUP_WINDOWS` は
 # 視覚通知を子プロセスで描く OS（Windows）だけが持つ。
-_SOUND_BACKENDS = {"win32": _win_play_sound, "darwin": _mac_play_sound}
-_POPUP_SPAWNERS = {"win32": _win_spawn_popup, "darwin": _mac_spawn_popup}
+_SOUND_BACKENDS = {"win32": _win_play_sound, "darwin": _mac_play_sound, "wsl": _wsl_play_sound}
+_POPUP_SPAWNERS = {"win32": _win_spawn_popup, "darwin": _mac_spawn_popup, "wsl": _wsl_spawn_popup}
 _POPUP_WINDOWS = {"win32": _win_run_popup}
 # identifier 付きで出す・消す（同じ id の通知を置き換え・削除できる）。後から消せる仕組みを
 # 持つ OS だけが持つ。Windows のポップアップは別プロセスで後から消せないので載せない。
 # `_POST_BACKENDS` と `_REMOVE_BACKENDS` の OS 集合は揃える。
 _POST_BACKENDS = {"darwin": _mac_post}
 _REMOVE_BACKENDS = {"darwin": _mac_remove}
+
+
+def _platform_key() -> str:
+    """バックエンドの表を引くキー。`sys.platform`、ただし interop が有効な WSL は `wsl`。"""
+    if sys.platform == "linux" and _wsl_interop_available():
+        return "wsl"
+    return sys.platform
 
 
 def _unsupported() -> dict:
@@ -1216,9 +1378,10 @@ def _unsupported() -> dict:
 def notify_sound(sound_path: Path | None, *, enabled: bool = True) -> dict:
     """通知音を鳴らす。`sound_path` は再生するファイル（無ければ OS の既定音）。
 
-    Windows は再生が終わるまで待つ（WAV のみ）。macOS は afplay を切り離して待たない。
+    Windows は再生が終わるまで待つ（WAV のみ）。macOS は afplay を、WSL は Windows 側の
+    `powershell.exe` を切り離して待たない。
     """
-    backend = _SOUND_BACKENDS.get(sys.platform)
+    backend = _SOUND_BACKENDS.get(_platform_key())
     if backend is None:
         return _unsupported()
     if not enabled:
@@ -1254,8 +1417,11 @@ def notify_popup(
       本文=`text` を整形したもの）。`notification_id` が同じ通知は置き換わる。
       `helper_app` は通知ヘルパー `<Name>.app`（`mac_helper_app()`）。
       `seconds`・`session_id`・`state_dir` は使わない
+    - WSL: Windows のトースト通知を `powershell.exe` で出す（切り離して待たない）。
+      タイトル=`project`、本文=`text`、下段=`subtitle`。`notification_id` が同じ通知は置き換わり、
+      `seconds` 後に通知センターから消える。`entry_script`・`helper_app`・`session_id`・`state_dir` は使わない
     """
-    backend = _POPUP_SPAWNERS.get(sys.platform)
+    backend = _POPUP_SPAWNERS.get(_platform_key())
     if backend is None:
         return _unsupported()
     if not enabled:
@@ -1290,7 +1456,7 @@ def run_notify_popup(
 
     手で実行したときに見えるよう、窓の例外はそのまま出す（子プロセスの出力は捨てている）。
     """
-    backend = _POPUP_WINDOWS.get(sys.platform)
+    backend = _POPUP_WINDOWS.get(_platform_key())
     if backend is not None:
         backend(text, seconds, project, app_name, session_id=session_id, state_dir=state_dir)
 
@@ -1316,7 +1482,7 @@ def notify_suppression(state_dir: Path | None, session_id: str = "") -> dict:
     それ以外の OS・`state_dir` が無い・状態ファイルが読めないときは抑止なしを返す。
     """
     none = {"snooze": None, "mute": None}
-    if sys.platform not in _POPUP_WINDOWS or state_dir is None:
+    if _platform_key() not in _POPUP_WINDOWS or state_dir is None:
         return none
     try:
         return _state_check(state_dir, session_id)
@@ -1352,7 +1518,7 @@ def notify_post(
     `Glass`・`Hero` などのシステムサウンド名。空なら音なし）。`helper_app` は通知ヘルパー
     `<Name>.app`（`mac_helper_app()`）。対応は macOS だけで、それ以外は `unsupported`。
     """
-    backend = _POST_BACKENDS.get(sys.platform)
+    backend = _POST_BACKENDS.get(_platform_key())
     if backend is None:
         return _unsupported()
     try:
@@ -1379,7 +1545,7 @@ def notify_remove(
     id が空なら何もしない（`no_id`）。対応は macOS のヘルパー経由だけで、それ以外は
     `unsupported`。ヘルパーが無いと消せない（`helper_missing`）。
     """
-    backend = _REMOVE_BACKENDS.get(sys.platform)
+    backend = _REMOVE_BACKENDS.get(_platform_key())
     if backend is None:
         return _unsupported()
     try:

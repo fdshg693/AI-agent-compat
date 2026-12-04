@@ -221,9 +221,9 @@ def test_stop_alert_does_nothing_when_disabled(install_hook):
     record = json.loads(log.read_text(encoding="utf-8"))
     assert record["reason"] == "played"
     # 対応 OS では disabled、未対応 OS では unsupported（OS の判定が先）
-    expected = "disabled" if sys.platform in notify._SOUND_BACKENDS else "unsupported"
+    expected = "disabled" if notify._platform_key() in notify._SOUND_BACKENDS else "unsupported"
     assert record["sound"]["mode"] == expected
-    expected = "disabled" if sys.platform in notify._POPUP_SPAWNERS else "unsupported"
+    expected = "disabled" if notify._platform_key() in notify._POPUP_SPAWNERS else "unsupported"
     assert record["popup"]["mode"] == expected
 
 
