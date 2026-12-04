@@ -663,6 +663,7 @@ def test_format_title(cwd, expected):
 
 def test_shorten_home(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Windows の expanduser は USERPROFILE を見る
     assert notify.shorten_home(str(tmp_path / "w")) == "~/w"
     assert notify.shorten_home(str(tmp_path)) == "~"
     assert notify.shorten_home(str(tmp_path) + "x") == str(tmp_path) + "x"

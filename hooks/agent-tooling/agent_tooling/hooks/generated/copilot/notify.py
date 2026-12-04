@@ -143,13 +143,26 @@ def truncate_body(text: str, limit: int = MAX_BODY_CHARS) -> str:
 
 
 def shorten_home(path: str) -> str:
-    """ホームディレクトリ配下のパスを `~` 始まりにする（どのセッションか見分けるサブタイトル用）。"""
+    """ホームディレクトリ配下のパスを `~` 始まりにする（どのセッションか見分けるサブタイトル用）。
+
+    区切りは `os.sep` と `os.altsep`（Windows の `/`）のどちらも認め、ホームとの比較は
+    `os.path.normcase` で行う（Windows は大文字小文字を区別しない）。`~` 以降の区切りは `/` に揃える。
+    """
     if not path:
         return ""
     home = os.path.expanduser("~")
-    if home and home != "~" and (path == home or path.startswith(home + os.sep)):
-        return "~" + path[len(home) :]
-    return path
+    if not home or home == "~":
+        return path
+    seps = os.sep + (os.altsep or "")
+    home = home.rstrip(seps) or home
+    if os.path.normcase(path[: len(home)]) != os.path.normcase(home):
+        return path
+    rest = path[len(home) :]
+    if not rest:
+        return "~"
+    if rest[0] not in seps:
+        return path
+    return "~" + rest.replace(os.sep, "/")
 
 
 def format_title(label: str, cwd: str) -> str:
