@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "python scripts/check_shell.py",
+        "powershell": "python scripts/check_shell.py",
+        "cwd": ".",
+        "matcher": "bash|powershell",
+        "timeoutSec": 10
+      }
+    ],
+    "notification": [
+      {
+        "type": "command",
+        "command": "python scripts/notify.py",
+        "matcher": "permission_prompt|agent_idle"
+      }
+    ]
+  }
+}

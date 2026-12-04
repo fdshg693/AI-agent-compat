@@ -10,8 +10,9 @@ GitHub Copilot（Copilot CLI・VS Code・Copilot cloud agent）が読んで初�
 | [rule/typescript.instructions.example.md](rule/typescript.instructions.example.md)   | `.github/instructions/<name>.instructions.md`（`applyTo` に glob）                                                                                       | writing-copilot-instructions                             |
 | [memory/copilot-instructions.example.md](memory/copilot-instructions.example.md)     | `.github/copilot-instructions.md`（リポジトリ全体に常時適用）                                                                                            | writing-copilot-instructions                             |
 | [agent/security-reviewer.agent.example.md](agent/security-reviewer.agent.example.md) | プラグイン内の `agents/<name>.agent.md`                                                                                                                  | copilot-writing-plugins（`references/components.md`）    |
+| [hooks/check-shell.json](hooks/check-shell.json)                                     | `.github/hooks/<name>.json`（リポジトリ）／`~/.copilot/hooks/<name>.json`（ユーザー）。プラグインではルートの `hooks.json`                               | copilot-hooks（`references/hooks.md`）                   |
 
 - ファイル名の `.example` は、このリポジトリで本物の指示として読まれないように付けたもの。本来の名前は右列のとおり。
 - 実際に配っている Copilot 用マニフェストは `skills/plugins/ai-tools-knowledge/plugin.json`。
 - `AGENTS.md` は Copilot でも素の Markdown なので、サンプルは置かない。
-- hooks は知識スキルに書式の詳細がない（置き場所はプラグインルートの `hooks.json`）ので、サンプルは置かない。
+- hooks のサンプルはイベント名を camelCase で書いている。PascalCase（`PreToolUse`）で書くと stdin のペイロードが Claude Code 互換の形に変わる。`preToolUse` はスクリプトが非 0 で終わると呼び出しを拒否する。
