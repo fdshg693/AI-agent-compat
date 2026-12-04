@@ -42,7 +42,7 @@ the snooze (no sound, no popup) or mute (no sound) chosen from the popup's
 buttons is active, and folds that into `enabled`.
 
 The `notify` scenario (`adapters/<agent>/notify.py`, built to
-`hooks/generated/<agent>/notify.py`; Claude, Codex and Kilo, where Kilo
+`hooks/generated/<agent>/notify.py`; Claude, Codex, Kilo and Antigravity, where Kilo
 also has a `notify.ts` sidecar) posts a per-session notification when the agent needs the user and
 removes it once the user responds. One artifact branches on the event name;
 the adapter decides which events post or remove and what the text says, while

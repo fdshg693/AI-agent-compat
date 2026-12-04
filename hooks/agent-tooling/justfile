@@ -28,6 +28,7 @@ notify-helper-mac agent="claude" bundle_prefix="local.agent-tooling" dest=(env("
         claude) name=ClaudeNotify ;;
         codex) name=CodexNotify ;;
         kilo) name=KiloNotify ;;
-        *) echo "unknown agent: {{agent}} (claude / codex / kilo)" >&2; exit 2 ;;
+        antigravity) name=AntigravityNotify ;;
+        *) echo "unknown agent: {{agent}} (claude / codex / kilo / antigravity)" >&2; exit 2 ;;
     esac
     "{{justfile_directory()}}/agent_tooling/notify/macos_helper/build.sh" "$name" "{{bundle_prefix}}.{{agent}}-notify" "{{dest}}"
