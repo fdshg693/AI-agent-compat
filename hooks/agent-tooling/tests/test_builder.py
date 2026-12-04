@@ -65,7 +65,7 @@ def _write(path: Path, text: str) -> None:
 
 def test_entries_covers_complete_agents():
     names = {e.name for e in ENTRIES}
-    assert len(ENTRIES) == 32
+    assert len(ENTRIES) == 34
     assert names == {
         "codex:nested_agents_md",
         "claude:nested_agents_md",
@@ -82,9 +82,11 @@ def test_entries_covers_complete_agents():
         "claude:notify",
         "codex:notify",
         "antigravity:notify",
+        "copilot:notify",
         "kilo:notify",
         "cursor:agent_sessions",
         "antigravity:agent_sessions",
+        "copilot:agent_sessions",
         "kilo:agent_sessions",
         "kilo:stop_alert",
         *(f"claude:{hook_id}" for hook_id in CLAUDE_ONLY_HOOKS),

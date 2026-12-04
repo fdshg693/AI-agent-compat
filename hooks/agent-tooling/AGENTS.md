@@ -2,7 +2,7 @@
 
 Python パッケージ `agent-tooling`（依存なし、Python 3.11+）。次の 2 つを持つ。
 
-- エージェントフックの正本と、配布用の生成物（`agent_tooling/hooks/`）。対象は Claude Code / Codex / Cursor / Antigravity / Kilo
+- エージェントフックの正本と、配布用の生成物（`agent_tooling/hooks/`）。対象は Claude Code / Codex / Cursor / Antigravity / GitHub Copilot / Kilo
 - CLI 2 本：`agent-context-check`（ステージした変更・指定ファイルに効く `AGENTS.md` と Claude Rule の一覧）と `agent-sessions`（動いている AI エージェントのセッション一覧）
 
 ### どこに何があるか

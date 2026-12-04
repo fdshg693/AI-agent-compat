@@ -23,7 +23,7 @@ from datetime import datetime
 
 from agent_tooling.core import sessions
 
-KNOWN_AGENTS = ("claude", "codex", "cursor", "antigravity", "kilo")
+KNOWN_AGENTS = ("claude", "codex", "cursor", "antigravity", "copilot", "kilo")
 COLUMNS = ("AGENT", "SESSION", "PID", "CWD", "STARTED", "LAST SEEN", "STATE")
 DEFAULT_INTERVAL_SECONDS = 3.0
 _CLEAR_HOME = "\x1b[H\x1b[J"

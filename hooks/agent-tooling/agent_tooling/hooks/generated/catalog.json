@@ -99,6 +99,26 @@
             }
           ]
         },
+        "copilot": {
+          "runner": "python",
+          "main": "agent_sessions.py",
+          "files": [
+            {
+              "path": "copilot/agent_sessions.py",
+              "installPath": "agent_sessions.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "sessionStart"
+            },
+            {
+              "event": "sessionEnd"
+            }
+          ]
+        },
         "kilo": {
           "runner": "python",
           "main": "agent_sessions.ts",
@@ -455,6 +475,41 @@
             },
             {
               "event": "Stop",
+              "timeout": 5
+            }
+          ]
+        },
+        "copilot": {
+          "runner": "python",
+          "main": "notify.py",
+          "files": [
+            {
+              "path": "copilot/notify.py",
+              "installPath": "notify.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "notification",
+              "matcher": "permission_prompt|elicitation_dialog",
+              "timeout": 5
+            },
+            {
+              "event": "agentStop",
+              "timeout": 5
+            },
+            {
+              "event": "userPromptSubmitted",
+              "timeout": 5
+            },
+            {
+              "event": "postToolUse",
+              "timeout": 5
+            },
+            {
+              "event": "sessionEnd",
               "timeout": 5
             }
           ]

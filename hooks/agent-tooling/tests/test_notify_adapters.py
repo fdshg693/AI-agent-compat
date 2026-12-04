@@ -19,6 +19,8 @@ import pytest
 from agent_tooling.adapters.antigravity import notify as antigravity_notify
 from agent_tooling.adapters.claude import notify as claude_notify
 from agent_tooling.adapters.codex import notify as codex_notify
+from agent_tooling.adapters.copilot import notify as copilot_notify
+from agent_tooling.adapters.copilot.payload import copilot_event
 from agent_tooling.adapters.kilo import notify as kilo_notify
 
 GENERATED = Path(__file__).resolve().parents[1] / "agent_tooling" / "hooks" / "generated"
@@ -36,7 +38,7 @@ def calls(monkeypatch):
         recorded.append(("remove", args, kwargs))
         return {"ok": True, "mode": "fake"}
 
-    for module in (claude_notify, codex_notify, kilo_notify, antigravity_notify):
+    for module in (claude_notify, codex_notify, kilo_notify, antigravity_notify, copilot_notify):
         monkeypatch.setattr(module, "notify_post", post)
         monkeypatch.setattr(module, "notify_remove", remove)
     return recorded
@@ -783,3 +785,230 @@ def test_antigravity_generated_prints_one_json_and_exits_zero(stdin, stdout, tmp
     assert result.returncode == 0
     assert json.loads(result.stdout) == stdout
     assert result.stdout.count("\n") == 1
+
+
+# ---------------------------------------------------------------------------
+# GitHub Copilot
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def cp_tmp(monkeypatch, tmp_path):
+    """印のファイルを一時ディレクトリに置く。"""
+    monkeypatch.setattr(copilot_notify.tempfile, "gettempdir", lambda: str(tmp_path))
+    return tmp_path
+
+
+CP_CHILD = {"agentId": "sub1", "agentType": "explore", "parentAgentId": "cs1"}
+
+
+def _cp(**extra) -> dict:
+    """camelCase 名で登録したときのペイロード（イベント名は入らない）。"""
+    return {"sessionId": "cs1", "timestamp": 1796392799405, "cwd": "/work/proj", **extra}
+
+
+def _cp_notification(kind: str, message: str = "Run command: echo hi") -> dict:
+    return _cp(
+        message=message,
+        title="Permission needed",
+        hook_event_name="Notification",
+        notification_type=kind,
+    )
+
+
+def _cp_stop(**extra) -> dict:
+    return _cp(
+        **{"transcriptPath": "", "stopReason": "end_turn", "stop_hook_active": False, **extra}
+    )
+
+
+def _cp_post_tool(**extra) -> dict:
+    return _cp(
+        toolCallId="t1",
+        toolName="powershell",
+        toolArgs={"command": "echo hi"},
+        toolResult={"resultType": "success", "textResultForLlm": "hi"},
+        **extra,
+    )
+
+
+def _cp_events(tmp_path: Path, *records) -> str:
+    path = tmp_path / "events.jsonl"
+    path.write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n", encoding="utf-8"
+    )
+    return str(path)
+
+
+def _cp_message(content: str, **extra) -> dict:
+    return {"type": "assistant.message", "data": {"content": content, "toolRequests": []}, **extra}
+
+
+@pytest.mark.parametrize(
+    ("payload", "event"),
+    [
+        (_cp(source="new", initialPrompt="x"), "sessionStart"),
+        (_cp(reason="complete"), "sessionEnd"),
+        (_cp(prompt="hi"), "userPromptSubmitted"),
+        (_cp(prompt="hi", transformedPrompt="hi!"), "userPromptTransformed"),
+        (_cp(toolName="bash", toolArgs={}), "preToolUse"),
+        (_cp_post_tool(), "postToolUse"),
+        (_cp(toolName="bash", toolArgs={}, error="x"), "postToolUseFailure"),
+        (_cp(hookName="permissionRequest", toolName="bash", toolInput={}), "permissionRequest"),
+        (_cp_stop(), "agentStop"),
+        (_cp(transcriptPath="", agentName="explore", **CP_CHILD), "subagentStart"),
+        (
+            _cp(transcriptPath="", agentName="explore", response="r", stopReason="end_turn"),
+            "subagentStop",
+        ),
+        (_cp(error={"message": "m"}, errorContext="system", recoverable=True), "errorOccurred"),
+        (_cp(transcriptPath="", trigger="auto", customInstructions=""), "preCompact"),
+        (_cp_notification("permission_prompt"), "notification"),
+        ({"hook_event_name": "Stop", "session_id": "s"}, "agentStop"),
+        ({"hook_event_name": "UserPromptSubmit", "session_id": "s"}, "userPromptSubmitted"),
+        ({"sessionId": "s"}, ""),
+    ],
+)
+def test_copilot_event_inference(payload, event):
+    assert copilot_event(payload) == event
+
+
+@pytest.mark.parametrize(
+    ("payload", "title", "body", "sound"),
+    [
+        (
+            _cp_notification("permission_prompt"),
+            "🔐 許可待ち [proj]",
+            "Run command: echo hi",
+            "Glass",
+        ),
+        (
+            _cp_notification("permission_prompt", ""),
+            "🔐 許可待ち [proj]",
+            "許可が必要です",
+            "Glass",
+        ),
+        (_cp_notification("elicitation_dialog", "どれ？"), "❓ 質問 [proj]", "どれ？", "Glass"),
+        (_cp_stop(), "✅ 完了 [proj]", "応答が完了しました", "Hero"),
+        (
+            {"hook_event_name": "Stop", "session_id": "cs1", "cwd": "/work/proj"},
+            "✅ 完了 [proj]",
+            "応答が完了しました",
+            "Hero",
+        ),
+    ],
+)
+def test_copilot_posts(calls, cp_tmp, payload, title, body, sound):
+    result = copilot_notify.handle(payload)
+    assert result["action"] == "post"
+    (kind, args, kwargs) = calls[-1]
+    assert kind == "post"
+    assert args[0] == title
+    assert args[2] == body
+    assert kwargs["sound"] == sound
+    assert kwargs["notification_id"] == "cs1"
+    assert kwargs["timeout"] == copilot_notify.HOOK_CALL_TIMEOUT
+    assert copilot_notify.mark_path("cs1").is_file()
+
+
+def test_copilot_stop_body_is_last_main_agent_message(calls, cp_tmp):
+    events = _cp_events(
+        cp_tmp,
+        _cp_message("前の応答"),
+        _cp_message("最終の応答"),
+        _cp_message(""),
+        _cp_message("サブエージェントの応答", agentId="sub1"),
+        {"type": "assistant.turn_end", "data": {}},
+    )
+    copilot_notify.handle(_cp_stop(transcriptPath=events))
+    assert calls[-1][1][2] == "最終の応答"
+
+
+def test_copilot_last_response_reads_only_the_tail(cp_tmp, monkeypatch):
+    monkeypatch.setattr(copilot_notify, "TRANSCRIPT_TAIL_BYTES", 200)
+    path = _cp_events(cp_tmp, _cp_message("x" * 400), _cp_message("最後"))
+    assert copilot_notify.last_response(path) == "最後"
+    assert copilot_notify.last_response(str(cp_tmp / "missing.jsonl")) == ""
+    assert copilot_notify.last_response("") == ""
+
+
+def test_copilot_removes_only_after_a_post(calls, cp_tmp):
+    # 印が無ければ postToolUse・userPromptSubmitted は何もしない（ツールごとの呼び出しを軽く保つ）
+    assert copilot_notify.handle(_cp_post_tool()) == {"action": "none"}
+    assert copilot_notify.handle(_cp(prompt="次")) == {"action": "none"}
+    assert calls == []
+
+    copilot_notify.handle(_cp_notification("permission_prompt"))
+    assert copilot_notify.handle(_cp_post_tool())["action"] == "remove"
+    assert calls[-1][0] == "remove" and calls[-1][1] == ("cs1",)
+    assert calls[-1][2]["timeout"] == copilot_notify.HOOK_CALL_TIMEOUT
+    assert not copilot_notify.mark_path("cs1").exists()
+
+    copilot_notify.handle(_cp_stop())
+    assert copilot_notify.handle(_cp(prompt="次"))["action"] == "remove"
+
+
+def test_copilot_session_end_always_removes(calls, cp_tmp):
+    assert copilot_notify.handle(_cp(reason="complete"))["action"] == "remove"
+    assert calls[-1][1] == ("cs1",)
+
+
+def test_copilot_post_without_ok_does_not_mark(cp_tmp, monkeypatch):
+    monkeypatch.setattr(
+        copilot_notify, "notify_post", lambda *a, **k: {"ok": False, "mode": "unsupported"}
+    )
+    monkeypatch.setattr(copilot_notify, "notify_remove", lambda *a, **k: {"ok": False})
+    assert copilot_notify.handle(_cp_stop())["action"] == "post"
+    assert copilot_notify.handle(_cp_post_tool()) == {"action": "none"}
+
+
+def test_copilot_subagent_events(calls, cp_tmp):
+    child = {**CP_CHILD}
+    # サブエージェントのターン終了・プロンプトはユーザーのものではない
+    assert copilot_notify.handle(_cp_stop(sessionId="sub1", **child)) == {"action": "none"}
+    assert copilot_notify.handle(_cp(sessionId="sub1", prompt="p", **child)) == {"action": "none"}
+    assert copilot_notify.handle(_cp(sessionId="sub1", reason="complete", **child)) == {
+        "action": "none"
+    }
+    assert calls == []
+    # サブエージェント内の許可待ちは親セッションの ID で出し、次のツール呼び出しで消す
+    copilot_notify.handle({**_cp_notification("permission_prompt"), "sessionId": "sub1", **child})
+    assert calls[-1][2]["notification_id"] == "cs1"
+    assert copilot_notify.handle(_cp_post_tool(sessionId="sub1", **child))["action"] == "remove"
+    assert calls[-1][1] == ("cs1",)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        _cp_notification("agent_idle"),
+        _cp_notification("shell_completed"),
+        _cp(source="new"),
+        _cp(toolName="bash", toolArgs={}),
+        _cp(hookName="permissionRequest", toolName="bash", toolInput={}),
+        _cp(reason="complete", sessionId=""),
+        {"unexpected": True},
+    ],
+)
+def test_copilot_ignores_other_events(calls, cp_tmp, payload):
+    assert copilot_notify.handle(payload) == {"action": "none"}
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "stdin",
+    [
+        json.dumps(_cp(source="new")),
+        json.dumps(_cp_post_tool()),
+        json.dumps(_cp(prompt="hi")),
+        json.dumps(_cp(reason="complete")),
+        json.dumps(_cp_notification("agent_idle")),
+        "not json",
+        "[]",
+        "",
+    ],
+)
+def test_copilot_generated_is_silent_and_exits_zero(stdin, tmp_path):
+    result = _run_generated(stdin, tmp_path, "copilot")
+    assert result.returncode == 0
+    assert result.stdout == ""

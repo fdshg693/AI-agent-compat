@@ -1,6 +1,6 @@
 ## `notify/` — 端末種別ごとの通知（音・視覚通知）
 
-各エージェントのアダプタ（現在は `../adapters/claude/stop_alert.py` と scenario `notify` の `../adapters/claude/notify.py`・`../adapters/codex/notify.py`・`../adapters/kilo/notify.py`・`../adapters/antigravity/notify.py`）から呼ぶ通知の共通処理。フック本体ではなく、ビルドでフックの成果物へインライン化される（`from agent_tooling.notify import …`）。
+各エージェントのアダプタ（現在は `../adapters/claude/stop_alert.py` と scenario `notify` の `../adapters/claude/notify.py`・`../adapters/codex/notify.py`・`../adapters/kilo/notify.py`・`../adapters/antigravity/notify.py`・`../adapters/copilot/notify.py`）から呼ぶ通知の共通処理。フック本体ではなく、ビルドでフックの成果物へインライン化される（`from agent_tooling.notify import …`）。
 
 ### 責務の境界
 
@@ -46,10 +46,10 @@
 
 identifier 付きで出す・消す API（scenario `notify` が使う）:
 
-| API                                                                                  | macOS                                                                                                                                                                                                            | その他（Windows を含む） |
-| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| `notify_post(title, subtitle, body, *, sound, notification_id, helper_app, timeout)` | 下の順で出す。`body` はここで整形する。`sound` は通知の音の名前（`Glass`・`Hero` など。空なら無音）。`timeout` はヘルパー・osascript それぞれの上限秒数（省略時は 6 秒。同期フックの Antigravity は 2 秒を渡す） | `unsupported`            |
-| `notify_remove(notification_id, *, helper_app, timeout)`                             | ヘルパーの `remove --id`。ヘルパーが無いと消せない（`helper_missing`）。`timeout` 省略時は 6 秒                                                                                                                  | `unsupported`            |
+| API                                                                                  | macOS                                                                                                                                                                                                                     | その他（Windows を含む） |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `notify_post(title, subtitle, body, *, sound, notification_id, helper_app, timeout)` | 下の順で出す。`body` はここで整形する。`sound` は通知の音の名前（`Glass`・`Hero` など。空なら無音）。`timeout` はヘルパー・osascript それぞれの上限秒数（省略時は 6 秒。同期フックの Antigravity・Copilot は 2 秒を渡す） | `unsupported`            |
+| `notify_remove(notification_id, *, helper_app, timeout)`                             | ヘルパーの `remove --id`。ヘルパーが無いと消せない（`helper_missing`）。`timeout` 省略時は 6 秒                                                                                                                           | `unsupported`            |
 
 Windows のポップアップは別プロセスで後から消せないので、この 2 つの表（`_POST_BACKENDS`・`_REMOVE_BACKENDS`）には載せない。両表の OS 集合は揃える（テストで検査）。`notify_popup` と違い有効/無効の引数は無い（フックを登録するかどうかで決める）
 
@@ -59,7 +59,7 @@ macOS の通知は次の順に試す。
 2. ヘルパーの終了コードが 3（ユーザーが拒否）なら何もしない。それ以外の失敗（無い・未決定・エラー・タイムアウト）なら osascript（値は argv で渡す）で出す。結果の `helper` に失敗理由を残す
 3. `notification_id` が空なら最初から osascript。osascript は許可が無くても終了コード 0 なので、`mode: osascript` は「出た」とは限らない
 
-ヘルパーの既定の置き場所は `~/Library/Application Support/agent-tooling/notify/<Name>.app`（`mac_helper_app()`）。フックの配置先（プロジェクト・グローバル）によらず 1 つで済ませるため。ビルドと LaunchServices への登録は `just --justfile agent-compat/hooks/agent-tooling/justfile notify-helper-mac <claude|codex|kilo|antigravity>`、初回だけ `<Name>.app/Contents/MacOS/<Name> authorize` を手動で実行して許可する。バンドル ID は既定で `local.agent-tooling.<agent>-notify`（`bundle_prefix` で変えられる）。終了コードは `main.swift` と `macos.py` で合わせる（0 成功・1 その他・2 未決定・3 拒否）
+ヘルパーの既定の置き場所は `~/Library/Application Support/agent-tooling/notify/<Name>.app`（`mac_helper_app()`）。フックの配置先（プロジェクト・グローバル）によらず 1 つで済ませるため。ビルドと LaunchServices への登録は `just --justfile agent-compat/hooks/agent-tooling/justfile notify-helper-mac <claude|codex|kilo|antigravity|copilot>`、初回だけ `<Name>.app/Contents/MacOS/<Name> authorize` を手動で実行して許可する。バンドル ID は既定で `local.agent-tooling.<agent>-notify`（`bundle_prefix` で変えられる）。終了コードは `main.swift` と `macos.py` で合わせる（0 成功・1 その他・2 未決定・3 拒否）
 
 ### バックエンド（OS）を足す
 

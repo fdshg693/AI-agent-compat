@@ -51,11 +51,15 @@ Claude Code を基準に、GitHub Copilot（Copilot CLI・VS Code・Copilot clou
 
 ## フック
 
-- プラグインでは、Copilot 形式はルートの `hooks.json`、Claude 形式は `hooks/hooks.json`。
-- イベントは `SessionStart`・`UserPromptSubmit`・`PreToolUse`・`PostToolUse`・`PreCompact`・`SubagentStart`・`SubagentStop`・`Stop` など。
-- `hooks.json` の中身の書式・入出力は知識スキルに記載がない（未確認）。公式の CLI hooks reference と VS Code の Hooks Reference を見る。
+- **置き場所**: リポジトリは `.github/hooks/*.json`、ユーザーは `~/.copilot/hooks/*.json`（Claude Code は `settings.json` の `hooks`）。ディレクトリ内の `*.json` は全部読まれ、同じイベントのエントリは全部走る。リポジトリの `.claude/settings.json`・`.claude/settings.local.json` の `hooks` も読む（`~/.claude/settings.json` は読まない）。プラグインでは、Copilot 形式はルートの `hooks.json`、Claude 形式は `hooks/hooks.json`。
+- **書式**: `{"version": 1, "hooks": {"<event>": [entry]}}`。entry は `type: "command"`・`command`（Windows では PowerShell、それ以外では bash）か `bash`/`powershell`、`cwd`（リポジトリルート基準）・`env`・`timeoutSec`（別名 `timeout`）・`matcher`（entry に直接書く。Claude Code の入れ子も読む）。既定の作業ディレクトリはリポジトリルート。
+- **イベント名**: camelCase（`sessionStart`・`userPromptSubmitted`・`preToolUse`・`postToolUse`・`agentStop`・`notification` など）か PascalCase の別名（`SessionStart`・`Stop` など）。**どちらで書くかでペイロードが変わる**: camelCase 名は `sessionId`・数値ミリ秒の `timestamp`・`toolName`・`toolArgs` で、多くのイベントでイベント名が入らない。PascalCase 名は Claude Code 互換の `hook_event_name`・`session_id`・`tool_name`（Claude のツール名）。
+- **終了コード**: `preToolUse` は非 0 終了・クラッシュで呼び出しを拒否する（fail-closed。Claude Code は exit 2 だけがブロック）。そのほかの非 0 は記録して続行。`agentStop` で `{"decision": "block"}` を返すと次のターンを強制する。
+- **環境**: Copilot 本体の PID・セッション ID の環境変数は無い（セッション ID は stdin の `sessionId`）。`COPILOT_PROJECT_DIR`（`CLAUDE_PROJECT_DIR` としても）・`COPILOT_HOOK_DIR` が渡る。作業ディレクトリ変更のイベントは無い。
+- **信頼**: リポジトリのフックはフォルダーを信頼するまで走らない（`-p` では `--trust-folder`。サブディレクトリからの `--trust-folder` はリポジトリルートを信頼しないのでリポジトリのフックを飛ばす）。cloud agent は `.github/hooks/*.json` だけを読み、`notification`・`permissionRequest` は発火しない。
+- **このリポジトリのフック**: `agent_sessions` と `notify` の Copilot 版がある（[agent-tooling](../../hooks/agent-tooling/agent_tooling/hooks/AGENTS.md)）。`nested_agents_md`・`scoped_rules` は Copilot がネストした `AGENTS.md` と `.claude/rules/` を自分で読むので作らない。
 
-知識スキル: [copilot-writing-plugins](../../../skills/plugins/ai-tools-knowledge/skills/copilot-writing-plugins/SKILL.md)（`references/components.md`）、[vscode-copilot-docs](../../../skills/plugins/ai-tools-knowledge/skills/vscode-copilot-docs/SKILL.md)。基準: [writing-hooks](../../../skills/plugins/cc-knowledge/skills/writing-hooks/SKILL.md)。
+知識スキル: [copilot-hooks](../../../skills/plugins/ai-tools-knowledge/skills/copilot-hooks/SKILL.md)（`references/hooks.md`）、[copilot-writing-plugins](../../../skills/plugins/ai-tools-knowledge/skills/copilot-writing-plugins/SKILL.md)（`references/components.md`）。基準: [writing-hooks](../../../skills/plugins/cc-knowledge/skills/writing-hooks/SKILL.md)。
 
 ## サブエージェント（custom agents）
 

@@ -20,7 +20,7 @@ rules-check:
 test:
     uv run pytest "{{justfile_directory()}}/tests"
 
-# Build and register a macOS notification helper .app (agent: claude / codex / kilo)
+# Build and register a macOS notification helper .app (agent: claude / codex / kilo / antigravity / copilot)
 notify-helper-mac agent="claude" bundle_prefix="local.agent-tooling" dest=(env("HOME", "") / "Library/Application Support/agent-tooling/notify"):
     #!/bin/sh
     set -eu
@@ -29,6 +29,7 @@ notify-helper-mac agent="claude" bundle_prefix="local.agent-tooling" dest=(env("
         codex) name=CodexNotify ;;
         kilo) name=KiloNotify ;;
         antigravity) name=AntigravityNotify ;;
-        *) echo "unknown agent: {{agent}} (claude / codex / kilo / antigravity)" >&2; exit 2 ;;
+        copilot) name=CopilotNotify ;;
+        *) echo "unknown agent: {{agent}} (claude / codex / kilo / antigravity / copilot)" >&2; exit 2 ;;
     esac
     "{{justfile_directory()}}/agent_tooling/notify/macos_helper/build.sh" "$name" "{{bundle_prefix}}.{{agent}}-notify" "{{dest}}"

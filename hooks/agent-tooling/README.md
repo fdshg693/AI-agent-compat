@@ -8,8 +8,8 @@ AI-tool-specific input and output adapters.
 
 - `agent_tooling/core/` contains tool-independent path normalization, command
   parsing, and other side-effect-free helpers.
-- `agent_tooling/adapters/` contains Codex, Claude, Cursor, Antigravity, and
-  Kilo event/payload adapters.
+- `agent_tooling/adapters/` contains Codex, Claude, Cursor, Antigravity,
+  GitHub Copilot, and Kilo event/payload adapters.
 - `agent_tooling/sources/` holds the stateless context source collectors used
   by the context check: applicable `AGENTS.md` files and scoped Claude Rules.
 - `agent_tooling/checks/` holds the advisory coverage check that reads the

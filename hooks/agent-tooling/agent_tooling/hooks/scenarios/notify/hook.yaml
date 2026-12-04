@@ -59,5 +59,20 @@ agents:
         timeout: 5
       - event: Stop
         timeout: 5
+  # Copilot は notification 以外が同期。アダプタがヘルパー・osascript を 2 秒で打ち切る。
+  # preToolUse は非 0 終了で呼び出しを拒否する（fail-closed）ので登録しない
+  copilot:
+    registrations:
+      - event: notification
+        matcher: permission_prompt|elicitation_dialog
+        timeout: 5
+      - event: agentStop
+        timeout: 5
+      - event: userPromptSubmitted
+        timeout: 5
+      - event: postToolUse
+        timeout: 5
+      - event: sessionEnd
+        timeout: 5
   # Kilo は登録を持たない（.kilo/plugin/ への配置で有効）。TS sidecar がルートセッションを解決する
   kilo: {}
