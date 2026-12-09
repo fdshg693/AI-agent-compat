@@ -502,6 +502,23 @@ def test_mac_helper_timeout_is_reported(monkeypatch, helper_app):
     assert result == {"ok": False, "mode": "helper_timeout", "detail": "2s"}
 
 
+def test_mac_post_passes_timeout_to_helper_and_osascript(monkeypatch, helper_app):
+    seen = []
+
+    def run(argv, **kwargs):
+        seen.append((Path(argv[0]).name, kwargs["timeout"]))
+        return subprocess.CompletedProcess(argv, 1, stdout="", stderr="err")
+
+    monkeypatch.setattr(notify_macos.subprocess, "run", run)
+    notify_macos._mac_post("T", "S", "B", notification_id="sid", helper_app=helper_app, timeout=2)
+    notify_macos._mac_post("T", "S", "B")
+    assert seen == [
+        ("ClaudeNotify", 2),
+        ("osascript", 2),
+        ("osascript", notify_macos._MAC_TIMEOUT_SECONDS),
+    ]
+
+
 def test_mac_remove(fake_run, helper_app):
     fake = fake_run()
     assert notify_macos._mac_remove("", helper_app=helper_app) == {"ok": False, "mode": "no_id"}
@@ -590,6 +607,19 @@ def test_notify_remove_passes_timeout(monkeypatch, helper_app):
     ]
 
 
+def test_notify_post_passes_timeout_only_when_given(monkeypatch):
+    seen = []
+    monkeypatch.setattr(notify.sys, "platform", "darwin")
+    monkeypatch.setitem(
+        notify._POST_BACKENDS,
+        "darwin",
+        lambda *args, **kwargs: seen.append(kwargs.get("timeout")) or {"ok": True},
+    )
+    notify.notify_post("T", "S", "B", notification_id="sid")
+    notify.notify_post("T", "S", "B", notification_id="sid", timeout=2)
+    assert seen == [None, 2]
+
+
 def test_notify_post_and_remove_swallow_exceptions(monkeypatch):
     def boom(*_args, **_kwargs):
         raise RuntimeError("boom")
@@ -633,6 +663,7 @@ def test_format_title(cwd, expected):
 
 def test_shorten_home(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Windows の expanduser は USERPROFILE を見る
     assert notify.shorten_home(str(tmp_path / "w")) == "~/w"
     assert notify.shorten_home(str(tmp_path)) == "~"
     assert notify.shorten_home(str(tmp_path) + "x") == str(tmp_path) + "x"

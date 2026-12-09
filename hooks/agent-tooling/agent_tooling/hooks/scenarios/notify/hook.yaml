@@ -4,7 +4,7 @@
 # One artifact per agent branches on the event name (adapters/<agent>/notify.py);
 # posting/removing/formatting lives in agent_tooling/notify/.
 id: notify
-description: ユーザーの操作が要るとき（質問・プラン承認・許可・入力要求・応答完了）にセッション単位の通知を出し、応答したら消す（macOS の通知センター。stop_alert とは併用しない）
+description: ユーザーの操作が要るとき（質問・許可・応答完了など。エージェントにより異なる）にセッション単位の通知を出し、応答したら消す（macOS の通知センター。stop_alert とは併用しない）
 distributable: true
 agents:
   claude:
@@ -46,5 +46,33 @@ agents:
         timeout: 3
       - event: SessionEnd
         timeout: 3
+  # Antigravity のフックは同期（async が無い）。アダプタがヘルパー・osascript を 2 秒で打ち切る
+  antigravity:
+    registrations:
+      - event: PreToolUse
+        matcher: ^(ask_question|write_file)$
+        timeout: 5
+      - event: PostToolUse
+        matcher: ^ask_question$
+        timeout: 5
+      - event: PreInvocation
+        timeout: 5
+      - event: Stop
+        timeout: 5
+  # Copilot は notification 以外が同期。アダプタがヘルパー・osascript を 2 秒で打ち切る。
+  # preToolUse は非 0 終了で呼び出しを拒否する（fail-closed）ので登録しない
+  copilot:
+    registrations:
+      - event: notification
+        matcher: permission_prompt|elicitation_dialog
+        timeout: 5
+      - event: agentStop
+        timeout: 5
+      - event: userPromptSubmitted
+        timeout: 5
+      - event: postToolUse
+        timeout: 5
+      - event: sessionEnd
+        timeout: 5
   # Kilo は登録を持たない（.kilo/plugin/ への配置で有効）。TS sidecar がルートセッションを解決する
   kilo: {}

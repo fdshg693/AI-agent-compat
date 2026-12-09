@@ -34,7 +34,7 @@ GENERATED_DIR = "hooks/generated"
 SCENARIOS_DIR = "hooks/scenarios"
 CATALOG_OUTPUT = f"{GENERATED_DIR}/catalog.json"
 CATALOG_SCHEMA_VERSION = 1
-AGENTS = ("claude", "codex", "cursor", "antigravity", "kilo")
+AGENTS = ("claude", "codex", "cursor", "antigravity", "copilot", "kilo")
 RUNNERS = ("python", "uv-script", "uv-project")
 HOOK_KEYS = frozenset({"id", "description", "distributable", "requires_tools", "agents"})
 AGENT_KEYS = frozenset({"runner", "registrations", "seed_files", "project_imports"})
@@ -48,6 +48,7 @@ REGISTRATION_KEYS = {
     ),
     "cursor": frozenset({"event", "matcher", "timeout"}),
     "antigravity": frozenset({"event", "matcher", "timeout"}),
+    "copilot": frozenset({"event", "matcher", "timeout"}),
     "kilo": frozenset(),
 }
 COMMAND_KEYS = frozenset({"command", "commandWindows", "args", "type", "hooks"})
@@ -182,6 +183,11 @@ ENTRIES: tuple[Entry, ...] = (
         output="hooks/generated/antigravity/agent_sessions.py",
     ),
     Entry(
+        name="copilot:agent_sessions",
+        source="adapters/copilot/agent_sessions.py",
+        output="hooks/generated/copilot/agent_sessions.py",
+    ),
+    Entry(
         name="kilo:agent_sessions",
         source="adapters/kilo/agent_sessions.py",
         output="hooks/generated/kilo/agent_sessions.py",
@@ -196,6 +202,16 @@ ENTRIES: tuple[Entry, ...] = (
         name="codex:notify",
         source="adapters/codex/notify.py",
         output="hooks/generated/codex/notify.py",
+    ),
+    Entry(
+        name="antigravity:notify",
+        source="adapters/antigravity/notify.py",
+        output="hooks/generated/antigravity/notify.py",
+    ),
+    Entry(
+        name="copilot:notify",
+        source="adapters/copilot/notify.py",
+        output="hooks/generated/copilot/notify.py",
     ),
     Entry(
         name="kilo:notify",

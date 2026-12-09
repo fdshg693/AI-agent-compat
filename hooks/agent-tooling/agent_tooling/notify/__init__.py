@@ -172,26 +172,24 @@ def notify_post(
     sound: str = "",
     notification_id: str = "",
     helper_app: Path | None = None,
+    timeout: float | None = None,
 ) -> dict:
     """identifier 付きの通知を出す（同期。上限付きで、呼び出し元を長くブロックしない）。
 
     `body` はここで整形する（`truncate_body()`）。`notification_id` が同じ通知は
     置き換わる（空なら置き換えの対象にしない）。`sound` は通知の音の名前（macOS は
     `Glass`・`Hero` などのシステムサウンド名。空なら音なし）。`helper_app` は通知ヘルパー
-    `<Name>.app`（`mac_helper_app()`）。対応は macOS だけで、それ以外は `unsupported`。
+    `<Name>.app`（`mac_helper_app()`）。`timeout` はヘルパー・osascript それぞれの上限秒数
+    （省略時は既定の上限）。対応は macOS だけで、それ以外は `unsupported`。
     """
     backend = _POST_BACKENDS.get(sys.platform)
     if backend is None:
         return _unsupported()
+    kwargs: dict = {"sound": sound, "notification_id": notification_id, "helper_app": helper_app}
+    if timeout is not None:
+        kwargs["timeout"] = timeout
     try:
-        return backend(
-            title,
-            subtitle,
-            truncate_body(body),
-            sound=sound,
-            notification_id=notification_id,
-            helper_app=helper_app,
-        )
+        return backend(title, subtitle, truncate_body(body), **kwargs)
     except Exception as exc:
         return {"ok": False, "mode": "error", "detail": str(exc)}
 

@@ -59,7 +59,7 @@ agents:
 
 - 配布ファイル（`files` / `main`）は書かない。`ENTRIES` の `output` と `copies` から決まる（Kilo の `main` は TS）。
 - `registrations` に `command` / `args` / `type` / `commandWindows` / `hooks` は書けない。コマンド文字列は配置先に依存するので installer が組み立てる。
-- 許可キー: claude `event matcher timeout statusMessage async`、codex `event matcher timeout statusMessage additionalContextLimit async`、cursor・antigravity `event matcher timeout`。増やすときは `build.py` の `REGISTRATION_KEYS` を更新する。
+- 許可キー: claude `event matcher timeout statusMessage async`、codex `event matcher timeout statusMessage additionalContextLimit async`、cursor・antigravity・copilot `event matcher timeout`（Copilot は `timeout` を `timeoutSec` の別名として読む）。増やすときは `build.py` の `REGISTRATION_KEYS` を更新する。
 
 ### 検証コマンド
 
@@ -69,7 +69,7 @@ just --justfile agent-compat/hooks/agent-tooling/justfile rules-check
 just --justfile agent-compat/hooks/agent-tooling/justfile generate-check
 ```
 
-Cline は stdin JSON の command hook が無いので生成対象に出さない。Kilo だけプラグイン形（薄い TS が隣の Python を spawn）。scenario ごとに TS + Python の 2 ファイル。
+Cline は stdin JSON の command hook が無いので生成対象に出さない。GitHub Copilot は `nested_agents_md`・`scoped_rules` を作らない（ネストした `AGENTS.md`・`CLAUDE.md` と `.claude/rules/` を Copilot が自分で読む）。Kilo だけプラグイン形（薄い TS が隣の Python を spawn）。scenario ごとに TS + Python の 2 ファイル。
 
 ### ビルド契約
 
@@ -98,6 +98,7 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 - Claude Code: `permissionDecision` は返さない。`CwdChanged` は matcher 非対応なので `hook.yaml` に書かない
 - Cursor: `postToolUse` の matcher は `Shell|Read|Write|Grep|Delete`（Shell だけに落とさない）。command はプロジェクトルート相対
 - Antigravity: 同じスクリプトを `PreToolUse`（パス記録、必ず `decision: allow`）と `PreInvocation`（`injectSteps[].ephemeralMessage`）の両方に登録する
+- GitHub Copilot: 登録は camelCase のイベント名（`sessionStart` など）。camelCase 名のペイロードには**イベント名が入らない**ので、アダプタはフィールドの形で判別する（`../adapters/copilot/payload.py`。PascalCase 名で登録された Claude 互換のペイロードも受ける）。サブエージェント内のイベントには `agentId`・`parentAgentId` が付き、`sessionId` はサブエージェントの ID になる。`preToolUse` は非 0 終了・クラッシュで呼び出しを拒否する（fail-closed）ので登録しない。どのフックも無出力で常に exit 0。Copilot はリポジトリの `.claude/settings.json` の `hooks` も読むので、Claude 用フックを文字列の `command` で登録すると Copilot でも（`agent: claude` として、PascalCase のペイロードで）走る。いまのアンブレラの `command` + `args` 形式は Copilot が `args` を捨てるので走らない（失敗がログに残るだけ）
 - Kilo: TS は `@kilocode/*` 以外の npm 依存を持たない単一ファイル。`tool.execute.after` で Python を spawn し、戻り `additionalContext` を `output.output` 末尾へ載せる。`args` は書き換えない。throw しない
 
 #### agent_sessions（開始/終了/CWD変更の登録）
@@ -108,6 +109,7 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 - Codex: `SessionStart` / `SessionEnd`（**無出力**。CWD変更イベントは無く開始時CWDを保持）
 - Cursor: `sessionStart` / `sessionEnd`（CWDは `workspace_roots[0]`。クラウドでは発火しない）
 - Antigravity: 初回 `PreInvocation`（`invocationNum==0`）を疑似開始、`Stop`（`fullyIdle`）を疑似終了、`PreToolUse`（`run_command` の `args.Cwd`）でCWD更新。PreToolUseは `{"decision":"allow"}`、Stop/PreInvocationは `{}`
+- GitHub Copilot: `sessionStart`（`source` が `resume` でも開始）/ `sessionEnd`（**無出力**。CWD変更イベントは無く開始時CWDを保持）。サブエージェントのイベントは無視。PID は取れない（Copilot の PID の環境変数が無く、親は呼び出しごとのシェル。Windows では短命の `python.exe` のシムになることもある）ので `pid_source: "unknown"` で登録し、TTL に任せる
 - Kilo: TS の `event` hook が `session.created` / `session.deleted` / `session.updated` を検知して `.py` を spawn（`pid_source: "host"`、`session.idle` は終了扱いしない）
 
 #### notify（ユーザーの操作が要るときの通知）
@@ -117,6 +119,8 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 - Claude: 出す＝`PreToolUse`（`AskUserQuestion`・`ExitPlanMode`）/ `PermissionRequest` / `Notification`（`elicitation_dialog|elicitation_url_dialog`）/ `Stop`、消す＝`UserPromptSubmit` / `PostToolUse`（同じ matcher）/ `SessionEnd`（同期。ヘルパーを 2 秒で打ち切る）。それ以外は `async: true`。**無出力**（`UserPromptSubmit` の stdout はコンテキストに入る）
 - Codex: 出す＝`PreToolUse`（`^request_user_input$`）/ `PermissionRequest` / `Stop`（`<proposed_plan>` を含めばプラン確認待ち）、消す＝`UserPromptSubmit` / `PostToolUse`（同じ matcher）/ `Interrupt`・`SessionEnd`（同期・`timeout: 3`。ヘルパーを 2 秒で打ち切る）。それ以外は `async: true`（codex の許可キーに `async` を足し、skill-tools の `catalog.py` も同じ変更で受け付ける）。**無出力で常に exit 0**（Codex は exit 2 を Stop・UserPromptSubmit・PreToolUse のブロックとして扱う）。ヘルパーは `CodexNotify.app`
 - Kilo: TS sidecar（`notify.ts`）が `event`（`session.status` の idle・`permission.*`・`question.*`・`session.deleted`）と `chat.message` を受け、セッション ID を `client.session.get` で親を辿ってルートセッションの ID・自身がルートか・ルートの作業ディレクトリに解決（キャッシュ）し、隣の `notify.py` に `{event, id, root, cwd, body, properties}` を渡す。全イベントを 1 本のキューで直列に処理し（`asked` → `replied` が入れ替わらないように）、ハンドラはキューを待たない。spawn は非同期（`spawnSync` で Kilo を止めない）。idle 以外の `session.status` は Python を起動しない。idle（ルートのみ）だけ `client.session.messages` で最後のアシスタント発言を本文にする。`session.deleted` は get できないので `info` から判定。出す＝idle（ルート）/ `permission.asked` / `question.asked`、消す＝`permission.replied`・`question.replied`・`question.rejected` / `chat.message`・`session.deleted`（ルートのみ。子の `chat.message` はサブエージェントの起動）。ヘルパーは `KiloNotify.app`
+- Antigravity: 出す＝`PreToolUse`（`ask_question`）/ `Stop`（`fullyIdle` のときだけ。`NO_TOOL_CALL`＝完了で、同じ会話で先に `write_file` が `args.ArtifactMetadata.RequestFeedback` でプランの確認を求めていたら 📋 プラン確認待ち。`ERROR`・`MAX_*`＝停止の通知。本文は `transcriptPath` の最後の `PLANNER_RESPONSE`）、消す＝`PostToolUse`（`ask_question`）/ `PreInvocation`（このフックが通知を出した印のファイルがあるときだけ）/ `Stop`（`USER_CANCELED`）。許可待ちに当たるイベントが無いので許可待ちは対象外。サブエージェント（`conversationId` ≠ `rootConversationId`）のイベントは無視し、identifier は `rootConversationId`。キャンセルでは Stop が来ないので、❓ は次の入力（`PreInvocation`）まで残る。`async` が無く全部同期なので、ヘルパー・osascript を 2 秒で打ち切る（`timeout: 5`）。**常に JSON を 1 つ出して exit 0**（PreToolUse は `{"decision":"allow"}`、それ以外は `{}`。Stop で `continue` を返さない）。ヘルパーは `AntigravityNotify.app`
+- GitHub Copilot: 出す＝`notification`（`permission_prompt` は 🔐 許可待ち、`elicitation_dialog` は ❓ 質問。本文は `message`）/ `agentStop`（✅ 完了。本文は `transcriptPath` の `events.jsonl` の、トップレベルに `agentId` の無い最後の `assistant.message`）、消す＝`userPromptSubmitted`・`postToolUse`（このフックが通知を出した印のファイルがあるときだけ。ツールごとの呼び出しを軽く保つ）/ `sessionEnd`。`agent_idle` は `agentStop` と同じターンで重なるので使わない。サブエージェントの `agentStop`・`userPromptSubmitted`・`sessionEnd` は無視し、`notification`・`postToolUse` は `parentAgentId` に寄せる（サブエージェント内の許可待ちも親セッションの通知になる）。identifier は `sessionId`。`notification` 以外は同期なので、ヘルパー・osascript を 2 秒で打ち切る（`timeout: 5`）。**無出力で常に exit 0**（`agentStop` で `decision` を返さない）。`notification` は cloud agent では発火しない。ヘルパーは `CopilotNotify.app`
 - 対応は macOS だけ（`ClaudeNotify.app` 等のヘルパーが無いと、出すのは osascript になり、消すことはできない）。Windows などは何もしない
 - Claude の Stop は `stop_alert` と重なる。両方は入れない（Windows は `stop_alert`、macOS は `notify` を使う）
 
@@ -130,5 +134,5 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 - generated の shebang の次がエントリ docstring であること、`from .` / `from agent_tooling.` / 非 stdlib import が残っていないこと（`test_generated_matches_builder_contract`。lefthook の `generate-check` と二重にしない）
 - `catalog.json` が `hook.yaml` と `ENTRIES` に一致し、参照ファイルが実在すること。`hook.yaml` の検証・seed コピー・PEP 723・インライナーの拒否条件は一時パッケージで固定する（`test_builder.py`）
 - 各アダプタの stdin JSON → 探索対象ディレクトリ / stdout キー（Codex `hookSpecificOutput.additionalContext`、Claude は `permissionDecision` 無し、Cursor `additional_context`、Antigravity は PreToolUse `decision: allow` のあと PreInvocation `injectSteps`、Kilo Python は `additionalContext`、Kilo TS は spawn と `args` 非書き換え）
-- `notify` はアダプタが import した `notify_post`／`notify_remove` を差し替え、イベントごとの「出す／消す／何もしない」と通知の内容を検証する。生成物の実行は通知を出さないイベントだけ（`test_notify_adapters.py`）
-- `agent_sessions` は `AGENT_SESSIONS_DIR` を一時ディレクトリへ差し替え、5ツール分の start/cwd/end でファイル作成・更新・削除と `pid_source` を検証する（`test_agent_session_adapters.py`。レジストリ本体は `test_sessions_registry.py`）
+- `notify` はアダプタが import した `notify_post`／`notify_remove` を差し替え、イベントごとの「出す／消す／何もしない」と通知の内容を検証する。生成物の実行は通知を出さないイベントだけ（`test_notify_adapters.py`）。Antigravity は stdout も検証する（PreToolUse は `{"decision":"allow"}`、それ以外は `{}`）。Copilot はフィールドの形からのイベント判別も固定する
+- `agent_sessions` は `AGENT_SESSIONS_DIR` を一時ディレクトリへ差し替え、6ツール分の start/cwd/end でファイル作成・更新・削除と `pid_source` を検証する（`test_agent_session_adapters.py`。レジストリ本体は `test_sessions_registry.py`）

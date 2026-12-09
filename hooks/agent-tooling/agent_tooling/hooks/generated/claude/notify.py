@@ -267,13 +267,26 @@ def truncate_body(text: str, limit: int = MAX_BODY_CHARS) -> str:
 
 
 def shorten_home(path: str) -> str:
-    """ホームディレクトリ配下のパスを `~` 始まりにする（どのセッションか見分けるサブタイトル用）。"""
+    """ホームディレクトリ配下のパスを `~` 始まりにする（どのセッションか見分けるサブタイトル用）。
+
+    区切りは `os.sep` と `os.altsep`（Windows の `/`）のどちらも認め、ホームとの比較は
+    `os.path.normcase` で行う（Windows は大文字小文字を区別しない）。`~` 以降の区切りは `/` に揃える。
+    """
     if not path:
         return ""
     home = os.path.expanduser("~")
-    if home and home != "~" and (path == home or path.startswith(home + os.sep)):
-        return "~" + path[len(home) :]
-    return path
+    if not home or home == "~":
+        return path
+    seps = os.sep + (os.altsep or "")
+    home = home.rstrip(seps) or home
+    if os.path.normcase(path[: len(home)]) != os.path.normcase(home):
+        return path
+    rest = path[len(home) :]
+    if not rest:
+        return "~"
+    if rest[0] not in seps:
+        return path
+    return "~" + rest.replace(os.sep, "/")
 
 
 def format_title(label: str, cwd: str) -> str:
@@ -337,13 +350,15 @@ def _mac_run_helper(helper_app: Path | None, args: list[str], timeout: float) ->
     }
 
 
-def _mac_osascript(title: str, subtitle: str, body: str, sound: str) -> dict:
+def _mac_osascript(
+    title: str, subtitle: str, body: str, sound: str, timeout: float = _MAC_TIMEOUT_SECONDS
+) -> dict:
     try:
         result = subprocess.run(
             ["osascript", "-e", _MAC_OSASCRIPT, title, subtitle, body, sound],
             capture_output=True,
             text=True,
-            timeout=_MAC_TIMEOUT_SECONDS,
+            timeout=timeout,
             stdin=subprocess.DEVNULL,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -366,8 +381,12 @@ def _mac_post(
     sound: str = "",
     notification_id: str = "",
     helper_app: Path | None = None,
+    timeout: float = _MAC_TIMEOUT_SECONDS,
 ) -> dict:
-    """通知を出す。`body` は呼び出し側で整形済みのものを渡す。"""
+    """通知を出す。`body` は呼び出し側で整形済みのものを渡す。
+
+    `timeout` はヘルパーと osascript のそれぞれに渡す上限秒数（最悪でその 2 倍待つ）。
+    """
     helper_result = None
     if notification_id:
         helper_result = _mac_run_helper(
@@ -385,14 +404,14 @@ def _mac_post(
                 "--sound",
                 sound,
             ],
-            _MAC_TIMEOUT_SECONDS,
+            timeout,
         )
         if helper_result["ok"]:
             return helper_result
         if helper_result["mode"] == "helper_denied":
             # ユーザーが通知を拒否している。osascript で出し直すと拒否を無視することになる
             return helper_result
-    result = _mac_osascript(title, subtitle, body, sound)
+    result = _mac_osascript(title, subtitle, body, sound, timeout)
     if helper_result is not None:
         result["helper"] = helper_result
     return result
@@ -1344,26 +1363,24 @@ def notify_post(
     sound: str = "",
     notification_id: str = "",
     helper_app: Path | None = None,
+    timeout: float | None = None,
 ) -> dict:
     """identifier 付きの通知を出す（同期。上限付きで、呼び出し元を長くブロックしない）。
 
     `body` はここで整形する（`truncate_body()`）。`notification_id` が同じ通知は
     置き換わる（空なら置き換えの対象にしない）。`sound` は通知の音の名前（macOS は
     `Glass`・`Hero` などのシステムサウンド名。空なら音なし）。`helper_app` は通知ヘルパー
-    `<Name>.app`（`mac_helper_app()`）。対応は macOS だけで、それ以外は `unsupported`。
+    `<Name>.app`（`mac_helper_app()`）。`timeout` はヘルパー・osascript それぞれの上限秒数
+    （省略時は既定の上限）。対応は macOS だけで、それ以外は `unsupported`。
     """
     backend = _POST_BACKENDS.get(sys.platform)
     if backend is None:
         return _unsupported()
+    kwargs: dict = {"sound": sound, "notification_id": notification_id, "helper_app": helper_app}
+    if timeout is not None:
+        kwargs["timeout"] = timeout
     try:
-        return backend(
-            title,
-            subtitle,
-            truncate_body(body),
-            sound=sound,
-            notification_id=notification_id,
-            helper_app=helper_app,
-        )
+        return backend(title, subtitle, truncate_body(body), **kwargs)
     except Exception as exc:
         return {"ok": False, "mode": "error", "detail": str(exc)}
 

@@ -70,13 +70,15 @@ def _mac_run_helper(helper_app: Path | None, args: list[str], timeout: float) ->
     }
 
 
-def _mac_osascript(title: str, subtitle: str, body: str, sound: str) -> dict:
+def _mac_osascript(
+    title: str, subtitle: str, body: str, sound: str, timeout: float = _MAC_TIMEOUT_SECONDS
+) -> dict:
     try:
         result = subprocess.run(
             ["osascript", "-e", _MAC_OSASCRIPT, title, subtitle, body, sound],
             capture_output=True,
             text=True,
-            timeout=_MAC_TIMEOUT_SECONDS,
+            timeout=timeout,
             stdin=subprocess.DEVNULL,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -99,8 +101,12 @@ def _mac_post(
     sound: str = "",
     notification_id: str = "",
     helper_app: Path | None = None,
+    timeout: float = _MAC_TIMEOUT_SECONDS,
 ) -> dict:
-    """通知を出す。`body` は呼び出し側で整形済みのものを渡す。"""
+    """通知を出す。`body` は呼び出し側で整形済みのものを渡す。
+
+    `timeout` はヘルパーと osascript のそれぞれに渡す上限秒数（最悪でその 2 倍待つ）。
+    """
     helper_result = None
     if notification_id:
         helper_result = _mac_run_helper(
@@ -118,14 +124,14 @@ def _mac_post(
                 "--sound",
                 sound,
             ],
-            _MAC_TIMEOUT_SECONDS,
+            timeout,
         )
         if helper_result["ok"]:
             return helper_result
         if helper_result["mode"] == "helper_denied":
             # ユーザーが通知を拒否している。osascript で出し直すと拒否を無視することになる
             return helper_result
-    result = _mac_osascript(title, subtitle, body, sound)
+    result = _mac_osascript(title, subtitle, body, sound, timeout)
     if helper_result is not None:
         result["helper"] = helper_result
     return result

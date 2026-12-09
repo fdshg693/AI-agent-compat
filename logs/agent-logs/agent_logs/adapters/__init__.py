@@ -15,6 +15,7 @@ _REGISTRY = {
     "kilo": "agent_logs.adapters.kilo:KiloAdapter",
     "antigravity": "agent_logs.adapters.antigravity:AntigravityAdapter",
     "codex": "agent_logs.adapters.codex:CodexAdapter",
+    "copilot": "agent_logs.adapters.copilot:CopilotAdapter",
 }
 
 TOOL_NAMES = tuple(_REGISTRY)

@@ -181,6 +181,98 @@ def test_antigravity_unknown_payload_returns_allow(tmp_path: Path):
     assert json.loads(stdout) == {"decision": "allow"}
 
 
+COPILOT_START = {
+    "sessionId": "cp1",
+    "timestamp": 1796392799405,
+    "cwd": "/repo",
+    "source": "new",
+    "initialPrompt": "hi",
+}
+COPILOT_END = {"sessionId": "cp1", "timestamp": 1796392805247, "cwd": "/repo", "reason": "complete"}
+
+
+def test_copilot_camel_case_start_and_end(tmp_path: Path):
+    reg = tmp_path / "reg"
+    code, stdout = run_session("copilot", COPILOT_START, reg)
+    assert code == 0 and stdout == ""
+    started = entries(reg)
+    assert len(started) == 1
+    assert started[0]["agent"] == "copilot"
+    assert started[0]["session_id"] == "cp1"
+    assert started[0]["cwd"] == "/repo"
+    assert started[0]["hook_event"] == "sessionStart"
+    # Copilot の PID は取れない（親は呼び出しごとのシェル）。TTL に任せる
+    assert started[0]["pid_source"] == "unknown"
+    assert started[0]["pid"] == 0
+
+    code, stdout = run_session("copilot", COPILOT_END, reg)
+    assert code == 0 and stdout == ""
+    assert entries(reg) == []
+
+
+def test_copilot_resume_starts_and_pascal_case_is_accepted(tmp_path: Path):
+    reg = tmp_path / "reg"
+    code, _ = run_session("copilot", {**COPILOT_START, "source": "resume"}, reg)
+    assert code == 0 and len(entries(reg)) == 1
+
+    code, stdout = run_session(
+        "copilot",
+        {"hook_event_name": "SessionEnd", "session_id": "cp1", "reason": "complete"},
+        reg,
+    )
+    assert code == 0 and stdout == ""
+    assert entries(reg) == []
+
+    code, _ = run_session(
+        "copilot",
+        {"hook_event_name": "SessionStart", "session_id": "cp2", "cwd": "/r2", "source": "startup"},
+        reg,
+    )
+    assert code == 0
+    assert entries(reg)[0]["session_id"] == "cp2"
+    assert entries(reg)[0]["hook_event"] == "sessionStart"
+
+
+def test_copilot_ignores_subagents_and_other_events(tmp_path: Path):
+    reg = tmp_path / "reg"
+    child = {"agentId": "sub1", "agentType": "explore", "parentAgentId": "cp1"}
+    for payload in (
+        {**COPILOT_START, "sessionId": "sub1", **child},
+        {"sessionId": "cp1", "cwd": "/repo", "prompt": "hello"},
+        {
+            "sessionId": "cp1",
+            "cwd": "/repo",
+            "transcriptPath": "/t/events.jsonl",
+            "stopReason": "end_turn",
+            "stop_hook_active": False,
+        },
+        {"cwd": "/repo", "source": "new"},
+        {"unexpected": True},
+    ):
+        code, stdout = run_session("copilot", payload, reg)
+        assert code == 0 and stdout == ""
+    assert entries(reg) == []
+
+    run_session("copilot", COPILOT_START, reg)
+    code, _ = run_session("copilot", {**COPILOT_END, "sessionId": "sub1", **child}, reg)
+    assert code == 0
+    assert len(entries(reg)) == 1
+
+
+def test_copilot_invalid_stdin_exits_zero(tmp_path: Path):
+    script = GENERATED / "copilot" / "agent_sessions.py"
+    for stdin in ("not json", "[]", ""):
+        result = subprocess.run(
+            [sys.executable, str(script)],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            check=False,
+            env={**os.environ, sessions.DIRECTORY_ENV: str(tmp_path / "reg")},
+        )
+        assert result.returncode == 0 and result.stdout == ""
+
+
 def test_kilo_helper_actions(tmp_path: Path):
     reg = tmp_path / "reg"
     code, stdout = run_session(
@@ -236,5 +328,5 @@ def test_kilo_ts_event_contract():
 
 
 def test_all_adapters_exist():
-    for agent in ("claude", "codex", "cursor", "antigravity", "kilo"):
+    for agent in ("claude", "codex", "cursor", "antigravity", "copilot", "kilo"):
         assert (GENERATED / agent / "agent_sessions.py").is_file()

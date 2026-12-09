@@ -29,4 +29,9 @@ agents:
         matcher: run_command
       - event: PreInvocation
       - event: Stop
+  # camelCase 名で登録する（PascalCase 名は Claude 互換のペイロードになる）。サブエージェントのイベントは無視
+  copilot:
+    registrations:
+      - event: sessionStart
+      - event: sessionEnd
   kilo: {}

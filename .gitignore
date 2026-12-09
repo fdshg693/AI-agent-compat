@@ -44,3 +44,13 @@ fb/
 /_umbrella/
 /.claude/skills/committing
 /.claude/skills/meta
+# Skills installed for local work by `skill-tools install-skills --mode link` (recorded in .skill-tools/manifest.json)
+/.claude/skills/agent-logs-cli
+/.claude/skills/codex-hooks
+/.claude/skills/copilot-cli-docs
+/.claude/skills/copilot-writing-plugins
+/.claude/skills/cursor-logs
+/.claude/skills/github-copilot-docs
+/.claude/skills/github-copilot-observability-docs
+/.claude/skills/vscode-copilot-docs
+/.claude/skills/writing-hooks
