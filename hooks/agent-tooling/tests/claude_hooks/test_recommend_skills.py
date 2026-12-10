@@ -195,6 +195,16 @@ def test_e2e_no_roots_configured_is_noop(install_hook):
     _assert_noop(hook_.run({"hook_event_name": "UserPromptSubmit", "prompt": "do something"}))
 
 
+def test_choose_model_uses_caller_default_when_unset_or_unknown():
+    models = {"glm-5.3-flash": "z-ai/glm-5.3-flash"}
+    default = "glm-5.3-flash"
+    assert hook.choose_model(None, models, default) == default
+    assert hook.choose_model("", models, default) == default
+    assert hook.choose_model("   ", models, default) == default
+    assert hook.choose_model("mini-m3", models, default) == default
+    assert hook.choose_model("  glm-5.3-flash  ", models, default) == "glm-5.3-flash"
+
+
 def test_e2e_roots_with_no_skill_md_is_noop(install_hook):
     hook_ = install_hook("recommend_skills")
     (hook_.project / "empty-root").mkdir()

@@ -49,9 +49,9 @@ Claude.
 
 """
 環境変数（すべて省略可）:
-- `AIM_SKILL_RECOMMEND_MODEL`          `aim_cli.MODELS` のキー（デフォルト: mini-m3。
-                                       不明な値が指定された場合はデフォルトにフォール
-                                       バックする）
+- `AIM_SKILL_RECOMMEND_MODEL`          `aim_cli.MODELS` のキー。未設定、または一覧に無い値のときは
+                                       その PC の `models.json` の `default`
+                                       （`aim_cli.DEFAULT_MODEL`）を使う。特定略記は既定にしない
 - `AIM_SKILL_RECOMMEND_BATCH_SIZE`     1回のaim呼び出しに含めるスキル件数（デフォルト: 30）
 - `AIM_SKILL_RECOMMEND_MAX_CONCURRENCY` 同時に投げるaim呼び出しの並列数（デフォルト: 4）
 - `AIM_SKILL_RECOMMEND_TIMEOUT`        aim呼び出し1回あたりのタイムアウト秒数
@@ -86,7 +86,6 @@ ENABLE_HOOK_LOG = False
 
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
 
-DEFAULT_MODEL = "mini-m3"
 DEFAULT_BATCH_SIZE = 30
 DEFAULT_MAX_CONCURRENCY = 4
 DEFAULT_TIMEOUT = 45
@@ -146,6 +145,18 @@ def collect_skills(project_dir, roots, max_skills, warnings):
                 )
                 return list(by_name.values())
     return list(by_name.values())
+
+
+def choose_model(requested, models, default):
+    """Use `requested` when it is a key of `models`; otherwise `default`.
+
+    `default` is the nickname `aim_cli` read from this PC's `models.json`.
+    An unset or unknown environment value must not fall back to a nickname
+    hardcoded in this hook.
+    """
+    if isinstance(requested, str) and requested.strip() in models:
+        return requested.strip()
+    return default
 
 
 def make_batches(skills, batch_size):
@@ -247,7 +258,7 @@ def main():
         finish(0, reason="no SKILL.md found under configured roots", roots=roots)
 
     try:
-        from aim_cli import MODELS
+        from aim_cli import DEFAULT_MODEL, MODELS
     except ImportError as e:
         finish(
             0,
@@ -255,9 +266,7 @@ def main():
             error=str(e),
         )
 
-    model = os.environ.get("AIM_SKILL_RECOMMEND_MODEL", DEFAULT_MODEL)
-    if model not in MODELS:
-        model = DEFAULT_MODEL
+    model = choose_model(os.environ.get("AIM_SKILL_RECOMMEND_MODEL"), MODELS, DEFAULT_MODEL)
 
     max_prompt_chars = env_int("AIM_SKILL_RECOMMEND_MAX_PROMPT_CHARS", DEFAULT_MAX_PROMPT_CHARS)
     truncated_prompt = prompt

@@ -2,9 +2,9 @@
 
 Consolidates the part of each hook's `call_aim()` that was byte-for-byte
 identical across `summarize_read.py`, `summarize_webfetch.py`, and
-`translate_prompt.py`: invoking `aim --model <model>` with the fully
-assembled prompt on stdin, then converting a non-zero exit code or an empty
-response into a `RuntimeError`.
+`translate_prompt.py`: invoking `aim` with the fully assembled prompt on
+stdin, then converting a non-zero exit code or an empty response into a
+`RuntimeError`. `--model` is added only when the caller passes a nickname.
 
 Prompt assembly (truncation, system/user prompt formatting) is hook-specific
 and stays in each hook script -- this module only takes the final prompt
@@ -22,14 +22,21 @@ import subprocess
 
 
 def run_aim(model, prompt, timeout):
-    """Run `aim --model <model>` with `prompt` on stdin and return its stdout.
+    """Run `aim` with `prompt` on stdin and return its stdout.
+
+    When `model` is empty, omit `--model` so aim uses that PC's `models.json`
+    default. Otherwise run `aim --model <model>`.
 
     Raises `RuntimeError` if `aim` exits non-zero or returns an empty
     response. Raises `subprocess.TimeoutExpired` / `OSError` uncaught, same
     as a direct `subprocess.run()` call would.
     """
+    command = ["aim"]
+    nickname = model.strip() if isinstance(model, str) else ""
+    if nickname:
+        command.extend(["--model", nickname])
     proc = subprocess.run(
-        ["aim", "--model", model],
+        command,
         input=prompt,
         capture_output=True,
         text=True,

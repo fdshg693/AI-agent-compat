@@ -12,8 +12,9 @@ import pytest
 from agent_tooling import notify
 from agent_tooling.adapters.claude import stop_alert
 from agent_tooling.adapters.claude.common import paths
-from agent_tooling.notify import windows as notify_windows
+from agent_tooling.adapters.claude.common.aim_client import run_aim
 from agent_tooling.adapters.claude.common.long_run_state import load_state, session_paths
+from agent_tooling.notify import windows as notify_windows
 
 # ---------------------------------------------------------------------------
 # common/paths.py
@@ -198,6 +199,38 @@ def test_aim_hooks_noop_without_aim(install_hook, tmp_path, hook_id, payload):
     result = hook_.run(payload, env={"PATH": str(empty_path)})
     assert result.returncode == 0, result.stderr
     assert result.stdout == ""
+
+
+def _fake_aim_run(seen):
+    def fake_run(argv, **kwargs):
+        seen["argv"] = list(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout="summary\n", stderr="")
+
+    return fake_run
+
+
+def test_run_aim_omits_model_when_empty(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(
+        "agent_tooling.adapters.claude.common.aim_client.subprocess.run",
+        _fake_aim_run(seen),
+    )
+    assert run_aim("", "prompt", 30) == "summary"
+    assert seen["argv"] == ["aim"]
+    assert run_aim(None, "prompt", 30) == "summary"
+    assert seen["argv"] == ["aim"]
+    assert run_aim("   ", "prompt", 30) == "summary"
+    assert seen["argv"] == ["aim"]
+
+
+def test_run_aim_passes_stripped_model(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(
+        "agent_tooling.adapters.claude.common.aim_client.subprocess.run",
+        _fake_aim_run(seen),
+    )
+    assert run_aim("  some-alias  ", "prompt", 30) == "summary"
+    assert seen["argv"] == ["aim", "--model", "some-alias"]
 
 
 # ---------------------------------------------------------------------------
