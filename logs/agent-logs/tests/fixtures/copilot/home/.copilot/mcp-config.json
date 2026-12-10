@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "x": {
+      "env": {
+        "API_KEY": "FAKE-COPILOT-MCP-SECRET"
+      }
+    }
+  }
+}

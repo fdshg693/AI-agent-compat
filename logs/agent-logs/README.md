@@ -2,7 +2,7 @@
 
 AI コーディングツールがローカルに残すログを、ツールをまたいで一覧・検索・集計する CLI。読み取り専用で、ログを書き換えず、外部へ送らない。
 
-対象: Claude Code・Cursor・Cline・Kilo Code・Antigravity・Codex（Codex は仕様とフィクスチャだけで実装し、実データでは未検証）。GitHub Copilot は未対応。
+対象: Claude Code・Cursor・Cline・Kilo Code・Antigravity・Codex・GitHub Copilot（Codex は仕様とフィクスチャだけで実装し、実データでは未検証。Copilot は Copilot CLI と VS Code の Copilot ハーネスのセッションで、VS Code の旧チャット `chatSessions` は未対応）。
 
 ## インストール
 
@@ -34,7 +34,7 @@ agent-logs export --since 7d --tool claude      # 選んだセッションの全
 
 | オプション                   | 意味                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------- |
-| `--tool a,b`                 | 対象ツール（`claude`・`cursor`・`cline`・`kilo`・`antigravity`・`codex`）              |
+| `--tool a,b`                 | 対象ツール（`claude`・`cursor`・`cline`・`kilo`・`antigravity`・`codex`・`copilot`）   |
 | `--since` / `--until`        | ISO 日付・日時（タイムゾーン無しはローカル時刻）か相対指定（`30m`・`12h`・`7d`・`2w`） |
 | `--project`                  | プロジェクトのパスの部分一致。大文字小文字・`\`/`/`・ドライブレターの違いを無視する    |
 | `--role`（`search`・`show`） | `user`・`assistant`・`system`・`tool`                                                  |
@@ -52,7 +52,7 @@ agent-logs export --since 7d --tool claude      # 選んだセッションの全
 - **Event**: `session_id, tool, ts, role, kind, tool_name, call_id, text, model, tokens_*, cost`（`--raw` で `raw`）
 - `kind`: `message`・`reasoning`・`tool_call`・`tool_result`・`system`・`summary`・`usage`・`turn_end`・`raw`（未知のレコード）
 - 取れない値は `null`（0 と区別する）。時刻は UTC の ISO 8601。`project` はパスを正規化したもの（`C:/Users/...`）。
-- `tokens_in` はキャッシュ読み出しを含まない入力（キャッシュ分は `tokens_cache_read`）。入力にキャッシュを含めて記録するツール（Codex・Cline の SDK セッション）は差し引いて揃える。Kilo の `tokens_out` は reasoning を含む。
+- `tokens_in` はキャッシュ読み出しを含まない入力（キャッシュ分は `tokens_cache_read`）。入力にキャッシュを含めて記録するツール（Codex・Cline の SDK セッション・Copilot）は差し引いて揃える。Kilo の `tokens_out` は reasoning を含む。
 - トークンは 1 応答につき 1 回だけ数える。セッション合計はツール自身の累計値があればそれを使う（ツールごとの詳細は各アダプタの docstring）。
 
 ## 対象の場所と上書き
@@ -65,12 +65,13 @@ agent-logs export --since 7d --tool claude      # 選んだセッションの全
 | kilo        | `~/.local/share/kilo/kilo.db`                                                                                 | `AGENT_LOGS_KILO_DIR`                                |
 | antigravity | `~/.gemini/{antigravity,antigravity-cli,antigravity-ide}/`                                                    | `AGENT_LOGS_ANTIGRAVITY_DIR`（`~/.gemini` の代わり） |
 | codex       | `~/.codex/sessions/`・`archived_sessions/`                                                                    | `AGENT_LOGS_CODEX_DIR`・`CODEX_HOME`                 |
+| copilot     | `~/.copilot/session-state/<id>/`（`events.jsonl` の無いディレクトリは読まない）                               | `AGENT_LOGS_COPILOT_DIR`・`COPILOT_HOME`             |
 
 `AGENT_LOGS_HOME` はホームディレクトリ全体を、`AGENT_LOGS_APPDATA` は `%APPDATA%`（macOS は `~/Library/Application Support`、Linux は `~/.config`）を置き換える。テストはこの 2 つでフィクスチャを指す。
 
 ## 注意
 
-- ログには会話本文・ファイル内容・環境変数などの秘密情報が平文で入りうる。`show`・`search` の出力を共有するときは中身を確認する。認証情報のファイル・表（`~/.claude/.credentials.json`、Cline の `secrets.json`、Kilo の `auth.json`・認証系の表、Codex の `auth.json` など）は開かない。
+- ログには会話本文・ファイル内容・環境変数などの秘密情報が平文で入りうる。`show`・`search` の出力を共有するときは中身を確認する。認証情報のファイル・表（`~/.claude/.credentials.json`、Cline の `secrets.json`、Kilo の `auth.json`・認証系の表、Codex の `auth.json`、Copilot の `config.json`・`mcp-config.json` など）は開かない。Copilot のシステムプロンプト・指示・フック入力のイベントは出力しない。
 - インデックスを持たず毎回走査する。`--since` はファイルの更新時刻での事前の絞り込みにも使うので、大きな環境では付けると速い。
 - SQLite は `mode=ro` で開く（Antigravity は一時コピーを読む）。
 - Codex の 7 日より古い rollout（`.jsonl.zst`）は Python 3.14 以上でだけ読む。それ未満では件数を `sources` に出して読み飛ばす。

@@ -29,7 +29,7 @@ ROLES = ("user", "assistant", "system", "tool")
 @dataclass
 class Session:
     id: str
-    tool: str  # adapter name: claude / cursor / cline / kilo / antigravity / codex
+    tool: str  # adapter name: claude / cursor / cline / kilo / antigravity / codex / copilot
     source: str | None = None  # sub-system within the tool (cli, ide, vscode-legacy, subagent, ...)
     project: str | None = None  # normalized project path (see paths.normalize_path)
     cwd: str | None = None  # raw cwd as recorded

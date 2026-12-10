@@ -17,6 +17,7 @@ that model to the agent's event/output contract.
 | Codex       | `adapters/codex/nested_agents_md.py` / `hooks/generated/codex/nested_agents_md.py`                   | `adapters/codex/scoped_rules.py` / `hooks/generated/codex/scoped_rules.py`                   | `adapters/codex/agent_sessions.py` / `hooks/generated/codex/agent_sessions.py`                   |
 | Cursor      | `adapters/cursor/nested_agents_md.py` / `hooks/generated/cursor/nested_agents_md.py`                 | `adapters/cursor/scoped_rules.py` / `hooks/generated/cursor/scoped_rules.py`                 | `adapters/cursor/agent_sessions.py` / `hooks/generated/cursor/agent_sessions.py`                 |
 | Antigravity | `adapters/antigravity/nested_agents_md.py` / `hooks/generated/antigravity/nested_agents_md.py`       | `adapters/antigravity/scoped_rules.py` / `hooks/generated/antigravity/scoped_rules.py`       | `adapters/antigravity/agent_sessions.py` / `hooks/generated/antigravity/agent_sessions.py`       |
+| Copilot     | — (Copilot reads nested `AGENTS.md` itself)                                                          | — (Copilot reads `.claude/rules/` itself)                                                    | `adapters/copilot/agent_sessions.py` / `hooks/generated/copilot/agent_sessions.py`               |
 | Kilo        | `adapters/kilo/nested_agents_md.py` and `.ts` / `hooks/generated/kilo/nested_agents_md.py` and `.ts` | `adapters/kilo/scoped_rules.py` and `.ts` / `hooks/generated/kilo/scoped_rules.py` and `.ts` | `adapters/kilo/agent_sessions.py` and `.ts` / `hooks/generated/kilo/agent_sessions.py` and `.ts` |
 
 Claude also has Claude-only hooks with no counterpart in other agents
@@ -42,12 +43,14 @@ the snooze (no sound, no popup) or mute (no sound) chosen from the popup's
 buttons is active, and folds that into `enabled`.
 
 The `notify` scenario (`adapters/<agent>/notify.py`, built to
-`hooks/generated/<agent>/notify.py`; Claude, Codex and Kilo, where Kilo
+`hooks/generated/<agent>/notify.py`; Claude, Codex, Kilo, Antigravity and Copilot, where Kilo
 also has a `notify.ts` sidecar) posts a per-session notification when the agent needs the user and
 removes it once the user responds. One artifact branches on the event name;
 the adapter decides which events post or remove and what the text says, while
 `agent_tooling/notify/` (`notify_post` / `notify_remove` / `format_title`)
-does the posting, removing and formatting. It overlaps `stop_alert` on
+does the posting, removing and formatting. The Copilot adapters share
+`adapters/copilot/payload.py`, which infers the event from the payload fields
+(camelCase registrations carry no event name). It overlaps `stop_alert` on
 Claude's Stop, so install only one of the two.
 
 `stop_alert` is the one Claude-only hook that also has a Kilo port:

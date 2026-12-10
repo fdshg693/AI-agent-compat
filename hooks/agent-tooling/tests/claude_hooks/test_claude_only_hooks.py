@@ -345,6 +345,7 @@ def test_show_popup_on_macos_posts_keyed_by_session(monkeypatch, clean_hook_env,
         notify._POPUP_SPAWNERS, "darwin", lambda *args, **kwargs: calls.append((args, kwargs))
     )
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Windows の expanduser は USERPROFILE を見る
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", "/work/my-project")
 
     stop_alert.show_popup(session_id="sid", cwd=str(tmp_path / "w"))

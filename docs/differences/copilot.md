@@ -1,7 +1,7 @@
 ---
 type: AI Tool
 title: GitHub Copilot と Claude Code の違い
-description: Lists only what differs when writing skills, plugins, marketplaces, custom instructions, AGENTS.md, hooks and custom agents for GitHub Copilot (Copilot CLI, VS Code agent mode, Copilot cloud agent) instead of Claude Code — skill folders under .github/skills, root plugin.json and .github/plugin/marketplace.json, enabledPlugins in .github/copilot/settings.json, copilot-instructions.md and applyTo-scoped .instructions.md files, root hooks.json in plugins, and *.agent.md agents — with links to the format samples in agent-compat/formats/copilot and the knowledge skills that are the source of truth. Use when porting a Claude Code skill, plugin, rule or subagent to GitHub Copilot, or when checking whether a Claude Code mechanism has a Copilot equivalent.
+description: Lists only what differs when writing skills, plugins, marketplaces, custom instructions, AGENTS.md, hooks, local logs and custom agents for GitHub Copilot (Copilot CLI, VS Code agent mode, Copilot cloud agent) instead of Claude Code — skill folders under .github/skills, root plugin.json and .github/plugin/marketplace.json, enabledPlugins in .github/copilot/settings.json, copilot-instructions.md and applyTo-scoped .instructions.md files, .github/hooks/*.json and root hooks.json in plugins, session logs under ~/.copilot/session-state, and *.agent.md agents — with links to the format samples in agent-compat/formats/copilot and the knowledge skills that are the source of truth. Use when porting a Claude Code skill, plugin, rule or subagent to GitHub Copilot, or when checking whether a Claude Code mechanism has a Copilot equivalent.
 tags: [copilot, claude-code]
 generated: { by: claude-opus-5-5, at: 2026-11-10T11:07:41Z }
 status: draft
@@ -37,6 +37,7 @@ Claude Code を基準に、GitHub Copilot（Copilot CLI・VS Code・Copilot clou
 - Claude Code の `.claude/rules/*.md` に当たるのは `.github/instructions/<name>.instructions.md`。frontmatter の `applyTo` に glob（カンマ区切り可）を書く。サンプル: [typescript.instructions.example.md](../../formats/copilot/rule/typescript.instructions.example.md)。
 - VS Code では `applyTo` が無いファイルは自動適用されず、手動で添付するものになる。GitHub.com では path-specific instructions を使えるのは cloud agent と code review。片方だけに効かせる `excludeAgent` がある。
 - VS Code 専用の frontmatter と GitHub.com 専用の frontmatter は別物として扱う。
+- Copilot CLI は Claude Code の `.claude/rules/*.md` も読む。`paths:` の無いものは本文が常に入り、`paths:` のあるものは glob とパスの一覧だけが載って、本文はモデルが必要に応じて読む（実測。[copilot-hooks](../../../skills/plugins/ai-tools-knowledge/skills/copilot-hooks/SKILL.md) の `references/hooks.md`）。
 
 知識スキル: [writing-copilot-instructions](../../../skills/plugins/ai-tools-knowledge/skills/writing-copilot-instructions/SKILL.md)。基準: [writing-rules](../../../skills/plugins/cc-knowledge/skills/writing-rules/SKILL.md)。
 
@@ -51,11 +52,23 @@ Claude Code を基準に、GitHub Copilot（Copilot CLI・VS Code・Copilot clou
 
 ## フック
 
-- プラグインでは、Copilot 形式はルートの `hooks.json`、Claude 形式は `hooks/hooks.json`。
-- イベントは `SessionStart`・`UserPromptSubmit`・`PreToolUse`・`PostToolUse`・`PreCompact`・`SubagentStart`・`SubagentStop`・`Stop` など。
-- `hooks.json` の中身の書式・入出力は知識スキルに記載がない（未確認）。公式の CLI hooks reference と VS Code の Hooks Reference を見る。
+- **置き場所**: リポジトリは `.github/hooks/*.json`、ユーザーは `~/.copilot/hooks/*.json`（Claude Code は `settings.json` の `hooks`）。ディレクトリ内の `*.json` は全部読まれ、同じイベントのエントリは全部走る。リポジトリの `.claude/settings.json`・`.claude/settings.local.json` の `hooks` も読む（`~/.claude/settings.json` は読まない）。プラグインでは、Copilot 形式はルートの `hooks.json`、Claude 形式は `hooks/hooks.json`。
+- **書式**: `{"version": 1, "hooks": {"<event>": [entry]}}`。entry は `type: "command"`・`command`（Windows では PowerShell、それ以外では bash）か `bash`/`powershell`、`cwd`（リポジトリルート基準）・`env`・`timeoutSec`（別名 `timeout`）・`matcher`（entry に直接書く。Claude Code の入れ子も読む）。既定の作業ディレクトリはリポジトリルート。サンプル: [check-shell.json](../../formats/copilot/hooks/check-shell.json)。
+- **イベント名**: camelCase（`sessionStart`・`userPromptSubmitted`・`preToolUse`・`postToolUse`・`agentStop`・`notification` など）か PascalCase の別名（`SessionStart`・`Stop` など）。**どちらで書くかでペイロードが変わる**: camelCase 名は `sessionId`・数値ミリ秒の `timestamp`・`toolName`・`toolArgs` で、多くのイベントでイベント名が入らない。PascalCase 名は Claude Code 互換の `hook_event_name`・`session_id`・`tool_name`（Claude のツール名）。
+- **終了コード**: `preToolUse` は非 0 終了・クラッシュで呼び出しを拒否する（fail-closed。Claude Code は exit 2 だけがブロック）。そのほかの非 0 は記録して続行。`agentStop` で `{"decision": "block"}` を返すと次のターンを強制する。
+- **環境**: Copilot 本体の PID・セッション ID の環境変数は無い（セッション ID は stdin の `sessionId`）。`COPILOT_PROJECT_DIR`（`CLAUDE_PROJECT_DIR` としても）・`COPILOT_HOOK_DIR` が渡る。作業ディレクトリ変更のイベントは無い。
+- **信頼**: リポジトリのフックはフォルダーを信頼するまで走らない（`-p` では `--trust-folder`。サブディレクトリからの `--trust-folder` はリポジトリルートを信頼しないのでリポジトリのフックを飛ばす）。cloud agent は `.github/hooks/*.json` だけを読み、`notification`・`permissionRequest` は発火しない。
+- **このリポジトリのフック**: `agent_sessions` と `notify` の Copilot 版がある（[agent-tooling](../../hooks/agent-tooling/agent_tooling/hooks/AGENTS.md)）。`nested_agents_md`・`scoped_rules` は Copilot がネストした `AGENTS.md` と `.claude/rules/` を自分で読むので作らない。
 
-知識スキル: [copilot-writing-plugins](../../../skills/plugins/ai-tools-knowledge/skills/copilot-writing-plugins/SKILL.md)（`references/components.md`）、[vscode-copilot-docs](../../../skills/plugins/ai-tools-knowledge/skills/vscode-copilot-docs/SKILL.md)。基準: [writing-hooks](../../../skills/plugins/cc-knowledge/skills/writing-hooks/SKILL.md)。
+知識スキル: [copilot-hooks](../../../skills/plugins/ai-tools-knowledge/skills/copilot-hooks/SKILL.md)（`references/hooks.md`）、[copilot-writing-plugins](../../../skills/plugins/ai-tools-knowledge/skills/copilot-writing-plugins/SKILL.md)（`references/components.md`）。基準: [writing-hooks](../../../skills/plugins/cc-knowledge/skills/writing-hooks/SKILL.md)。
+
+## ローカルログ
+
+- Claude Code の `~/.claude/projects/<project>/<id>.jsonl` に当たるのは `~/.copilot/session-state/<id>/`（`COPILOT_HOME` で移る）の `events.jsonl` と `workspace.yaml`。Copilot CLI と VS Code の Copilot ハーネスが同じ場所に書き、`workspace.yaml` の `client_name`（CLI は `github/cli`、VS Code は `sdk`）でホストが分かる。VS Code の旧チャットは別の場所（`workspaceStorage/*/chatSessions/`）。
+- 入力トークンはキャッシュ分を含んで記録される。金額（USD）は記録されず、`totalNanoAiu` と premium request の数だけがある。
+- このリポジトリの `agent-logs` は `session-state` を読む（`--tool copilot`。旧チャットは未対応）。
+
+知識スキル: [copilot-logs](../../../skills/plugins/ai-tools-knowledge/skills/copilot-logs/SKILL.md)。基準: [claude-logs-investigate](../../../skills/plugins/cc-knowledge/skills/claude-logs-investigate/SKILL.md)。
 
 ## サブエージェント（custom agents）
 
