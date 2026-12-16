@@ -21,7 +21,7 @@ memo/
 temp/
 # (no "logs/" rule: logs/ holds the agent-logs CLI and its fixtures contain logs/ dirs)
 *.log
-# skill-tools feedback (`--fb`)
+# skill-tools feedback (`skill-tools feedback add`)
 fb/
 
 # caches and local databases
@@ -44,7 +44,7 @@ fb/
 /_umbrella/
 /.claude/skills/committing
 /.claude/skills/meta
-# Skills installed for local work by `skill-tools install-skills --mode link` (recorded in .skill-tools/manifest.json)
+# Skills installed for local work by `skill-tools skills install --mode link` (recorded in .skill-tools/manifest.json)
 /.claude/skills/agent-logs-cli
 /.claude/skills/codex-hooks
 /.claude/skills/copilot-cli-docs
