@@ -31,6 +31,7 @@
 - `stop_alert` の音・視覚通知の実装は `../notify/`（OS ごとのバックエンド。Windows はポップアップ、macOS は通知センター、それ以外は何もしない）。`stop_alert.py` は `STOP_ALERT_*`・`.env`・`alert.wav` の場所・通知ヘルパーの場所・Windows の通知状態のディレクトリ（`STOP_ALERT_STATE_DIR` → `%LOCALAPPDATA%\agent-tooling\notify`）を解決して引数で渡すだけ。音・窓を出す前に `notify_suppression()` でポップアップのボタンで選んだスヌーズ（音も窓も止める）・消音（音だけ止める）を判定し、`enabled` に合成してログに `suppressed` を残すのもアダプタ（Claude 版・Kilo 版とも）。macOS で同じセッションの通知を置き換えるには `ClaudeNotify.app` のビルドが要る（[../notify/AGENTS.md](../notify/AGENTS.md)）
 - 子プロセスで自分を再実行するもの（`stop_alert` のポップアップ）は `__file__` ではなく `sys.argv[0]` とエントリ側の argv 分岐（`--popup`。`stop_alert.py` に置く）を使う。インライン先の `if __name__ == "__main__":` は消えるため。`--popup` の argv は `text seconds project session_id state_dir`（後ろから省略可、空文字は未指定）
 - リポジトリ構造前提のもの（`recommend_skills` / `skill_usage_tracker` / `skill_enquete_stop`）は `distributable: false`。非stdlib依存は PEP 723（`skill_usage_tracker`）か `runner: uv-project` + `project_imports`（`recommend_skills`）で宣言する
+- 生成物には Copilot CLI の判定が入る（「ビルド契約」）。Claude 専用フックだけでなく、共通 4 本（`nested_agents_md`・`scoped_rules`・`agent_sessions`・`notify`）の Claude 版にも入る。`kilo:stop_alert` は別の Entry なので入らない
 - テストは `../../tests/claude_hooks/`。振る舞いは生成物を一時 `<project>/.claude/hooks/` にコピーして stdin JSON で流す
 - `stop_alert` だけは Kilo 版もある（`hook.yaml` の `agents` が `claude` + `kilo`）。`../adapters/kilo/stop_alert.ts` が `session.idle`（`parentID` を持つサブエージェントのセッションは除く）で隣の `stop_alert.py` を待たずに spawn し、Python 側は Claude 版と同じ `../notify/` の音・視覚通知を使い、ログ・`.env` は `../adapters/claude/common/` を `agent_tooling.adapters.claude.common.*` の絶対 import で再利用する。Kilo の `notify` と重なるので、どちらか一方だけ入れる。`alert.wav`・`.env`・`logs/` は `.kilo/plugin/` に置く
 
@@ -73,7 +74,7 @@ Cline は stdin JSON の command hook が無いので生成対象に出さない
 
 ### ビルド契約
 
-成果物の先頭は `#!/usr/bin/env python3`、次に（あれば）エントリモジュールの PEP 723 `# /// script` ブロック、その次がエントリモジュールの docstring。`from .` / `from agent_tooling.` / `from hooks.` は generated に残ってはいけない。stdlib 以外の import は、PEP 723 の `dependencies`（`runner: uv-script`。配布名と import 名がずれるものは `build.py` の `IMPORT_NAMES`）か `project_imports`（`runner: uv-project`）で宣言したものだけ残せる。manifest（`ENTRIES` の出力・sidecar・seed・`catalog.json`）にない generated artifact は generate で削除され、generate-check ではエラーになる。
+成果物の先頭は `#!/usr/bin/env python3`、次に（あれば）エントリモジュールの PEP 723 `# /// script` ブロック、その次がエントリモジュールの docstring。`claude:*` の成果物には、stdlib の import の直後（third-party の import とインライン化したモジュールより前）に GitHub Copilot CLI の判定が入る。`COPILOT_CLI=1` で `CLAUDECODE` が未設定か空なら、無出力で `SystemExit(0)` する。文面は `build.py` の `COPILOT_GUARD` で、ソース（`../adapters/claude/*.py`）には書かない。`from .` / `from agent_tooling.` / `from hooks.` は generated に残ってはいけない。stdlib 以外の import は、PEP 723 の `dependencies`（`runner: uv-script`。配布名と import 名がずれるものは `build.py` の `IMPORT_NAMES`）か `project_imports`（`runner: uv-project`）で宣言したものだけ残せる。manifest（`ENTRIES` の出力・sidecar・seed・`catalog.json`）にない generated artifact は generate で削除され、generate-check ではエラーになる。
 
 インライン化はモジュールを1つの名前空間に平坦化するため、ビルダーは次をエラーにする。
 
@@ -98,7 +99,7 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 - Claude Code: `permissionDecision` は返さない。`CwdChanged` は matcher 非対応なので `hook.yaml` に書かない
 - Cursor: `postToolUse` の matcher は `Shell|Read|Write|Grep|Delete`（Shell だけに落とさない）。command はプロジェクトルート相対
 - Antigravity: 同じスクリプトを `PreToolUse`（パス記録、必ず `decision: allow`）と `PreInvocation`（`injectSteps[].ephemeralMessage`）の両方に登録する
-- GitHub Copilot: 登録は camelCase のイベント名（`sessionStart` など）。camelCase 名のペイロードには**イベント名が入らない**ので、アダプタはフィールドの形で判別する（`../adapters/copilot/payload.py`。PascalCase 名で登録された Claude 互換のペイロードも受ける）。サブエージェント内のイベントには `agentId`・`parentAgentId` が付き、`sessionId` はサブエージェントの ID になる。`preToolUse` は非 0 終了・クラッシュで呼び出しを拒否する（fail-closed）ので登録しない。どのフックも無出力で常に exit 0。Copilot はリポジトリの `.claude/settings.json` の `hooks` も読むので、Claude 用フックを文字列の `command` で登録すると Copilot でも（`agent: claude` として、PascalCase のペイロードで）走る。いまのアンブレラの `command` + `args` 形式は Copilot が `args` を捨てるので走らない（失敗がログに残るだけ）
+- GitHub Copilot: 登録は camelCase のイベント名（`sessionStart` など）。camelCase 名のペイロードには**イベント名が入らない**ので、アダプタはフィールドの形で判別する（`../adapters/copilot/payload.py`。PascalCase 名で登録された Claude 互換のペイロードも受ける）。サブエージェント内のイベントには `agentId`・`parentAgentId` が付き、`sessionId` はサブエージェントの ID になる。`preToolUse` は非 0 終了・クラッシュで呼び出しを拒否する（fail-closed）ので登録しない。どのフックも無出力で常に exit 0。Copilot はリポジトリの `.claude/settings.json` の `hooks` も読むので、Claude 用フックを文字列の `command` で登録すると Copilot でも（`agent: claude` として、PascalCase のペイロードで）走る。いまのアンブレラの `command` + `args` 形式は Copilot が `args` を捨てるので走らない（失敗がログに残るだけ）。文字列の `command` で登録されて起動しても、生成物の Copilot CLI の判定で何もせずに終わる（「ビルド契約」）
 - Kilo: TS は `@kilocode/*` 以外の npm 依存を持たない単一ファイル。`tool.execute.after` で Python を spawn し、戻り `additionalContext` を `output.output` 末尾へ載せる。`args` は書き換えない。throw しない
 
 #### agent_sessions（開始/終了/CWD変更の登録）
@@ -129,6 +130,8 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 ### テスト
 
 `just --justfile agent-compat/hooks/agent-tooling/justfile test`（実エージェントは起動しない）。
+
+テストでは `COPILOT_CLI`・`CLAUDECODE` を環境から外す（`tests/conftest.py` の autouse fixture と `tests/claude_hooks/conftest.py` の `HOOK_ENV_VARS`）。Copilot CLI の判定のテスト（`tests/claude_hooks/test_copilot_guard.py`・`test_builder.py`）は、この 2 つを明示的に足して流す
 
 - 探索結果がソースと generated で一致すること
 - generated の shebang の次がエントリ docstring であること、`from .` / `from agent_tooling.` / 非 stdlib import が残っていないこと（`test_generated_matches_builder_contract`。lefthook の `generate-check` と二重にしない）
