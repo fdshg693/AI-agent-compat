@@ -33,6 +33,14 @@ from datetime import datetime
 import sys
 import shutil
 
+import os as _copilot_guard_os
+
+if _copilot_guard_os.environ.get("COPILOT_CLI") == "1" and not _copilot_guard_os.environ.get(
+    "CLAUDECODE"
+):
+    # Started by GitHub Copilot CLI, not Claude Code: do nothing.
+    raise SystemExit(0)
+
 
 # --- inlined from adapters/claude/common/aim_client.py ---
 def run_aim(model, prompt, timeout):

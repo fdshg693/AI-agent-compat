@@ -53,6 +53,14 @@ import fnmatch
 import stat
 import asyncio
 
+import os as _copilot_guard_os
+
+if _copilot_guard_os.environ.get("COPILOT_CLI") == "1" and not _copilot_guard_os.environ.get(
+    "CLAUDECODE"
+):
+    # Started by GitHub Copilot CLI, not Claude Code: do nothing.
+    raise SystemExit(0)
+
 import yaml
 
 

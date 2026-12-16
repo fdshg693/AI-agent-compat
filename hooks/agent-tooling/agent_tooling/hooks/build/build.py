@@ -54,6 +54,19 @@ REGISTRATION_KEYS = {
 COMMAND_KEYS = frozenset({"command", "commandWindows", "args", "type", "hooks"})
 # PEP 723 distribution name (normalized) -> import name, where they differ.
 IMPORT_NAMES = {"pyyaml": "yaml"}
+# Inserted into every ``claude:*`` output right after the stdlib imports, so it
+# runs before third-party imports and inlined module-level code. GitHub Copilot
+# CLI also reads ``.claude/settings.json`` hooks; a Claude Code session started
+# from a Copilot shell inherits ``COPILOT_CLI`` but sets ``CLAUDECODE``.
+COPILOT_GUARD = """
+import os as _copilot_guard_os
+
+if _copilot_guard_os.environ.get("COPILOT_CLI") == "1" and not _copilot_guard_os.environ.get(
+    "CLAUDECODE"
+):
+    # Started by GitHub Copilot CLI, not Claude Code: do nothing.
+    raise SystemExit(0)
+"""
 PEP723_RE = re.compile(r"(?m)^# /// (?P<type>[a-zA-Z0-9-]+)$\s(?P<content>(^#(| .*)$\s)+)^# ///$")
 
 
@@ -643,8 +656,18 @@ def check_name_collisions(order: list[Path], sources: dict[Path, str], package_r
             )
 
 
-def render_complete(entry: Path, package_root: Path, allowed: frozenset[str] | None = None) -> str:
-    """Inline ``entry``'s package imports. ``allowed`` defaults to its PEP 723 dependencies."""
+def render_complete(
+    entry: Path,
+    package_root: Path,
+    allowed: frozenset[str] | None = None,
+    *,
+    copilot_guard: bool = False,
+) -> str:
+    """Inline ``entry``'s package imports. ``allowed`` defaults to its PEP 723 dependencies.
+
+    ``copilot_guard`` inserts :data:`COPILOT_GUARD` after the stdlib imports
+    (``claude:*`` entries).
+    """
     entry = entry.resolve()
     metadata = read_script_metadata(entry.read_text(encoding="utf-8"))
     if allowed is None:
@@ -663,6 +686,8 @@ def render_complete(entry: Path, package_root: Path, allowed: frozenset[str] | N
         chunks.append("\n".join(future) + "\n\n")
     if stdlib:
         chunks.append("\n".join(stdlib) + "\n")
+    if copilot_guard:
+        chunks.append(COPILOT_GUARD)
     if third_party:
         chunks.append("\n" + "\n".join(third_party) + "\n")
 
@@ -1053,13 +1078,18 @@ def _write_or_check_bytes(data: bytes, dest: Path, rel: str, *, check: bool) -> 
     return dest
 
 
+def _needs_copilot_guard(entry: Entry) -> bool:
+    return entry.key[0] == "claude"
+
+
 def build_entry(entry: Entry, hooks_root: Path | None = None) -> Path:
     root = hooks_root or PACKAGE_ROOT
     source = (root / entry.source).resolve()
     output = (root / entry.output).resolve()
     if not source.is_file():
         raise InlineError(f"missing entry source: {source}")
-    write_complete(render_complete(source, root), output)
+    text = render_complete(source, root, copilot_guard=_needs_copilot_guard(entry))
+    write_complete(text, output)
     copy_sidecars(entry, root, check=False)
     return output
 
@@ -1132,7 +1162,7 @@ def build_all(
         source = (root / entry.source).resolve()
         output = (root / entry.output).resolve()
         allowed = _allowed_imports(specs[hook_id].agents[agent], metadata[entry.key])
-        text = render_complete(source, root, allowed)
+        text = render_complete(source, root, allowed, copilot_guard=_needs_copilot_guard(entry))
         assert_complete_contract(text)
         if check and not output.is_file():
             raise InlineError(f"missing generated file: {output}")

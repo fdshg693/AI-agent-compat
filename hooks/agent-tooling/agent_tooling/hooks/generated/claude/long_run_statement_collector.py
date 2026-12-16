@@ -29,6 +29,14 @@ import time
 import uuid
 import sys
 
+import os as _copilot_guard_os
+
+if _copilot_guard_os.environ.get("COPILOT_CLI") == "1" and not _copilot_guard_os.environ.get(
+    "CLAUDECODE"
+):
+    # Started by GitHub Copilot CLI, not Claude Code: do nothing.
+    raise SystemExit(0)
+
 # --- inlined from adapters/claude/common/long_run_state.py ---
 LONG_RUN_STATE_SUBDIR = ("state", "long_run")
 TIMESTAMP_FORMAT = "%Y%m%dT%H%M%S"

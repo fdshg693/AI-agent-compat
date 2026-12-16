@@ -5,6 +5,8 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -539,3 +541,50 @@ def test_identical_import_bindings_are_allowed(tmp_path: Path):
         "from ..common.util import HOME\n\nCWD = Path.cwd\n",
     )
     assert "from pathlib import Path" in render_complete(root / "agents" / "one.py", root)
+
+
+def test_copilot_guard_only_in_claude_outputs():
+    for entry in ENTRIES:
+        text = (PACKAGE_ROOT / entry.output).read_text(encoding="utf-8")
+        has_guard = "_copilot_guard_os" in text
+        assert has_guard == (entry.key[0] == "claude"), entry.name
+    kilo_stop_alert = next(e for e in ENTRIES if e.name == "kilo:stop_alert")
+    assert "_copilot_guard_os" not in (PACKAGE_ROOT / kilo_stop_alert.output).read_text(
+        encoding="utf-8"
+    )
+
+
+def test_copilot_guard_precedes_third_party_imports():
+    text = (HOOKS_ROOT / "generated" / "claude" / "recommend_skills.py").read_text(encoding="utf-8")
+    assert text.index("raise SystemExit(0)") < text.index("import yaml")
+
+
+def test_build_entry_matches_build_all(tmp_path: Path):
+    root, entries = _demo_package(tmp_path)
+    build_all(hooks_root=root, entries=entries)
+    outputs = {e.name: (root / e.output).read_text(encoding="utf-8") for e in entries}
+    for entry in entries:
+        assert build_entry(entry, root).read_text(encoding="utf-8") == outputs[entry.name]
+    assert "_copilot_guard_os" in outputs["claude:demo"]
+    assert "_copilot_guard_os" not in outputs["kilo:demo"]
+
+
+@pytest.mark.parametrize(
+    ("env", "stdout"),
+    [({"COPILOT_CLI": "1"}, ""), ({"COPILOT_CLI": "1", "CLAUDECODE": "1"}, "ran\n"), ({}, "ran\n")],
+)
+def test_copilot_guard_works_without_os_import(tmp_path: Path, env, stdout):
+    body = '#!/usr/bin/env python3\n"""claude demo"""\n\nprint("ran")\n'
+    root, entries = _demo_package(tmp_path, entry_body=body)
+    build_all(hooks_root=root, entries=entries)
+    output = root / entries[0].output
+    run_env = {k: v for k, v in os.environ.items() if k not in ("COPILOT_CLI", "CLAUDECODE")}
+    result = subprocess.run(
+        [sys.executable, str(output)],
+        capture_output=True,
+        text=True,
+        env=run_env | env,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == stdout
