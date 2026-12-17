@@ -36,6 +36,10 @@ HOOK_ENV_VARS = (
     "STOP_ALERT_SOUND_ENABLED",
     "STOP_ALERT_POPUP",
     "STOP_ALERT_STATE_DIR",
+    # The generated Claude hooks exit early under GitHub Copilot CLI
+    # (``COPILOT_CLI=1`` without ``CLAUDECODE``); tests set both explicitly.
+    "COPILOT_CLI",
+    "CLAUDECODE",
 )
 
 

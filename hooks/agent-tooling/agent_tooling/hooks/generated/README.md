@@ -5,7 +5,10 @@ This directory contains tracked, distributable hook artifacts produced by
 artifact for AGENTS injection, a `scoped_rules` artifact for Claude Rules, and
 an `agent_sessions` artifact that registers the session in the per-user
 registry. `claude/` additionally holds the Claude-only hooks (formerly kept in
-`.claude/hooks/*.py`), one self-contained file per hook id. Do not edit files here by hand. Change the common model, scenario,
+`.claude/hooks/*.py`), one self-contained file per hook id. Every file in
+`claude/` carries a guard right after its stdlib imports: when started by
+GitHub Copilot CLI (`COPILOT_CLI=1` and `CLAUDECODE` unset or empty) it exits 0
+without output. Do not edit files here by hand. Change the common model, scenario,
 or agent target and rebuild instead.
 
 The build manifest is the complete output set. A build removes stale files

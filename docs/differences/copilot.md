@@ -59,6 +59,7 @@ Claude Code を基準に、GitHub Copilot（Copilot CLI・VS Code・Copilot clou
 - **環境**: Copilot 本体の PID・セッション ID の環境変数は無い（セッション ID は stdin の `sessionId`）。`COPILOT_PROJECT_DIR`（`CLAUDE_PROJECT_DIR` としても）・`COPILOT_HOOK_DIR` が渡る。作業ディレクトリ変更のイベントは無い。
 - **信頼**: リポジトリのフックはフォルダーを信頼するまで走らない（`-p` では `--trust-folder`。サブディレクトリからの `--trust-folder` はリポジトリルートを信頼しないのでリポジトリのフックを飛ばす）。cloud agent は `.github/hooks/*.json` だけを読み、`notification`・`permissionRequest` は発火しない。
 - **このリポジトリのフック**: `agent_sessions` と `notify` の Copilot 版がある（[agent-tooling](../../hooks/agent-tooling/agent_tooling/hooks/AGENTS.md)）。`nested_agents_md`・`scoped_rules` は Copilot がネストした `AGENTS.md` と `.claude/rules/` を自分で読むので作らない。
+- **Claude 用フックを Copilot が読むとき**: 生成した Claude 用フック（`generated/claude/*.py` の全部）は、`COPILOT_CLI=1` で Claude Code の印 `CLAUDECODE` が未設定か空なら、何もせず exit 0 で終わる。Copilot のシェルから起動した Claude Code は `COPILOT_CLI` を引き継ぐが、フックには `CLAUDECODE=1` も渡るので止まらない（実測）。ただし今のアンブレラの登録（`command` + `args`）は Copilot が `args` を捨てるのでスクリプト自体が起動せず、判定まで届かない（`Stop` などのエラーがログに残るのは変わらない）。`skill-tools hooks install` で他のプロジェクトへ配ったフックは、そのプロジェクトで `hooks update` するまで判定が入らない。
 
 知識スキル: [copilot-hooks](../../../skills/plugins/ai-tools-knowledge/skills/copilot-hooks/SKILL.md)（`references/hooks.md`）、[copilot-writing-plugins](../../../skills/plugins/ai-tools-knowledge/skills/copilot-writing-plugins/SKILL.md)（`references/components.md`）。基準: [writing-hooks](../../../skills/plugins/cc-knowledge/skills/writing-hooks/SKILL.md)。
 
