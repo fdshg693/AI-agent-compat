@@ -355,7 +355,7 @@ def find_skill_dir_by_name(name, roots):
 
 """
 環境変数（すべて省略可）:
-- `AIM_SKILL_RECOMMEND_MODEL`          `aim_cli.MODELS` のキー（デフォルト: mini-m3。
+- `AIM_SKILL_RECOMMEND_MODEL`          `aim_cli.MODELS` のキー（デフォルト: ds-flash。
                                        不明な値が指定された場合はデフォルトにフォール
                                        バックする）
 - `AIM_SKILL_RECOMMEND_BATCH_SIZE`     1回のaim呼び出しに含めるスキル件数（デフォルト: 30）
@@ -383,7 +383,7 @@ ENABLE_HOOK_LOG = False
 
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
 
-DEFAULT_MODEL = "mini-m3"
+DEFAULT_MODEL = "ds-flash"
 DEFAULT_BATCH_SIZE = 30
 DEFAULT_MAX_CONCURRENCY = 4
 DEFAULT_TIMEOUT = 45
