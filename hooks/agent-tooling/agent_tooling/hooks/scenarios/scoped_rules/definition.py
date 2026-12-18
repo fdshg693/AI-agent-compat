@@ -10,7 +10,5 @@ applied, and multiple expressions are an AND filter.
 from __future__ import annotations
 
 SCENARIO_ID: str = "scoped-rules"
-MATCHER_VERSION: str = "1"
 RULES_DIRECTORY: str = ".claude/rules"
-REQUIRE_PATHS: bool = True
 FILE_REGEXES: tuple[str, ...] = ()

@@ -415,9 +415,7 @@ def match_path(pattern: str, path: str) -> bool:
 
 # --- inlined from hooks/scenarios/scoped_rules/definition.py ---
 SCENARIO_ID: str = "scoped-rules"
-MATCHER_VERSION: str = "1"
 RULES_DIRECTORY: str = ".claude/rules"
-REQUIRE_PATHS: bool = True
 FILE_REGEXES: tuple[str, ...] = ()
 
 # --- inlined from hooks/scenarios/scoped_rules/cache.py ---

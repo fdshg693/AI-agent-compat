@@ -805,11 +805,6 @@ ENTRY_FIELDS: tuple[str, ...] = (
     "hook_event",
 )
 
-
-def is_action(value) -> bool:
-    return isinstance(value, str) and value in ACTIONS
-
-
 # --- inlined from hooks/scenarios/agent_sessions/registry.py ---
 __all__ = ["SCENARIO_ID", "apply_event"]
 
