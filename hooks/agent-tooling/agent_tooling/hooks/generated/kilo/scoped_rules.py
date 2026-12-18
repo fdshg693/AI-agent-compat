@@ -17,6 +17,40 @@ import ast
 from dataclasses import dataclass
 import sys
 
+
+# --- inlined from core/discovery.py ---
+def find_repo_root(start_dir: str) -> str:
+    current = os.path.abspath(start_dir)
+    while True:
+        if os.path.exists(os.path.join(current, ".git")):
+            return current
+        parent = os.path.dirname(current)
+        if parent == current:
+            return os.path.abspath(start_dir)
+        current = parent
+
+
+def ancestor_chain(root: str, target_dir: str) -> list[str]:
+    """Return directories from root down to target_dir, inclusive."""
+    root = os.path.normcase(os.path.normpath(root))
+    target_dir = os.path.normpath(target_dir)
+    target_norm = os.path.normcase(target_dir)
+    if target_norm != root and not target_norm.startswith(root + os.sep):
+        return []
+    chain = []
+    current = target_dir
+    while True:
+        chain.append(current)
+        if os.path.normcase(os.path.normpath(current)) == root:
+            break
+        parent = os.path.dirname(current)
+        if parent == current:
+            break
+        current = parent
+    chain.reverse()
+    return chain
+
+
 # --- inlined from core/paths.py ---
 TOKEN_RE = re.compile(r"""'[^']*'|"[^"]*"|\S+""")
 
@@ -74,204 +108,6 @@ def normalize_repo_relative_path(root, raw_path):
     return relative.replace(os.sep, "/")
 
 
-# --- inlined from core/bash.py ---
-# Best-effort table of common file-reading commands (Git Bash / POSIX and
-# PowerShell/cmd, since this repo runs on Windows with both shells
-# available). `flag_values`: flags that consume the next token as their
-# value (so it must not be treated as a path). `skip_first_positional`:
-# the command's first non-flag argument is a pattern/script, not a path
-# (grep/rg/findstr/Select-String's search pattern, sed's script when no
-# -e/-f was given).
-BASH_READ_COMMAND_SPECS = {
-    "cat": {"flag_values": set()},
-    "less": {"flag_values": set()},
-    "more": {"flag_values": set()},
-    "type": {"flag_values": set()},
-    "head": {"flag_values": {"-n", "-c"}},
-    "tail": {"flag_values": {"-n", "-c"}},
-    "sed": {
-        "flag_values": {"-e", "-f", "-i"},
-        "skip_first_positional": True,
-        "unless_flags": {"-e", "-f"},
-    },
-    "get-content": {
-        "flag_values": {"-totalcount", "-tail", "-readcount", "-delimiter", "-encoding", "-stream"},
-    },
-    "gc": {
-        "flag_values": {"-totalcount", "-tail", "-readcount", "-delimiter", "-encoding", "-stream"},
-    },
-    "grep": {
-        "flag_values": {"-e", "-f", "-m", "-a", "-b", "-c", "-g", "-t"},
-        "skip_first_positional": True,
-    },
-    "rg": {
-        "flag_values": {
-            "-e",
-            "-f",
-            "-m",
-            "-a",
-            "-b",
-            "-c",
-            "-g",
-            "-t",
-            "--type",
-            "--glob",
-            "--context",
-        },
-        "skip_first_positional": True,
-    },
-    "findstr": {"flag_values": set(), "skip_first_positional": True},
-    "select-string": {
-        "flag_values": {"-pattern", "-context", "-encoding"},
-        "skip_first_positional": True,
-    },
-}
-CD_COMMANDS = {"cd", "chdir", "pushd", "set-location", "sl"}
-
-
-def extract_bash_dirs(command, cwd):
-    """Best-effort: guess which files/dirs a shell command reads, by
-    recognizing common read commands (cat/head/tail/sed/rg/grep/... and
-    their PowerShell equivalents). Only paths that actually exist on disk
-    are kept, which filters out most mis-parsed patterns/flags.
-
-    Tracks a virtual cwd across `cd`/`Set-Location` in a chained command
-    (e.g. `cd tools/foo && cat AGENTS.md`) so later subcommands in the
-    same chain resolve relative paths correctly."""
-    dirs = set()
-    virtual_cwd = cwd
-    for subcmd in split_subcommands(command):
-        tokens = tokenize(subcmd)
-        if not tokens:
-            continue
-        name = re.sub(r"\.(exe|ps1)$", "", os.path.basename(tokens[0]).lower())
-
-        if name in CD_COMMANDS:
-            target = next((t for t in tokens[1:] if not t.startswith("-")), None)
-            if target:
-                virtual_cwd = os.path.normpath(
-                    target if os.path.isabs(target) else os.path.join(virtual_cwd, target)
-                )
-            continue
-
-        spec = BASH_READ_COMMAND_SPECS.get(name)
-        if spec is None:
-            continue
-
-        flag_values = spec.get("flag_values", set())
-        flags_present = {t.lower() for t in tokens[1:] if t.startswith("-")}
-        skip_first = spec.get("skip_first_positional", False)
-        unless_flags = spec.get("unless_flags")
-        if unless_flags and flags_present & unless_flags:
-            skip_first = False
-
-        positionals = []
-        i = 1
-        while i < len(tokens):
-            t = tokens[i]
-            if t.startswith("-"):
-                i += 2 if t.lower() in flag_values else 1
-                continue
-            positionals.append(t)
-            i += 1
-        if skip_first and positionals:
-            positionals = positionals[1:]
-
-        for p in positionals:
-            if not p or p in ("-", ".", ".."):
-                continue
-            abs_path = os.path.normpath(p if os.path.isabs(p) else os.path.join(virtual_cwd, p))
-            if os.path.isdir(abs_path):
-                dirs.add(abs_path)
-            elif os.path.isfile(abs_path):
-                dirs.add(os.path.dirname(abs_path))
-    return dirs
-
-
-def extract_bash_paths(command, cwd):
-    """Return existing files read by a recognizable shell command.
-
-    Unlike ``extract_bash_dirs``, this deliberately excludes directories and
-    keeps the concrete file path for scoped Rule matching.
-    """
-    paths = set()
-    virtual_cwd = cwd
-    for subcmd in split_subcommands(command):
-        tokens = tokenize(subcmd)
-        if not tokens:
-            continue
-        name = re.sub(r"\.(exe|ps1)$", "", os.path.basename(tokens[0]).lower())
-        if name in CD_COMMANDS:
-            target = next((t for t in tokens[1:] if not t.startswith("-")), None)
-            if target:
-                virtual_cwd = os.path.normpath(
-                    target if os.path.isabs(target) else os.path.join(virtual_cwd, target)
-                )
-            continue
-        spec = BASH_READ_COMMAND_SPECS.get(name)
-        if spec is None:
-            continue
-        flag_values = spec.get("flag_values", set())
-        flags_present = {t.lower() for t in tokens[1:] if t.startswith("-")}
-        skip_first = spec.get("skip_first_positional", False)
-        unless_flags = spec.get("unless_flags")
-        if unless_flags and flags_present & unless_flags:
-            skip_first = False
-        positionals = []
-        i = 1
-        while i < len(tokens):
-            token = tokens[i]
-            if token.startswith("-"):
-                i += 2 if token.lower() in flag_values else 1
-                continue
-            positionals.append(token)
-            i += 1
-        if skip_first and positionals:
-            positionals = positionals[1:]
-        for value in positionals:
-            if not value or value in ("-", ".", ".."):
-                continue
-            path = os.path.normpath(
-                value if os.path.isabs(value) else os.path.join(virtual_cwd, value)
-            )
-            if os.path.isfile(path):
-                paths.add(path)
-    return paths
-
-
-# --- inlined from core/discovery.py ---
-def find_repo_root(start_dir: str) -> str:
-    current = os.path.abspath(start_dir)
-    while True:
-        if os.path.exists(os.path.join(current, ".git")):
-            return current
-        parent = os.path.dirname(current)
-        if parent == current:
-            return os.path.abspath(start_dir)
-        current = parent
-
-
-def ancestor_chain(root: str, target_dir: str) -> list[str]:
-    """Return directories from root down to target_dir, inclusive."""
-    root = os.path.normcase(os.path.normpath(root))
-    target_dir = os.path.normpath(target_dir)
-    target_norm = os.path.normcase(target_dir)
-    if target_norm != root and not target_norm.startswith(root + os.sep):
-        return []
-    chain = []
-    current = target_dir
-    while True:
-        chain.append(current)
-        if os.path.normcase(os.path.normpath(current)) == root:
-            break
-        parent = os.path.dirname(current)
-        if parent == current:
-            break
-        current = parent
-    chain.reverse()
-    return chain
-
-
 # --- inlined from core/scoped.py ---
 PATCH_FILE_RE = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$")
 
@@ -302,6 +138,17 @@ def extract_patch_paths(tool_input, cwd):
             raw = match.group(1).strip()
             paths.append(raw if os.path.isabs(raw) else os.path.join(cwd, raw))
     return paths
+
+
+def tool_input_paths(tool_input, keys, cwd):
+    """Collect non-empty string values of ``keys`` in tool_input as absolute paths."""
+    values = []
+    if isinstance(tool_input, dict):
+        for key in keys:
+            value = tool_input.get(key)
+            if isinstance(value, str) and value:
+                values.append(value if os.path.isabs(value) else os.path.join(cwd, value))
+    return values
 
 
 def render_rule_context(found, heading, max_chars):
@@ -706,6 +553,171 @@ def validate_rules(root: Path) -> list:
     ]
 
 
+# --- inlined from adapters/common/rule_context.py ---
+def find_event_rules(event, raw_paths, session_id):
+    cwd = event.get("cwd") or os.getcwd()
+    root = find_repo_root(cwd)
+    paths = normalize_touched_paths(
+        root, raw_paths(event.get("tool_name", ""), event.get("tool_input", {}), cwd)
+    )
+    return discover_scoped_rules(root, paths, session_id=session_id)
+
+
+def run_pre_tool_use_rules(raw_paths, max_context):
+    try:
+        event = json.load(sys.stdin)
+        found = find_event_rules(event, raw_paths, event.get("session_id", "unknown"))
+        if not found:
+            return 0
+        print(
+            json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PreToolUse",
+                        "additionalContext": render_rule_context(
+                            found,
+                            "The following Claude Rules apply to paths you are about to read or edit:",
+                            max_context,
+                        ),
+                    }
+                }
+            )
+        )
+    except Exception:
+        return 0
+    return 0
+
+
+# --- inlined from core/bash.py ---
+# Best-effort table of common file-reading commands (Git Bash / POSIX and
+# PowerShell/cmd, since this repo runs on Windows with both shells
+# available). `flag_values`: flags that consume the next token as their
+# value (so it must not be treated as a path). `skip_first_positional`:
+# the command's first non-flag argument is a pattern/script, not a path
+# (grep/rg/findstr/Select-String's search pattern, sed's script when no
+# -e/-f was given).
+BASH_READ_COMMAND_SPECS = {
+    "cat": {"flag_values": set()},
+    "less": {"flag_values": set()},
+    "more": {"flag_values": set()},
+    "type": {"flag_values": set()},
+    "head": {"flag_values": {"-n", "-c"}},
+    "tail": {"flag_values": {"-n", "-c"}},
+    "sed": {
+        "flag_values": {"-e", "-f", "-i"},
+        "skip_first_positional": True,
+        "unless_flags": {"-e", "-f"},
+    },
+    "get-content": {
+        "flag_values": {"-totalcount", "-tail", "-readcount", "-delimiter", "-encoding", "-stream"},
+    },
+    "gc": {
+        "flag_values": {"-totalcount", "-tail", "-readcount", "-delimiter", "-encoding", "-stream"},
+    },
+    "grep": {
+        "flag_values": {"-e", "-f", "-m", "-a", "-b", "-c", "-g", "-t"},
+        "skip_first_positional": True,
+    },
+    "rg": {
+        "flag_values": {
+            "-e",
+            "-f",
+            "-m",
+            "-a",
+            "-b",
+            "-c",
+            "-g",
+            "-t",
+            "--type",
+            "--glob",
+            "--context",
+        },
+        "skip_first_positional": True,
+    },
+    "findstr": {"flag_values": set(), "skip_first_positional": True},
+    "select-string": {
+        "flag_values": {"-pattern", "-context", "-encoding"},
+        "skip_first_positional": True,
+    },
+}
+CD_COMMANDS = {"cd", "chdir", "pushd", "set-location", "sl"}
+
+
+def extract_bash_dirs(command, cwd):
+    """Best-effort: guess which files/dirs a shell command reads, by
+    recognizing common read commands (cat/head/tail/sed/rg/grep/... and
+    their PowerShell equivalents). Only paths that actually exist on disk
+    are kept, which filters out most mis-parsed patterns/flags.
+
+    Tracks a virtual cwd across `cd`/`Set-Location` in a chained command
+    (e.g. `cd tools/foo && cat AGENTS.md`) so later subcommands in the
+    same chain resolve relative paths correctly."""
+    dirs = set()
+    for abs_path in _iter_read_paths(command, cwd):
+        if os.path.isdir(abs_path):
+            dirs.add(abs_path)
+        elif os.path.isfile(abs_path):
+            dirs.add(os.path.dirname(abs_path))
+    return dirs
+
+
+def _iter_read_paths(command, cwd):
+    """Yield normalized absolute candidate paths read by recognizable
+    commands in a (possibly chained) shell command. Existence is not
+    checked."""
+    virtual_cwd = cwd
+    for subcmd in split_subcommands(command):
+        tokens = tokenize(subcmd)
+        if not tokens:
+            continue
+        name = re.sub(r"\.(exe|ps1)$", "", os.path.basename(tokens[0]).lower())
+
+        if name in CD_COMMANDS:
+            target = next((t for t in tokens[1:] if not t.startswith("-")), None)
+            if target:
+                virtual_cwd = os.path.normpath(
+                    target if os.path.isabs(target) else os.path.join(virtual_cwd, target)
+                )
+            continue
+
+        spec = BASH_READ_COMMAND_SPECS.get(name)
+        if spec is None:
+            continue
+
+        flag_values = spec.get("flag_values", set())
+        flags_present = {t.lower() for t in tokens[1:] if t.startswith("-")}
+        skip_first = spec.get("skip_first_positional", False)
+        unless_flags = spec.get("unless_flags")
+        if unless_flags and flags_present & unless_flags:
+            skip_first = False
+
+        positionals = []
+        i = 1
+        while i < len(tokens):
+            t = tokens[i]
+            if t.startswith("-"):
+                i += 2 if t.lower() in flag_values else 1
+                continue
+            positionals.append(t)
+            i += 1
+        if skip_first and positionals:
+            positionals = positionals[1:]
+
+        for p in positionals:
+            if not p or p in ("-", ".", ".."):
+                continue
+            yield os.path.normpath(p if os.path.isabs(p) else os.path.join(virtual_cwd, p))
+
+
+def extract_bash_paths(command, cwd):
+    """Return existing files read by a recognizable shell command.
+
+    Unlike ``extract_bash_dirs``, this deliberately excludes directories and
+    keeps the concrete file path for scoped Rule matching.
+    """
+    return {path for path in _iter_read_paths(command, cwd) if os.path.isfile(path)}
+
+
 # --- adapters/kilo/scoped_rules.py ---
 MAX_CONTEXT_BYTES = 16_000
 
@@ -715,24 +727,13 @@ def _raw_paths(tool_name, tool_input, cwd):
         return extract_patch_paths(tool_input, cwd)
     if tool_name in ("bash", "Bash"):
         return extract_bash_paths((tool_input or {}).get("command", "") or "", cwd)
-    values = []
-    if isinstance(tool_input, dict):
-        for key in ("filePath", "file_path", "path"):
-            value = tool_input.get(key)
-            if isinstance(value, str) and value:
-                values.append(value if os.path.isabs(value) else os.path.join(cwd, value))
-    return values
+    return tool_input_paths(tool_input, ("filePath", "file_path", "path"), cwd)
 
 
 def _run():
     try:
         event = json.load(sys.stdin)
-        cwd = event.get("cwd") or os.getcwd()
-        root = find_repo_root(cwd)
-        paths = normalize_touched_paths(
-            root, _raw_paths(event.get("tool_name", ""), event.get("tool_input", {}), cwd)
-        )
-        found = discover_scoped_rules(root, paths, session_id=event.get("session_id") or "unknown")
+        found = find_event_rules(event, _raw_paths, event.get("session_id") or "unknown")
         context = (
             render_rule_context(
                 found,

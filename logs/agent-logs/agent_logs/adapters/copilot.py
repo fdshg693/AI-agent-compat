@@ -33,7 +33,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from agent_logs.adapters.base import Adapter
+from agent_logs.adapters.base import Adapter, tally_records
 from agent_logs.model import Event, Filters, Session, SourceInfo
 from agent_logs.paths import home, list_dir, mtime, normalize_path
 from agent_logs.readers import dumps_compact
@@ -122,22 +122,8 @@ class CopilotAdapter(Adapter):
             ref=events,
         )
         st = _State()
-        msgs = calls = 0
-        first_user: str | None = None
         try:
-            for rec, ev in self._walk(events, st, session_id=s.id):
-                ts = parse_ts(rec.get("timestamp"))
-                if ts:
-                    s.started_at = ts if s.started_at is None or ts < s.started_at else s.started_at
-                    s.ended_at = ts if s.ended_at is None or ts > s.ended_at else s.ended_at
-                if ev is None:
-                    continue
-                if ev.kind == "message" and ev.role in ("user", "assistant"):
-                    msgs += 1
-                    if ev.role == "user" and first_user is None and ev.text:
-                        first_user = ev.text
-                elif ev.kind == "tool_call":
-                    calls += 1
+            tally = tally_records(s, self._walk(events, st, session_id=s.id))
         except Exception as exc:  # noqa: BLE001 - one bad file must not stop the listing
             self.warn(f"{events}: {type(exc).__name__}: {exc}")
             return None
@@ -152,10 +138,10 @@ class CopilotAdapter(Adapter):
         s.project = normalize_path(s.cwd)
         s.model = st.model
         title = ws.get("name")
-        if not title and first_user and first_user.strip():
-            title = first_user.strip().splitlines()[0][:80]
+        if not title and tally.first_user and tally.first_user.strip():
+            title = tally.first_user.strip().splitlines()[0][:80]
         s.title = title
-        s.message_count, s.tool_call_count = msgs, calls
+        s.message_count, s.tool_call_count = tally.messages, tally.tool_calls
         for k, v in st.totals().items():
             setattr(s, k, v)
         return s
