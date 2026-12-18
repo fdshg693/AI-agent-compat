@@ -193,8 +193,9 @@ def test_secret_files_never_opened(fixture_home, monkeypatch):
     dumped = []
     for s in a.iter_sessions(Filters()):
         dumped.append(json.dumps(s.to_dict()))
-        for e in a.iter_events(s):
-            dumped.append(json.dumps(e.to_dict(include_raw=True), default=str))
+        dumped.extend(
+            json.dumps(e.to_dict(include_raw=True), default=str) for e in a.iter_events(s)
+        )
     assert opened  # the spy saw the session files
     assert not [
         p for p in opened if p.endswith(("secrets.json", "providers.json", "globalState.json"))

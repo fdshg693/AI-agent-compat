@@ -26,10 +26,7 @@ def write(path: Path, text: str) -> None:
 
 def rule(*patterns: str, body: str = "rule body\n") -> str:
     listed = "\n".join(f'  - "{pattern}"' for pattern in patterns)
-    if patterns:
-        frontmatter = f"paths:\n{listed}"
-    else:
-        frontmatter = "description: always"
+    frontmatter = f"paths:\n{listed}" if patterns else "description: always"
     return f"---\n{frontmatter}\n---\n{body}"
 
 

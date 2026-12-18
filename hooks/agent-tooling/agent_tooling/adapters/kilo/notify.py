@@ -31,6 +31,7 @@ agent_tooling/hooks/generated/kilo/notify.py and its .ts sidecar into
 .kilo/plugin/.
 """
 
+import contextlib
 import json
 import os
 import sys
@@ -133,8 +134,6 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
+    with contextlib.suppress(Exception):
         main()
-    except Exception:
-        pass
     sys.exit(0)

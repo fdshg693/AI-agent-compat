@@ -29,6 +29,7 @@ non-zero code. Changing the registration in ``.codex/hooks.json`` requires
 re-trusting it with ``/hooks``.
 """
 
+import contextlib
 import json
 import os
 import sys
@@ -140,8 +141,6 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
+    with contextlib.suppress(Exception):
         main()
-    except Exception:
-        pass
     sys.exit(0)

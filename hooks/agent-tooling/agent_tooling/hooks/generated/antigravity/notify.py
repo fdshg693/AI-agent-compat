@@ -46,6 +46,7 @@ from pathlib import Path
 import sys
 import json
 import time
+import contextlib
 import re
 import base64
 import shutil
@@ -692,9 +693,12 @@ def _win_replace_previous_popup(state_dir: Path | None, session_id: str) -> Path
     me = os.getpid()
     try:
         previous = _win_read_popup_record(path)
-        if previous is not None and previous["pid"] != me:
-            if _win_process_started(previous["pid"]) == previous["started"]:
-                _win_terminate(previous["pid"])
+        if (
+            previous is not None
+            and previous["pid"] != me
+            and _win_process_started(previous["pid"]) == previous["started"]
+        ):
+            _win_terminate(previous["pid"])
         started = _win_process_started(me)
         if started is None:
             return None
@@ -714,10 +718,8 @@ def _win_forget_popup(path: Path | None) -> None:
     record = _win_read_popup_record(path)
     if record is None or record["pid"] != os.getpid():
         return
-    try:
+    with contextlib.suppress(OSError):
         path.unlink()
-    except OSError:
-        pass
 
 
 # ---------------------------------------------------------------------------
@@ -767,10 +769,8 @@ def _win_set_app_id(app_name: str) -> None:
     import ctypes
 
     app_id = "agent-tooling.notify." + re.sub(r"[^A-Za-z0-9]", "", app_name)
-    try:
+    with contextlib.suppress(AttributeError, OSError):
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
-    except (AttributeError, OSError):
-        pass
 
 
 def _win_run_popup(
@@ -1603,10 +1603,8 @@ def _mark_clear(notification_id: str, suffix: str = "") -> None:
     path = mark_path(notification_id, suffix)
     if path is None:
         return
-    try:
+    with contextlib.suppress(OSError):
         path.unlink()
-    except OSError:
-        pass
 
 
 # ---------------------------------------------------------------------------
@@ -1706,8 +1704,6 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
+    with contextlib.suppress(Exception):
         main()
-    except Exception:
-        pass
     sys.exit(0)

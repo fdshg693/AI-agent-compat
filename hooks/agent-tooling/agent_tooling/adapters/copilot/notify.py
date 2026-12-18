@@ -36,6 +36,7 @@ always exits 0 (never ``decision`` on ``agentStop``, which would force another
 turn). Do not register ``preToolUse``: a non-zero exit there denies the call.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -149,10 +150,8 @@ def _mark_clear(notification_id_: str) -> None:
     path = mark_path(notification_id_)
     if path is None:
         return
-    try:
+    with contextlib.suppress(OSError):
         path.unlink()
-    except OSError:
-        pass
 
 
 # ---------------------------------------------------------------------------
@@ -227,8 +226,6 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
+    with contextlib.suppress(Exception):
         main()
-    except Exception:
-        pass
     sys.exit(0)

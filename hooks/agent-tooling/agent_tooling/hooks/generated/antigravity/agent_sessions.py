@@ -28,6 +28,7 @@ import fnmatch
 import os
 import stat
 from pathlib import Path
+import contextlib
 import hashlib
 import json
 import re
@@ -267,10 +268,8 @@ def _atomic_write(path, entry):
             os.chmod(tmp, 0o600)
         os.replace(tmp, path)
     except OSError:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp)
-        except OSError:
-            pass
         raise
 
 
@@ -323,10 +322,8 @@ def _with_lock(path, action):
     finally:
         if locked:
             _release_lock(fd)
-        try:
+        with contextlib.suppress(OSError):
             os.close(fd)
-        except OSError:
-            pass
 
 
 def read_entry(path):
@@ -856,10 +853,8 @@ def _run():
         output = _dispatch(event)
     except Exception:
         output = {"decision": "allow"}
-    try:
+    with contextlib.suppress(Exception):
         print(json.dumps(output))
-    except Exception:
-        pass
     return 0
 
 

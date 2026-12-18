@@ -19,6 +19,7 @@ import re
 import json
 import hashlib
 import tempfile
+import contextlib
 import sys
 
 # --- inlined from core/paths.py ---
@@ -477,10 +478,8 @@ def main():
     try:
         return _run()
     except Exception:
-        try:
+        with contextlib.suppress(Exception):
             print(json.dumps({"additionalContext": ""}))
-        except Exception:
-            pass
         return 0
 
 

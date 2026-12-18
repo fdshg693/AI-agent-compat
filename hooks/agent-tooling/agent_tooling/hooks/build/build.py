@@ -401,11 +401,12 @@ def _skip_ranges(
     if skip_docstring and body and _is_docstring(body[0]):
         ranges.append((body[0].lineno, body[0].end_lineno or body[0].lineno))
         body = body[1:]
-    for node in body:
-        if isinstance(node, (ast.Import, ast.ImportFrom)) or (
-            skip_main_guard and _is_main_guard(node)
-        ):
-            ranges.append((node.lineno, node.end_lineno or node.lineno))
+    ranges.extend(
+        (node.lineno, node.end_lineno or node.lineno)
+        for node in body
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        or (skip_main_guard and _is_main_guard(node))
+    )
     return ranges
 
 
@@ -912,7 +913,7 @@ def validate_specs(
                 f"{hook_id}: hook.yaml agents {sorted(spec.agents)} != "
                 f"ENTRIES agents {sorted(by_hook[hook_id])}"
             )
-        for agent, agent_spec in spec.agents.items():
+        for agent_spec in spec.agents.values():
             for seed in agent_spec.seed_files:
                 if not (spec.directory / seed.source).is_file():
                     raise InlineError(f"{hook_id}: missing seed source {seed.source}")

@@ -36,6 +36,7 @@ prints one JSON object and exits 0. PreToolUse gets ``{"decision":"allow"}``
 would keep the agent running).
 """
 
+import contextlib
 import json
 import os
 import re
@@ -213,10 +214,8 @@ def _mark_clear(notification_id: str, suffix: str = "") -> None:
     path = mark_path(notification_id, suffix)
     if path is None:
         return
-    try:
+    with contextlib.suppress(OSError):
         path.unlink()
-    except OSError:
-        pass
 
 
 # ---------------------------------------------------------------------------
@@ -316,8 +315,6 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
+    with contextlib.suppress(Exception):
         main()
-    except Exception:
-        pass
     sys.exit(0)

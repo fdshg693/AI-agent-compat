@@ -511,7 +511,7 @@ def _quoted_string(value: str, path: Path) -> str:
                 raise ValueError
             parsed = plain
     except (ValueError, json.JSONDecodeError):
-        raise _error(path, "paths entries must be valid YAML strings")
+        raise _error(path, "paths entries must be valid YAML strings") from None
     if not isinstance(parsed, str) or not parsed:
         raise _error(path, "paths entries must be non-empty strings")
     return parsed
@@ -524,7 +524,7 @@ def _inline_paths(value: str, path: Path) -> tuple[str, ...]:
         try:
             parsed = ast.literal_eval(value)
         except (SyntaxError, ValueError):
-            raise _error(path, "paths must be a YAML list of strings")
+            raise _error(path, "paths must be a YAML list of strings") from None
     if not isinstance(parsed, list):
         raise _error(path, "paths must be a YAML list of strings")
     values = tuple(

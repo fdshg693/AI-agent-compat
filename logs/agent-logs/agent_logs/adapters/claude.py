@@ -147,9 +147,12 @@ class ClaudeAdapter(Adapter):
                     ai_title = rec.get("aiTitle") or ai_title
                 elif t == "custom-title":
                     custom_title = rec.get("customTitle") or custom_title
-                elif t == "cost-state" and s.source == "main":
-                    if isinstance(rec.get("totalCostUSD"), (int, float)):
-                        s.cost = float(rec["totalCostUSD"])
+                elif (
+                    t == "cost-state"
+                    and s.source == "main"
+                    and isinstance(rec.get("totalCostUSD"), (int, float))
+                ):
+                    s.cost = float(rec["totalCostUSD"])
                 if s.cwd is None and rec.get("cwd") and t in ("user", "attachment", "assistant"):
                     s.cwd = rec["cwd"]
                 ts = parse_ts(rec.get("timestamp"))
@@ -223,8 +226,7 @@ class ClaudeAdapter(Adapter):
                 events = list(self._assistant_events(rec, msg, sid, tool_names))
                 if not events:
                     yield rec, None
-                for e in events:
-                    buf.append((rec, e))
+                buf.extend((rec, e) for e in events)
                 continue
             yield from flush()
             if t in _IGNORED:
