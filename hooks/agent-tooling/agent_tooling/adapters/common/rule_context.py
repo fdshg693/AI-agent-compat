@@ -12,6 +12,7 @@ from agent_tooling.hooks.scenarios.scoped_rules.discovery import discover_scoped
 
 
 def find_event_rules(event, raw_paths, session_id):
+    """The Claude Rules that apply to the paths touched by a tool-call event."""
     cwd = event.get("cwd") or os.getcwd()
     root = find_repo_root(cwd)
     paths = normalize_touched_paths(
@@ -21,6 +22,7 @@ def find_event_rules(event, raw_paths, session_id):
 
 
 def run_pre_tool_use_rules(raw_paths, max_context):
+    """Print the PreToolUse context for the event on stdin. Never fails the tool call."""
     try:
         event = json.load(sys.stdin)
         found = find_event_rules(event, raw_paths, event.get("session_id", "unknown"))

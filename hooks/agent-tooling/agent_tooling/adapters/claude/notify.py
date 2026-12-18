@@ -36,12 +36,9 @@ import json
 import os
 import sys
 
-from agent_tooling.notify import (
-    format_title,
-    mac_helper_app,
-    notify_post,
-    notify_remove,
-    shorten_home,
+from agent_tooling.adapters.common.notify_session import (
+    post_session_notification,
+    remove_session_notification,
 )
 
 from .common.hook_log import is_log_enabled
@@ -112,28 +109,14 @@ def handle(payload: dict) -> dict:
     """1 イベントを処理し、ログ用の結果を返す。"""
     event = payload.get("hook_event_name") or ""
     session_id = str(payload.get("session_id") or "")
-    helper_app = mac_helper_app(MAC_HELPER_NAME)
-
     if event in REMOVE_EVENTS:
-        return {"action": "remove", "result": notify_remove(session_id, helper_app=helper_app)}
+        return remove_session_notification(session_id, MAC_HELPER_NAME)
     if event in SYNC_REMOVE_EVENTS:
-        result = notify_remove(session_id, helper_app=helper_app, timeout=SYNC_REMOVE_TIMEOUT)
-        return {"action": "remove", "result": result}
+        return remove_session_notification(session_id, MAC_HELPER_NAME, timeout=SYNC_REMOVE_TIMEOUT)
 
-    built = build_notification(payload)
-    if built is None:
-        return {"action": "none"}
-    label, body, sound = built
-    cwd = str(payload.get("cwd") or "") or os.getcwd()
-    result = notify_post(
-        format_title(label, cwd),
-        shorten_home(cwd),
-        body,
-        sound=sound,
-        notification_id=session_id,
-        helper_app=helper_app,
+    return post_session_notification(
+        build_notification(payload), session_id, str(payload.get("cwd") or ""), MAC_HELPER_NAME
     )
-    return {"action": "post", "result": result}
 
 
 def main():

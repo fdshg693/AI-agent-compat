@@ -33,15 +33,11 @@ agent_tooling/hooks/generated/kilo/notify.py and its .ts sidecar into
 
 import contextlib
 import json
-import os
 import sys
 
-from agent_tooling.notify import (
-    format_title,
-    mac_helper_app,
-    notify_post,
-    notify_remove,
-    shorten_home,
+from agent_tooling.adapters.common.notify_session import (
+    post_session_notification,
+    remove_session_notification,
 )
 
 # macOS の通知ヘルパー（`notify-helper-mac kilo` でビルドする .app の名前）
@@ -102,25 +98,12 @@ def handle(payload: dict) -> dict:
     session_id = str(payload.get("id") or "")
     if not session_id:
         return {"action": "none"}
-    helper_app = mac_helper_app(MAC_HELPER_NAME)
-
     if event in REMOVE_EVENTS or (event in ROOT_REMOVE_EVENTS and payload.get("root") is True):
-        return {"action": "remove", "result": notify_remove(session_id, helper_app=helper_app)}
+        return remove_session_notification(session_id, MAC_HELPER_NAME)
 
-    built = build_notification(payload)
-    if built is None:
-        return {"action": "none"}
-    label, body, sound = built
-    cwd = str(payload.get("cwd") or "") or os.getcwd()
-    result = notify_post(
-        format_title(label, cwd),
-        shorten_home(cwd),
-        body,
-        sound=sound,
-        notification_id=session_id,
-        helper_app=helper_app,
+    return post_session_notification(
+        build_notification(payload), session_id, str(payload.get("cwd") or ""), MAC_HELPER_NAME
     )
-    return {"action": "post", "result": result}
 
 
 def main():

@@ -52,6 +52,27 @@ import base64
 import shutil
 import tempfile
 
+
+# --- inlined from adapters/common/transcript.py ---
+def read_tail_lines(path: str, max_bytes: int) -> list[str]:
+    """末尾 `max_bytes` に完全に入る行を返す。読めなければ空リスト。"""
+    if not path:
+        return []
+    try:
+        with open(path, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            start = max(0, size - max_bytes)
+            handle.seek(start)
+            data = handle.read()
+    except OSError:
+        return []
+    lines = data.decode("utf-8", errors="replace").splitlines()
+    if start > 0 and lines:
+        lines = lines[1:]  # 途中から読んだ最初の行は欠けている
+    return lines
+
+
 # --- inlined from notify/text.py ---
 # 本文の最大文字数。超えた分は「…」に置き換える（通知センターで読める長さに抑える）
 MAX_BODY_CHARS = 120
@@ -1543,21 +1564,7 @@ def _requests_feedback(args: dict) -> bool:
 
 def last_response(transcript_path: str) -> str:
     """transcript の末尾から、`content` が空でない最後の `PLANNER_RESPONSE` を返す。"""
-    if not transcript_path:
-        return ""
-    try:
-        with open(transcript_path, "rb") as handle:
-            handle.seek(0, os.SEEK_END)
-            size = handle.tell()
-            start = max(0, size - TRANSCRIPT_TAIL_BYTES)
-            handle.seek(start)
-            data = handle.read()
-    except OSError:
-        return ""
-    lines = data.decode("utf-8", errors="replace").splitlines()
-    if start > 0 and lines:
-        lines = lines[1:]  # 途中から読んだ最初の行は欠けている
-    for line in reversed(lines):
+    for line in reversed(read_tail_lines(transcript_path, TRANSCRIPT_TAIL_BYTES)):
         try:
             step = json.loads(line)
         except ValueError:

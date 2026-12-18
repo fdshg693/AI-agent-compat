@@ -44,6 +44,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from agent_tooling.adapters.common.transcript import read_tail_lines
 from agent_tooling.notify import (
     format_title,
     mac_helper_app,
@@ -86,21 +87,7 @@ def notification_id(payload: dict) -> str:
 
 def last_response(transcript_path: str) -> str:
     """events.jsonl の末尾から、メインエージェントの最後の空でない `assistant.message` を返す。"""
-    if not transcript_path:
-        return ""
-    try:
-        with open(transcript_path, "rb") as handle:
-            handle.seek(0, os.SEEK_END)
-            size = handle.tell()
-            start = max(0, size - TRANSCRIPT_TAIL_BYTES)
-            handle.seek(start)
-            data = handle.read()
-    except OSError:
-        return ""
-    lines = data.decode("utf-8", errors="replace").splitlines()
-    if start > 0 and lines:
-        lines = lines[1:]  # 途中から読んだ最初の行は欠けている
-    for line in reversed(lines):
+    for line in reversed(read_tail_lines(transcript_path, TRANSCRIPT_TAIL_BYTES)):
         try:
             record = json.loads(line)
         except ValueError:

@@ -52,6 +52,27 @@ import base64
 import shutil
 import tempfile
 
+
+# --- inlined from adapters/common/transcript.py ---
+def read_tail_lines(path: str, max_bytes: int) -> list[str]:
+    """末尾 `max_bytes` に完全に入る行を返す。読めなければ空リスト。"""
+    if not path:
+        return []
+    try:
+        with open(path, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            start = max(0, size - max_bytes)
+            handle.seek(start)
+            data = handle.read()
+    except OSError:
+        return []
+    lines = data.decode("utf-8", errors="replace").splitlines()
+    if start > 0 and lines:
+        lines = lines[1:]  # 途中から読んだ最初の行は欠けている
+    return lines
+
+
 # --- inlined from adapters/copilot/payload.py ---
 # PascalCase の別名（と hook_event_name の値）→ camelCase のイベント名
 PASCAL_EVENTS = {
@@ -1553,21 +1574,7 @@ def notification_id(payload: dict) -> str:
 
 def last_response(transcript_path: str) -> str:
     """events.jsonl の末尾から、メインエージェントの最後の空でない `assistant.message` を返す。"""
-    if not transcript_path:
-        return ""
-    try:
-        with open(transcript_path, "rb") as handle:
-            handle.seek(0, os.SEEK_END)
-            size = handle.tell()
-            start = max(0, size - TRANSCRIPT_TAIL_BYTES)
-            handle.seek(start)
-            data = handle.read()
-    except OSError:
-        return ""
-    lines = data.decode("utf-8", errors="replace").splitlines()
-    if start > 0 and lines:
-        lines = lines[1:]  # 途中から読んだ最初の行は欠けている
-    for line in reversed(lines):
+    for line in reversed(read_tail_lines(transcript_path, TRANSCRIPT_TAIL_BYTES)):
         try:
             record = json.loads(line)
         except ValueError:

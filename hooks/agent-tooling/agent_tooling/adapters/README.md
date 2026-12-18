@@ -62,6 +62,11 @@ sound and popup backends as the Claude hook (plus the Claude `common/` log and
 It overlaps the Kilo adapter of `notify`, so install only one of the two.
 Both are built to `hooks/generated/kilo/stop_alert.*`.
 
+Helpers used by the adapters of more than one agent live in `adapters/common/`
+(`rule_context.py`, `notify_session.py`, `popup_args.py`, `transcript.py`).
+Import them as functions, like `adapters/claude/common/`. The Kilo `.ts`
+plugins are copied as single files, so they repeat their shared code.
+
 The build manifest owns this agent x scenario mapping. Existing AGENTS targets
 remain independently buildable while Rule and session targets are added
 alongside them. Edit scenario and target sources first; the builder then
