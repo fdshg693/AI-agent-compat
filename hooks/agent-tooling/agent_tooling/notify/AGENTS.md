@@ -73,6 +73,8 @@ macOS の通知は次の順に試す。
 2. ヘルパーの終了コードが 3（ユーザーが拒否）なら何もしない。それ以外の失敗（無い・未決定・エラー・タイムアウト）なら osascript（値は argv で渡す）で出す。結果の `helper` に失敗理由を残す
 3. `notification_id` が空なら最初から osascript。osascript は許可が無くても終了コード 0 なので、`mode: osascript` は「出た」とは限らない
 
+同じ `notification_id` をほぼ同時に投稿しない。ヘルパーは「同じ id を消してから出す」ので、2 プロセスが重なると取り消し合って両方とも表示されないことがある（戻り値はどちらも `ok: true`）。1 つの操作で複数のイベントが発火するときは、呼び出し側（アダプタ）が 1 件だけ投稿する
+
 ヘルパーの既定の置き場所は `~/Library/Application Support/agent-tooling/notify/<Name>.app`（`mac_helper_app()`）。フックの配置先（プロジェクト・グローバル）によらず 1 つで済ませるため。ビルドと LaunchServices への登録は `just --justfile agent-compat/hooks/agent-tooling/justfile notify-helper-mac <claude|codex|kilo|antigravity|copilot>`、初回だけ `<Name>.app/Contents/MacOS/<Name> authorize` を手動で実行して許可する。バンドル ID は既定で `local.agent-tooling.<agent>-notify`（`bundle_prefix` で変えられる）。終了コードは `main.swift` と `macos.py` で合わせる（0 成功・1 その他・2 未決定・3 拒否）
 
 ### バックエンド（OS）を足す

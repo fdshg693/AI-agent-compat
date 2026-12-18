@@ -156,6 +156,13 @@ def test_claude_session_end_removes_with_short_timeout(calls):
     "payload",
     [
         _payload("PreToolUse", tool_name="Bash"),
+        # PreToolUse と同時に発火する。両方で投稿すると macOS で取り消し合う
+        _payload(
+            "PermissionRequest",
+            tool_name="AskUserQuestion",
+            tool_input={"questions": [{"question": "どれ？"}]},
+        ),
+        _payload("PermissionRequest", tool_name="ExitPlanMode", tool_input={"plan": "p"}),
         _payload("SessionStart"),
         {"session_id": "sid"},
     ],
