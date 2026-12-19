@@ -48,5 +48,6 @@ session and describes what arrived: `settings.py` (global settings of the
 device), `place.py` (repository, submodules, branch), `check.py` (the request
 and what to do when it fails) and `text.py` (the line for the user and the
 context for the agent). `check.check_inbox` returns a `Notice` or `None` and
-never raises. The first two and the cleaning of texts repeat the rules of the
-CLI in `tools/agent-mailbox`; both sides test the same inputs.
+never raises. The first two, the cleaning of texts and the wording of
+addressees and times repeat the rules of the CLI in `tools/agent-mailbox`; both
+sides test the same inputs.
