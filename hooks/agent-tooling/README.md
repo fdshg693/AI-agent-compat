@@ -20,8 +20,9 @@ AI-tool-specific input and output adapters.
 
 `nested_agents_md` reads only `AGENTS.md` candidates. `scoped_rules` reads only
 `.claude/rules/**/*.md` files. `agent_sessions` reads no files: it registers
-run/end/CWD in the per-user session registry. These are independent input
-contracts.
+run/end/CWD in the per-user session registry. `agent_mailbox` reads the global
+settings of the device and asks the agent-mailbox API what arrived. These are
+independent input contracts.
 
 ## Install From A Checkout
 

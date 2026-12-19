@@ -40,6 +40,10 @@ HOOK_ENV_VARS = (
     "AIM_WEBFETCH_SUMMARY_MODEL",
     "AIM_TRANSLATE_MODEL",
     "AIM_SKILL_RECOMMEND_MODEL",
+    # The generated Claude hooks exit early under GitHub Copilot CLI
+    # (``COPILOT_CLI=1`` without ``CLAUDECODE``); tests set both explicitly.
+    "COPILOT_CLI",
+    "CLAUDECODE",
 )
 
 

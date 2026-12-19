@@ -15,6 +15,8 @@ Claude finishes a turn.
   (`just --justfile agent-compat/hooks/agent-tooling/justfile notify-helper-mac`),
   the notification is keyed by `session_id` so each session keeps only its
   latest one; otherwise it falls back to `osascript`.
+- WSL (with interop): plays the sound and shows a Windows toast notification
+  through `powershell.exe`, detached (no snooze / mute buttons).
 - Other OSes: does nothing (`unsupported`).
 
 Never blocks the stop (always exits 0). Honors `stop_hook_active` to avoid
@@ -35,9 +37,10 @@ Stop-hook re-entry loops even though this hook does not block.
 - `STOP_ALERT_SOUND_ENABLED` 音そのものを鳴らすかどうか（true/false等）。未設定なら true。
                               false にするとポップアップ通知のみになる。
 - `STOP_ALERT_POPUP`         ポップアップ通知を出すかどうか（true/false等）。未設定なら true。
-                              macOS では通知センターへの通知を出すかどうか。
+                              macOS では通知センター、WSL では Windows のトースト通知を出すかどうか。
 - `STOP_ALERT_POPUP_SECONDS` ポップアップが自動で閉じるまでの秒数。未設定なら 300。
-                              macOS では使わない（表示時間は通知センターの設定に従う）。
+                              macOS では使わない（表示時間は通知センターの設定に従う）。WSL では
+                              トーストが通知センターから消えるまでの秒数。
 - `STOP_ALERT_POPUP_TEXT`    ポップアップに表示するメッセージ。未設定なら既定文言。
 - `STOP_ALERT_STATE_DIR`     Windows のポップアップの状態（同じセッションの古い窓の置き換え用の記録と、
                               ボタンで選んだスヌーズ・消音の `state.json`）を置くディレクトリ。未設定なら `%LOCALAPPDATA%\\agent-tooling\\notify`。

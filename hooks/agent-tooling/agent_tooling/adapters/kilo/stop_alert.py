@@ -12,6 +12,8 @@ notification as the Claude Code ``stop_alert`` hook (``agent_tooling/notify/``):
   the same session, and has snooze / mute buttons shared with the Claude hook).
 - macOS: a Notification Center notification keyed by ``session_id`` (via the
   KiloNotify helper .app when built, else ``osascript``).
+- WSL (with interop): plays the sound and shows a Windows toast notification
+  through ``powershell.exe``, detached (no snooze / mute buttons).
 - Other OSes: does nothing (``unsupported``).
 
 Prints nothing and always exits 0. Copy both

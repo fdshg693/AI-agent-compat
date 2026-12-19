@@ -3,6 +3,89 @@
   "generatedBy": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py",
   "hooks": [
     {
+      "id": "agent_mailbox",
+      "description": "セッション開始時に agent-mailbox の受信箱を確かめ、この環境宛の作業依頼・返信・着手中の依頼があればユーザーと AI に知らせる（端末ごとの設定 ~/.config/agent-mailbox/config.toml が無ければ何もしない）",
+      "distributable": true,
+      "requiresTools": [],
+      "agents": {
+        "claude": {
+          "runner": "python",
+          "main": "agent_mailbox.py",
+          "files": [
+            {
+              "path": "claude/agent_mailbox.py",
+              "installPath": "agent_mailbox.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "SessionStart",
+              "matcher": "startup|resume|clear",
+              "timeout": 15
+            }
+          ]
+        },
+        "codex": {
+          "runner": "python",
+          "main": "agent_mailbox.py",
+          "files": [
+            {
+              "path": "codex/agent_mailbox.py",
+              "installPath": "agent_mailbox.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "SessionStart",
+              "matcher": "startup|resume|clear",
+              "timeout": 15,
+              "statusMessage": "Checking agent-mailbox",
+              "additionalContextLimit": 5000
+            }
+          ]
+        },
+        "antigravity": {
+          "runner": "python",
+          "main": "agent_mailbox.py",
+          "files": [
+            {
+              "path": "antigravity/agent_mailbox.py",
+              "installPath": "agent_mailbox.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "SessionStart",
+              "timeout": 15
+            }
+          ]
+        },
+        "kilo": {
+          "runner": "python",
+          "main": "agent_mailbox.ts",
+          "files": [
+            {
+              "path": "kilo/agent_mailbox.py",
+              "installPath": "agent_mailbox.py"
+            },
+            {
+              "path": "kilo/agent_mailbox.ts",
+              "installPath": "agent_mailbox.ts"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": []
+        }
+      }
+    },
+    {
       "id": "agent_sessions",
       "description": "AIエージェントのセッション開始/終了/CWD変更をユーザー単位のセッションレジストリへ反映する（注入しない）",
       "distributable": true,
@@ -354,7 +437,7 @@
     },
     {
       "id": "notify",
-      "description": "ユーザーの操作が要るとき（質問・許可・応答完了など。エージェントにより異なる）にセッション単位の通知を出し、応答したら消す（macOS の通知センター。stop_alert とは併用しない）",
+      "description": "ユーザーの操作が要るとき（質問・プラン承認・許可・入力要求・応答完了など。エージェントにより異なる）にセッション単位の通知を出し、応答したら消す（macOS は通知センター、WSL は Windows のトースト通知。stop_alert とは併用しない）",
       "distributable": true,
       "requiresTools": [],
       "agents": {
@@ -727,7 +810,7 @@
     },
     {
       "id": "stop_alert",
-      "description": "応答完了（Stop）時にアラート音と視覚通知を出す（Windows はフォーカスを奪わない画面右下のポップアップ＋スヌーズ・消音、macOS は通知センター）",
+      "description": "応答完了（Stop）時にアラート音と視覚通知を出す（Windows はフォーカスを奪わない画面右下のポップアップ＋スヌーズ・消音、macOS は通知センター、WSL は Windows のトースト通知）",
       "distributable": true,
       "requiresTools": [],
       "agents": {
