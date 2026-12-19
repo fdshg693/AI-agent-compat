@@ -1,0 +1,29 @@
+# Hook definition read by build/build.py and aggregated into generated/catalog.json.
+# Keys are documented in ../../AGENTS.md ("hook.yaml"). Do not write command strings
+# here: the installer builds them from the install location.
+# The network is cut off after 4 seconds inside the hook; the timeouts below only cover
+# a git or a Python that hangs.
+id: agent_mailbox
+description: セッション開始時に agent-mailbox の受信箱を確かめ、この環境宛の作業依頼・返信・着手中の依頼があればユーザーと AI に知らせる（端末ごとの設定 ~/.config/agent-mailbox/config.toml が無ければ何もしない）
+distributable: true
+agents:
+  # compact・fork は同じ作業の途中なので除く
+  claude:
+    registrations:
+      - event: SessionStart
+        matcher: startup|resume|clear
+        timeout: 15
+  codex:
+    registrations:
+      - event: SessionStart
+        matcher: startup|resume|clear
+        timeout: 15
+        statusMessage: Checking agent-mailbox
+        # 文面は 4,000 文字まで。日本語だと既定の 2500 トークンを超えうる
+        additionalContextLimit: 5000
+  antigravity:
+    registrations:
+      - event: SessionStart
+        timeout: 15
+  # Kilo は登録を持たない（.kilo/plugin/ への配置で有効）。TS sidecar が最初の入力に文脈を足す
+  kilo: {}

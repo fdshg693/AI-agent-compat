@@ -3,6 +3,89 @@
   "generatedBy": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py",
   "hooks": [
     {
+      "id": "agent_mailbox",
+      "description": "セッション開始時に agent-mailbox の受信箱を確かめ、この環境宛の作業依頼・返信・着手中の依頼があればユーザーと AI に知らせる（端末ごとの設定 ~/.config/agent-mailbox/config.toml が無ければ何もしない）",
+      "distributable": true,
+      "requiresTools": [],
+      "agents": {
+        "claude": {
+          "runner": "python",
+          "main": "agent_mailbox.py",
+          "files": [
+            {
+              "path": "claude/agent_mailbox.py",
+              "installPath": "agent_mailbox.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "SessionStart",
+              "matcher": "startup|resume|clear",
+              "timeout": 15
+            }
+          ]
+        },
+        "codex": {
+          "runner": "python",
+          "main": "agent_mailbox.py",
+          "files": [
+            {
+              "path": "codex/agent_mailbox.py",
+              "installPath": "agent_mailbox.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "SessionStart",
+              "matcher": "startup|resume|clear",
+              "timeout": 15,
+              "statusMessage": "Checking agent-mailbox",
+              "additionalContextLimit": 5000
+            }
+          ]
+        },
+        "antigravity": {
+          "runner": "python",
+          "main": "agent_mailbox.py",
+          "files": [
+            {
+              "path": "antigravity/agent_mailbox.py",
+              "installPath": "agent_mailbox.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "SessionStart",
+              "timeout": 15
+            }
+          ]
+        },
+        "kilo": {
+          "runner": "python",
+          "main": "agent_mailbox.ts",
+          "files": [
+            {
+              "path": "kilo/agent_mailbox.py",
+              "installPath": "agent_mailbox.py"
+            },
+            {
+              "path": "kilo/agent_mailbox.ts",
+              "installPath": "agent_mailbox.ts"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": []
+        }
+      }
+    },
+    {
       "id": "agent_sessions",
       "description": "AIエージェントのセッション開始/終了/CWD変更をユーザー単位のセッションレジストリへ反映する（注入しない）",
       "distributable": true,

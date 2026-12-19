@@ -7,7 +7,7 @@
 ### 編集してよい場所
 
 - `core/` — ツール非依存のパス正規化・コマンド解析・glob照合
-- `scenarios/` — `nested_agents_md` / `scoped_rules` / `agent_sessions` / `notify` の入力・探索契約と、配布・登録のメタデータ `hook.yaml`（Claude 専用フックは `hook.yaml` と seed だけ）
+- `scenarios/` — `nested_agents_md` / `scoped_rules` / `agent_sessions` / `notify` / `agent_mailbox` の入力・探索契約と、配布・登録のメタデータ `hook.yaml`（Claude 専用フックは `hook.yaml` と seed だけ）
 - `../adapters/` — エージェント差分（イベント、注入チャネル、サイズ上限）
 - `../notify/` — 端末種別ごとの通知（音・視覚通知）。アダプタから呼ぶ共通処理で、約束事は [../notify/AGENTS.md](../notify/AGENTS.md)
 - `build/` — 相対 import を 1 ファイルへインライン化するビルダー
@@ -31,7 +31,7 @@
 - `stop_alert` の音・視覚通知の実装は `../notify/`（OS ごとのバックエンド。Windows はポップアップ、macOS は通知センター、それ以外は何もしない）。`stop_alert.py` は `STOP_ALERT_*`・`.env`・`alert.wav` の場所・通知ヘルパーの場所・Windows の通知状態のディレクトリ（`STOP_ALERT_STATE_DIR` → `%LOCALAPPDATA%\agent-tooling\notify`）を解決して引数で渡すだけ。音・窓を出す前に `notify_suppression()` でポップアップのボタンで選んだスヌーズ（音も窓も止める）・消音（音だけ止める）を判定し、`enabled` に合成してログに `suppressed` を残すのもアダプタ（Claude 版・Kilo 版とも）。macOS で同じセッションの通知を置き換えるには `ClaudeNotify.app` のビルドが要る（[../notify/AGENTS.md](../notify/AGENTS.md)）
 - 子プロセスで自分を再実行するもの（`stop_alert` のポップアップ）は `__file__` ではなく `sys.argv[0]` とエントリ側の argv 分岐（`--popup`。`stop_alert.py` に置く）を使う。インライン先の `if __name__ == "__main__":` は消えるため。`--popup` の argv は `text seconds project session_id state_dir`（後ろから省略可、空文字は未指定）
 - リポジトリ構造前提のもの（`recommend_skills` / `skill_usage_tracker` / `skill_enquete_stop`）は `distributable: false`。非stdlib依存は PEP 723（`skill_usage_tracker`）か `runner: uv-project` + `project_imports`（`recommend_skills`）で宣言する
-- 生成物には Copilot CLI の判定が入る（「ビルド契約」）。Claude 専用フックだけでなく、共通 4 本（`nested_agents_md`・`scoped_rules`・`agent_sessions`・`notify`）の Claude 版にも入る。`kilo:stop_alert` は別の Entry なので入らない
+- 生成物には Copilot CLI の判定が入る（「ビルド契約」）。Claude 専用フックだけでなく、共通 5 本（`nested_agents_md`・`scoped_rules`・`agent_sessions`・`notify`・`agent_mailbox`）の Claude 版にも入る。`kilo:stop_alert` は別の Entry なので入らない
 - テストは `../../tests/claude_hooks/`。振る舞いは生成物を一時 `<project>/.claude/hooks/` にコピーして stdin JSON で流す
 - `stop_alert` だけは Kilo 版もある（`hook.yaml` の `agents` が `claude` + `kilo`）。`../adapters/kilo/stop_alert.ts` が `session.idle`（`parentID` を持つサブエージェントのセッションは除く）で隣の `stop_alert.py` を待たずに spawn し、Python 側は Claude 版と同じ `../notify/` の音・視覚通知を使い、ログ・`.env` は `../adapters/claude/common/` を `agent_tooling.adapters.claude.common.*` の絶対 import で再利用する。Kilo の `notify` と重なるので、どちらか一方だけ入れる。`alert.wav`・`.env`・`logs/` は `.kilo/plugin/` に置く
 
@@ -125,6 +125,23 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 - 対応は macOS（`ClaudeNotify.app` 等のヘルパーが無いと、出すのは osascript になり、消すことはできない）と WSL（Windows のトースト通知。Tag で置き換え・削除する）。Windows などは何もしない
 - Claude の Stop は `stop_alert` と重なる。両方は入れない（Windows は `stop_alert`、macOS は `notify` を使う）
 
+#### agent_mailbox（セッション開始時の依頼・返信のお知らせ）
+
+[agent-mailbox](../../../../../tools/agent-mailbox/README.md) の受信箱を 1 会話に 1 回だけ取り、この環境宛の依頼・返信・着手中の依頼があれば知らせる。設定の読み込み・場所の判定・取得・文面は `scenarios/agent_mailbox/`、イベントの受け方・ヘッドレスの判定・出し方は各アダプタ。端末ごとの設定（`~/.config/agent-mailbox/config.toml`）が要るので、グローバルに入れて使う。
+
+| ツール      | イベント                                               | 出し方                                                                | 動かさない場合                                                                                      |
+| ----------- | ------------------------------------------------------ | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Claude      | `SessionStart`（`startup`・`resume`・`clear`）         | `systemMessage`（ユーザー）と `additionalContext`（AI）               | `CLAUDE_CODE_SESSION_ATTENDED` が `0`。変数が無い版だけ `CLAUDE_CODE_ENTRYPOINT` が `sdk-` で始まる |
+| Codex       | 同上（最初の入力を送った時に動く）                     | 同上                                                                  | `transcript_path` の 1 行目の `payload.source` が `exec`                                            |
+| Antigravity | `SessionStart`                                         | `injectSteps[].systemMessage.systemMessage`（AI だけ）。無ければ `{}` | サブエージェント（`conversationId` ≠ `rootConversationId`）。`agy -p` は見分けられない              |
+| Kilo        | `chat.message`（TS がセッション ID ごとに 1 回へ絞る） | `output.parts` に `synthetic: true` のテキストを足す（AI だけ）       | `parentID` がある。`permission` の `question` が `deny`（`kilo run`）                               |
+
+- `AGENT_MAILBOX_DISABLE=1` でどのツールでも止まる。無人で起動する側が渡す（`agentflow` の `agy` コアなど）。判定に使う値が読めなければ対話とみなして知らせる
+- 起動を止めない。常に exit 0 で、通信は名前解決を含めて 4 秒で打ち切り、再送しない。未設定の端末では何も出さない
+- トークンの失効と設定の誤りだけをユーザーに 1 行で知らせる（Antigravity・Kilo では AI に伝言を頼む）。通信・サーバー・git の失敗は、配置したフックの隣の `logs/agent_mailbox.log` に残すだけ
+- 届いた件名・本文は `<mailbox-text>` で囲み、囲みに似た文字列と見えない文字を除く。囲みの外に出すのは、1 行にした送信元・宛先だけ。文面は 4,000 文字・5 件までで、入らない依頼は途中で切らずに丸ごと省く
+- 設定・場所の判定・文字の除去は CLI と同じ規則を持つ（[フックとそろえている規則](../../../../../tools/agent-mailbox/README.md#フックとそろえている規則)）。片方を変えたら、もう片方と両方のテストを変える
+
 レジストリの場所（`AGENT_SESSIONS_DIR`）と一覧コマンド `agent-sessions`（永続表示 `--watch` を含む）は [agent-compat/hooks/agent-tooling/README.md](../../README.md) の「Agent Sessions」を参照。
 
 ### テスト
@@ -139,3 +156,4 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 - 各アダプタの stdin JSON → 探索対象ディレクトリ / stdout キー（Codex `hookSpecificOutput.additionalContext`、Claude は `permissionDecision` 無し、Cursor `additional_context`、Antigravity は PreToolUse `decision: allow` のあと PreInvocation `injectSteps`、Kilo Python は `additionalContext`、Kilo TS は spawn と `args` 非書き換え）
 - `notify` はアダプタが import した `notify_post`／`notify_remove` を差し替え、イベントごとの「出す／消す／何もしない」と通知の内容を検証する。生成物の実行は通知を出さないイベントだけ（`test_notify_adapters.py`）。Antigravity は stdout も検証する（PreToolUse は `{"decision":"allow"}`、それ以外は `{}`）。Copilot はフィールドの形からのイベント判別も固定する
 - `agent_sessions` は `AGENT_SESSIONS_DIR` を一時ディレクトリへ差し替え、6ツール分の start/cwd/end でファイル作成・更新・削除と `pid_source` を検証する（`test_agent_session_adapters.py`。レジストリ本体は `test_sessions_registry.py`）
+- `agent_mailbox` は生成物を一時フォルダに写して読み込み、手元の模擬サーバーにつないで 4 ツール分の出力を検証する（`test_agent_mailbox.py`。Kilo の TS は `tests/kilo/agent_mailbox.test.mjs`）
