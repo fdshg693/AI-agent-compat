@@ -8,7 +8,9 @@ Post (title = ``<label> [<cwd folder>]``, subtitle = cwd with ``~``):
 
 - ``PreToolUse`` AskUserQuestion: ❓ 質問 / the first question / sound Glass
 - ``PreToolUse`` ExitPlanMode: 📋 プラン承認待ち / sound Glass
-- ``PermissionRequest``: 🔐 許可待ち / ``<tool>: <command|file_path|url>`` / sound Glass
+- ``PermissionRequest``: 🔐 許可待ち / ``<tool>: <command|file_path|url>`` / sound Glass.
+  Skipped for AskUserQuestion / ExitPlanMode: ``PreToolUse`` fires for the same
+  call, and two concurrent posts with one identifier cancel each other on macOS
 - ``Notification`` (elicitation dialogs): 🔔 ``<title>`` / ``<message>`` / sound Glass
 - ``Stop``: ✅ 完了 / ``last_assistant_message`` / sound Hero
 
@@ -1666,6 +1668,9 @@ SYNC_REMOVE_TIMEOUT = 2.0
 SOUND_ATTENTION = "Glass"
 SOUND_DONE = "Hero"
 
+# PreToolUse で通知するツール（hook.yaml の matcher と同じ集合）。PermissionRequest では出さない
+PRE_TOOL_USE_TOOLS = ("AskUserQuestion", "ExitPlanMode")
+
 REMOVE_EVENTS = ("UserPromptSubmit", "PostToolUse")
 SYNC_REMOVE_EVENTS = ("SessionEnd",)
 
@@ -1704,6 +1709,8 @@ def build_notification(payload: dict) -> tuple[str, str, str] | None:
         return None
     if event == "PermissionRequest":
         tool = str(payload.get("tool_name") or "")
+        if tool in PRE_TOOL_USE_TOOLS:
+            return None
         return "🔐 許可待ち", _describe_tool(tool, _tool_input(payload)), SOUND_ATTENTION
     if event == "Notification":
         label = str(payload.get("title") or "") or "入力待ち"
