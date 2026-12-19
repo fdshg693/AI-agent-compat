@@ -41,3 +41,11 @@ normalized actions `start`/`end`/`cwd`/`heartbeat`, and the entry fields
 `cwd`/`heartbeat` update an existing file; `end` removes it. The `pid_source`
 (`agent`/`host`/`unknown`) decides whether liveness is PID-based or falls back
 to the `last_seen` grace window.
+
+The `agent_mailbox/` scenario asks the agent-mailbox API once at the start of a
+session and describes what arrived: `settings.py` (global settings of the
+device), `place.py` (repository, submodules, branch), `check.py` (the request
+and what to do when it fails) and `text.py` (the line for the user and the
+context for the agent). `check.check_inbox` returns a `Notice` or `None` and
+never raises. The first two and the cleaning of texts repeat the rules of the
+CLI in `tools/agent-mailbox`; both sides test the same inputs.

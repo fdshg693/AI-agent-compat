@@ -233,6 +233,27 @@ ENTRIES: tuple[Entry, ...] = (
         copies=(("adapters/kilo/notify.ts", "hooks/generated/kilo/notify.ts"),),
     ),
     Entry(
+        name="claude:agent_mailbox",
+        source="adapters/claude/agent_mailbox.py",
+        output="hooks/generated/claude/agent_mailbox.py",
+    ),
+    Entry(
+        name="codex:agent_mailbox",
+        source="adapters/codex/agent_mailbox.py",
+        output="hooks/generated/codex/agent_mailbox.py",
+    ),
+    Entry(
+        name="antigravity:agent_mailbox",
+        source="adapters/antigravity/agent_mailbox.py",
+        output="hooks/generated/antigravity/agent_mailbox.py",
+    ),
+    Entry(
+        name="kilo:agent_mailbox",
+        source="adapters/kilo/agent_mailbox.py",
+        output="hooks/generated/kilo/agent_mailbox.py",
+        copies=(("adapters/kilo/agent_mailbox.ts", "hooks/generated/kilo/agent_mailbox.ts"),),
+    ),
+    Entry(
         name="kilo:stop_alert",
         source="adapters/kilo/stop_alert.py",
         output="hooks/generated/kilo/stop_alert.py",

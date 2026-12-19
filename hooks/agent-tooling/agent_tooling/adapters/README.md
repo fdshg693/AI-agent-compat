@@ -62,6 +62,12 @@ sound and popup backends as the Claude hook (plus the Claude `common/` log and
 It overlaps the Kilo adapter of `notify`, so install only one of the two.
 Both are built to `hooks/generated/kilo/stop_alert.*`.
 
+The `agent_mailbox` scenario (`adapters/<agent>/agent_mailbox.py`, built to
+`hooks/generated/<agent>/agent_mailbox.py`; Claude, Codex, Antigravity and Kilo, where Kilo also
+has an `agent_mailbox.ts` sidecar) tells the user and the agent at the start of a session which
+work requests and replies arrived. The adapter only decides whether somebody can be asked
+(headless runs and subagents are skipped) and how the text is handed over.
+
 Helpers used by the adapters of more than one agent live in `adapters/common/`
 (`rule_context.py`, `notify_session.py`, `popup_args.py`, `transcript.py`).
 Import them as functions, like `adapters/claude/common/`. The Kilo `.ts`

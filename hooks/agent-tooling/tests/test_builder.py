@@ -67,7 +67,7 @@ def _write(path: Path, text: str) -> None:
 
 def test_entries_covers_complete_agents():
     names = {e.name for e in ENTRIES}
-    assert len(ENTRIES) == 34
+    assert len(ENTRIES) == 38
     assert names == {
         "codex:nested_agents_md",
         "claude:nested_agents_md",
@@ -86,6 +86,10 @@ def test_entries_covers_complete_agents():
         "antigravity:notify",
         "copilot:notify",
         "kilo:notify",
+        "claude:agent_mailbox",
+        "codex:agent_mailbox",
+        "antigravity:agent_mailbox",
+        "kilo:agent_mailbox",
         "cursor:agent_sessions",
         "antigravity:agent_sessions",
         "copilot:agent_sessions",
