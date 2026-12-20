@@ -21,6 +21,7 @@ import fnmatch
 import os
 import stat
 from pathlib import Path
+import contextlib
 import hashlib
 import json
 import re
@@ -268,10 +269,8 @@ def _atomic_write(path, entry):
             os.chmod(tmp, 0o600)
         os.replace(tmp, path)
     except OSError:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp)
-        except OSError:
-            pass
         raise
 
 
@@ -324,10 +323,8 @@ def _with_lock(path, action):
     finally:
         if locked:
             _release_lock(fd)
-        try:
+        with contextlib.suppress(OSError):
             os.close(fd)
-        except OSError:
-            pass
 
 
 def read_entry(path):
@@ -728,11 +725,6 @@ ENTRY_FIELDS: tuple[str, ...] = (
     "last_seen",
     "hook_event",
 )
-
-
-def is_action(value) -> bool:
-    return isinstance(value, str) and value in ACTIONS
-
 
 # --- inlined from hooks/scenarios/agent_sessions/registry.py ---
 __all__ = ["SCENARIO_ID", "apply_event"]

@@ -17,7 +17,6 @@ Each scenario definition (the Python-backed scenarios above) declares:
 
 - `SCENARIO_ID`: stable identifier used by the common model.
 - `RULES_DIRECTORY`: repository-relative Claude Rule root.
-- `REQUIRE_PATHS`: whether Rule frontmatter must contain `paths`.
 - `FILE_REGEXES`: optional Python `re` expressions applied after Rule glob
   matching.
 

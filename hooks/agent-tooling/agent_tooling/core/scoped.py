@@ -38,6 +38,17 @@ def extract_patch_paths(tool_input, cwd):
     return paths
 
 
+def tool_input_paths(tool_input, keys, cwd):
+    """Collect non-empty string values of ``keys`` in tool_input as absolute paths."""
+    values = []
+    if isinstance(tool_input, dict):
+        for key in keys:
+            value = tool_input.get(key)
+            if isinstance(value, str) and value:
+                values.append(value if os.path.isabs(value) else os.path.join(cwd, value))
+    return values
+
+
 def render_rule_context(found, heading, max_chars):
     """Render selected Rule bodies deterministically within an agent limit."""
     parts = []

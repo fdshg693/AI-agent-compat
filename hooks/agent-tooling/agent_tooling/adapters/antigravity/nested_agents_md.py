@@ -16,6 +16,7 @@ register both events in .agents/hooks.json. Cache dirs are
 nested-agents-md-antigravity (seen) and nested-agents-md-antigravity-pending.
 """
 
+import contextlib
 import json
 import os
 import sys
@@ -159,10 +160,8 @@ def main():
     try:
         return _run()
     except Exception:
-        try:
+        with contextlib.suppress(Exception):
             _print({"decision": "allow"})
-        except Exception:
-            pass
         return 0
 
 

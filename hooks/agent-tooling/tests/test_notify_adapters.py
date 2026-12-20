@@ -19,6 +19,7 @@ import pytest
 from agent_tooling.adapters.antigravity import notify as antigravity_notify
 from agent_tooling.adapters.claude import notify as claude_notify
 from agent_tooling.adapters.codex import notify as codex_notify
+from agent_tooling.adapters.common import notify_session
 from agent_tooling.adapters.copilot import notify as copilot_notify
 from agent_tooling.adapters.copilot.payload import copilot_event
 from agent_tooling.adapters.kilo import notify as kilo_notify
@@ -38,7 +39,7 @@ def calls(monkeypatch):
         recorded.append(("remove", args, kwargs))
         return {"ok": True, "mode": "fake"}
 
-    for module in (claude_notify, codex_notify, kilo_notify, antigravity_notify, copilot_notify):
+    for module in (notify_session, antigravity_notify, copilot_notify):
         monkeypatch.setattr(module, "notify_post", post)
         monkeypatch.setattr(module, "notify_remove", remove)
     return recorded

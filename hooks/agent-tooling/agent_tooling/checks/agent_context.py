@@ -25,10 +25,6 @@ class StagedChange:
     path: str
     old_path: str | None = None
 
-    @property
-    def is_rename(self) -> bool:
-        return self.old_path is not None
-
     def as_dict(self) -> dict:
         result = {"status": self.status, "path": self.path}
         if self.old_path is not None:

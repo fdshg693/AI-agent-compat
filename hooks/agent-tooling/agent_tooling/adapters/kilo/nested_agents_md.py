@@ -10,6 +10,7 @@ Cache dir is nested-agents-md-kilo. Copy both
 agent_tooling/hooks/generated/kilo/nested_agents_md.py and its .ts sidecar into .kilo/plugin/.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -116,10 +117,8 @@ def main():
     try:
         return _run()
     except Exception:
-        try:
+        with contextlib.suppress(Exception):
             print(json.dumps({"additionalContext": ""}))
-        except Exception:
-            pass
         return 0
 
 

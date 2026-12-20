@@ -16,9 +16,7 @@ def session_in_range(s: Session, f: Filters) -> bool:
     end = s.ended_at or s.started_at
     if f.since and (end is None or end < f.since):
         return False
-    if f.until and (start is None or start > f.until):
-        return False
-    return True
+    return not (f.until and (start is None or start > f.until))
 
 
 def filter_sessions(sessions: Iterator[Session], f: Filters) -> Iterator[Session]:

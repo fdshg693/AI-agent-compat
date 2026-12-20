@@ -16,9 +16,44 @@ per-file errors (``self.warn``) instead of raising.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from typing import Any
 
 from agent_logs.model import Event, Filters, Session, SourceInfo
+from agent_logs.timeutil import parse_ts
+
+
+@dataclass
+class RecordTally:
+    messages: int = 0
+    tool_calls: int = 0
+    first_user: str | None = None
+
+
+def tally_records(
+    session: Session, records: Iterable[tuple[dict[str, Any], Event | None]]
+) -> RecordTally:
+    """Update ``session`` start / end times from ``records`` and count messages and tool calls."""
+    tally = RecordTally()
+    for rec, ev in records:
+        ts = parse_ts(rec.get("timestamp"))
+        if ts:
+            session.started_at = (
+                ts if session.started_at is None or ts < session.started_at else session.started_at
+            )
+            session.ended_at = (
+                ts if session.ended_at is None or ts > session.ended_at else session.ended_at
+            )
+        if ev is None:
+            continue
+        if ev.kind == "message" and ev.role in ("user", "assistant"):
+            tally.messages += 1
+            if ev.role == "user" and tally.first_user is None and ev.text:
+                tally.first_user = ev.text
+        elif ev.kind == "tool_call":
+            tally.tool_calls += 1
+    return tally
 
 
 class Adapter:

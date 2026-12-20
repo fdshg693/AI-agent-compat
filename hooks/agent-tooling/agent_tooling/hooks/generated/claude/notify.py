@@ -46,6 +46,7 @@ import time
 import uuid
 from datetime import datetime
 import sys
+import contextlib
 import re
 import base64
 import shutil
@@ -906,9 +907,12 @@ def _win_replace_previous_popup(state_dir: Path | None, session_id: str) -> Path
     me = os.getpid()
     try:
         previous = _win_read_popup_record(path)
-        if previous is not None and previous["pid"] != me:
-            if _win_process_started(previous["pid"]) == previous["started"]:
-                _win_terminate(previous["pid"])
+        if (
+            previous is not None
+            and previous["pid"] != me
+            and _win_process_started(previous["pid"]) == previous["started"]
+        ):
+            _win_terminate(previous["pid"])
         started = _win_process_started(me)
         if started is None:
             return None
@@ -928,10 +932,8 @@ def _win_forget_popup(path: Path | None) -> None:
     record = _win_read_popup_record(path)
     if record is None or record["pid"] != os.getpid():
         return
-    try:
+    with contextlib.suppress(OSError):
         path.unlink()
-    except OSError:
-        pass
 
 
 # ---------------------------------------------------------------------------
@@ -981,10 +983,8 @@ def _win_set_app_id(app_name: str) -> None:
     import ctypes
 
     app_id = "agent-tooling.notify." + re.sub(r"[^A-Za-z0-9]", "", app_name)
-    try:
+    with contextlib.suppress(AttributeError, OSError):
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
-    except (AttributeError, OSError):
-        pass
 
 
 def _win_run_popup(
@@ -1654,6 +1654,37 @@ def mac_helper_app(name: str) -> Path:
     return _mac_helper_app(name)
 
 
+# --- inlined from adapters/common/notify_session.py ---
+def remove_session_notification(
+    session_id: str, helper_name: str, *, timeout: float | None = None
+) -> dict:
+    """`session_id` の通知を消す。`timeout` は渡されたときだけヘルパーに伝える。"""
+    if timeout is None:
+        result = notify_remove(session_id, helper_app=mac_helper_app(helper_name))
+    else:
+        result = notify_remove(session_id, helper_app=mac_helper_app(helper_name), timeout=timeout)
+    return {"action": "remove", "result": result}
+
+
+def post_session_notification(
+    built: tuple[str, str, str] | None, session_id: str, cwd: str, helper_name: str
+) -> dict:
+    """`built`（ラベル・本文・音）の通知を出す。None なら何もしない。`cwd` が空ならカレントを使う。"""
+    if built is None:
+        return {"action": "none"}
+    label, body, sound = built
+    cwd = cwd or os.getcwd()
+    result = notify_post(
+        format_title(label, cwd),
+        shorten_home(cwd),
+        body,
+        sound=sound,
+        notification_id=session_id,
+        helper_app=mac_helper_app(helper_name),
+    )
+    return {"action": "post", "result": result}
+
+
 # --- adapters/claude/notify.py ---
 # Debug-log ON/OFF only (writes to logs/notify/ next to this hook).
 ENABLE_HOOK_LOG = False
@@ -1725,28 +1756,14 @@ def handle(payload: dict) -> dict:
     """1 イベントを処理し、ログ用の結果を返す。"""
     event = payload.get("hook_event_name") or ""
     session_id = str(payload.get("session_id") or "")
-    helper_app = mac_helper_app(MAC_HELPER_NAME)
-
     if event in REMOVE_EVENTS:
-        return {"action": "remove", "result": notify_remove(session_id, helper_app=helper_app)}
+        return remove_session_notification(session_id, MAC_HELPER_NAME)
     if event in SYNC_REMOVE_EVENTS:
-        result = notify_remove(session_id, helper_app=helper_app, timeout=SYNC_REMOVE_TIMEOUT)
-        return {"action": "remove", "result": result}
+        return remove_session_notification(session_id, MAC_HELPER_NAME, timeout=SYNC_REMOVE_TIMEOUT)
 
-    built = build_notification(payload)
-    if built is None:
-        return {"action": "none"}
-    label, body, sound = built
-    cwd = str(payload.get("cwd") or "") or os.getcwd()
-    result = notify_post(
-        format_title(label, cwd),
-        shorten_home(cwd),
-        body,
-        sound=sound,
-        notification_id=session_id,
-        helper_app=helper_app,
+    return post_session_notification(
+        build_notification(payload), session_id, str(payload.get("cwd") or ""), MAC_HELPER_NAME
     )
-    return {"action": "post", "result": result}
 
 
 def main():
