@@ -38,14 +38,21 @@ if _copilot_guard_os.environ.get("COPILOT_CLI") == "1" and not _copilot_guard_os
 
 # --- inlined from adapters/claude/common/aim_client.py ---
 def run_aim(model, prompt, timeout):
-    """Run `aim --model <model>` with `prompt` on stdin and return its stdout.
+    """Run `aim` with `prompt` on stdin and return its stdout.
+
+    When `model` is empty, omit `--model` so aim uses that PC's `models.json`
+    default. Otherwise run `aim --model <model>`.
 
     Raises `RuntimeError` if `aim` exits non-zero or returns an empty
     response. Raises `subprocess.TimeoutExpired` / `OSError` uncaught, same
     as a direct `subprocess.run()` call would.
     """
+    command = ["aim"]
+    nickname = model.strip() if isinstance(model, str) else ""
+    if nickname:
+        command.extend(["--model", nickname])
     proc = subprocess.run(
-        ["aim", "--model", model],
+        command,
         input=prompt,
         capture_output=True,
         text=True,
@@ -278,8 +285,9 @@ def env_int(name, default):
 
 """
 環境変数（すべて省略可）:
-- `AIM_SUMMARY_MODEL`      `aim --model` に渡すモデルの略記（デフォルト: minimax-m3。
-                           `aim --list-models` で選択肢を確認できる）
+- `AIM_SUMMARY_MODEL`      `aim --model` に渡すモデルの略記。未設定なら `--model` を付けず、
+                           その PC の `models.json` の default に任せる。
+                           `aim --list-models` で選択肢を確認できる
 - `AIM_SUMMARY_THRESHOLD`  要約を発動する最小文字数（デフォルト: 4000）
 - `AIM_SUMMARY_MAX_INPUT_CHARS` aimに送る本文の上限文字数、超過分は末尾切り捨て（デフォルト: 40000）
 - `AIM_SUMMARY_TIMEOUT`    `aim` 呼び出しのタイムアウト秒数（デフォルト: 120）
@@ -301,7 +309,6 @@ SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
 DEFAULT_THRESHOLD = 4000
 DEFAULT_MAX_INPUT_CHARS = 40000
 DEFAULT_TIMEOUT = 120
-DEFAULT_MODEL = "minimax-m3"
 
 SYSTEM_PROMPT = (
     "You are a summarization assistant embedded in a coding tool. You will "
@@ -361,10 +368,11 @@ def main():
     if len(content) < threshold:
         finish(0, reason="below threshold, no need to summarize")
 
-    model = os.environ.get("AIM_SUMMARY_MODEL", DEFAULT_MODEL)
+    model = os.environ.get("AIM_SUMMARY_MODEL", "").strip()
     max_input_chars = env_int("AIM_SUMMARY_MAX_INPUT_CHARS", DEFAULT_MAX_INPUT_CHARS)
     timeout = env_int("AIM_SUMMARY_TIMEOUT", DEFAULT_TIMEOUT)
-    log["model"] = model
+    model_label = model or "default"
+    log["model"] = model_label
     log["max_input_chars"] = max_input_chars
     log["timeout"] = timeout
 
@@ -394,7 +402,7 @@ def main():
     log["summary"] = summary
     original_chars = len(content)
     summarized_content = (
-        f"[aim summary ({model}) of lines {start_line}-"
+        f"[aim summary ({model_label}) of lines {start_line}-"
         f"{start_line + num_lines - 1} of {total_lines} total, "
         f"{original_chars} chars original]\n\n{summary}"
     )
