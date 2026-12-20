@@ -189,6 +189,51 @@ def build_entry(entry: Entry, hooks_root: Path | None = None) -> Path:
     return output
 
 
+def _expected_outputs(entries: tuple[Entry, ...], seeds: list[tuple[Path, str]]) -> set[str]:
+    """Package-relative paths of everything a build writes."""
+    expected = {Path(entry.output).as_posix() for entry in entries}
+    expected.update(
+        Path(destination).as_posix() for entry in entries for _, destination in entry.copies
+    )
+    expected.update(dest for _, dest in seeds)
+    expected.add(CATALOG_OUTPUT)
+    return expected
+
+
+def _remove_stale(root: Path, expected: set[str], *, check: bool) -> None:
+    """Delete generated files no longer in ``expected``; with ``check``, fail instead."""
+    generated_root = root / GENERATED_DIR
+    if not generated_root.is_dir():
+        return
+    actual = {
+        path.relative_to(root).as_posix()
+        for path in generated_root.rglob("*")
+        if path.is_file() and path.name != "README.md" and "__pycache__" not in path.parts
+    }
+    stale = sorted(actual - expected)
+    if stale and check:
+        raise InlineError(f"stale generated file: {stale[0]}")
+    for relative in stale:
+        (root / relative).unlink()
+
+
+def _checktmp(output: Path) -> Path:
+    return output.with_suffix(output.suffix + ".checktmp")
+
+
+def _check_formatted(outputs: list[Path], root: Path) -> None:
+    """Format each output's ``.checktmp`` and compare it to the output; always delete them."""
+    tmps = [_checktmp(output) for output in outputs]
+    try:
+        format_with_ruff(*tmps)
+        for output, tmp in zip(outputs, tmps, strict=True):
+            if tmp.read_text(encoding="utf-8") != output.read_text(encoding="utf-8"):
+                raise InlineError(f"complete drift: {output.relative_to(root).as_posix()}")
+    finally:
+        for tmp in tmps:
+            tmp.unlink(missing_ok=True)
+
+
 def build_all(
     *,
     check: bool = False,
@@ -201,28 +246,7 @@ def build_all(
     metadata = validate_specs(specs, entries, root)
     seeds = seed_outputs(specs)
     written: list[Path] = []
-    manifest = {Path(entry.output).as_posix() for entry in entries}
-    manifest.update(
-        Path(destination).as_posix() for entry in entries for _, destination in entry.copies
-    )
-    manifest.update(dest for _, dest in seeds)
-    manifest.add(CATALOG_OUTPUT)
-    generated_root = root / GENERATED_DIR
-    actual = (
-        {
-            path.relative_to(root).as_posix()
-            for path in generated_root.rglob("*")
-            if path.is_file() and path.name != "README.md" and "__pycache__" not in path.parts
-        }
-        if generated_root.is_dir()
-        else set()
-    )
-    stale = sorted(actual - manifest)
-    if stale:
-        if check:
-            raise InlineError(f"stale generated file: {stale[0]}")
-        for relative in stale:
-            (root / relative).unlink()
+    _remove_stale(root, _expected_outputs(entries, seeds), check=check)
     outputs: list[Path] = []
     for entry in entries:
         agent, hook_id = entry.key
@@ -244,24 +268,12 @@ def build_all(
         _write_or_check_bytes(catalog, root / CATALOG_OUTPUT, CATALOG_OUTPUT, check=check)
     )
     if check:
-        tmps = [_checktmp(output) for output in outputs]
-        try:
-            format_with_ruff(*tmps)
-            for output, tmp in zip(outputs, tmps, strict=True):
-                if tmp.read_text(encoding="utf-8") != output.read_text(encoding="utf-8"):
-                    raise InlineError(f"complete drift: {output.relative_to(root).as_posix()}")
-        finally:
-            for tmp in tmps:
-                tmp.unlink(missing_ok=True)
+        _check_formatted(outputs, root)
     else:
         format_with_ruff(*outputs)
         for output in outputs:
             assert_complete_contract(output.read_text(encoding="utf-8"))
     return written
-
-
-def _checktmp(output: Path) -> Path:
-    return output.with_suffix(output.suffix + ".checktmp")
 
 
 def main(argv: list[str] | None = None) -> int:
