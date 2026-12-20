@@ -12,15 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from agent_tooling.hooks.build.build import (
-    CATALOG_OUTPUT,
-    ENTRIES,
-    Entry,
+from agent_tooling.hooks.build.build import CATALOG_OUTPUT, build_all, build_entry
+from agent_tooling.hooks.build.entries import ENTRIES, Entry
+from agent_tooling.hooks.build.hook_specs import load_hook_specs
+from agent_tooling.hooks.build.inliner import (
     InlineError,
     assert_complete_contract,
-    build_all,
-    build_entry,
-    load_hook_specs,
     read_script_metadata,
     render_complete,
 )
