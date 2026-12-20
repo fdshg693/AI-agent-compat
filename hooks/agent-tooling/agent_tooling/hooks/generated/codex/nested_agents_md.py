@@ -165,6 +165,18 @@ def extract_bash_dirs(command, cwd):
     (e.g. `cd tools/foo && cat AGENTS.md`) so later subcommands in the
     same chain resolve relative paths correctly."""
     dirs = set()
+    for abs_path in _iter_read_paths(command, cwd):
+        if os.path.isdir(abs_path):
+            dirs.add(abs_path)
+        elif os.path.isfile(abs_path):
+            dirs.add(os.path.dirname(abs_path))
+    return dirs
+
+
+def _iter_read_paths(command, cwd):
+    """Yield normalized absolute candidate paths read by recognizable
+    commands in a (possibly chained) shell command. Existence is not
+    checked."""
     virtual_cwd = cwd
     for subcmd in split_subcommands(command):
         tokens = tokenize(subcmd)
@@ -206,12 +218,7 @@ def extract_bash_dirs(command, cwd):
         for p in positionals:
             if not p or p in ("-", ".", ".."):
                 continue
-            abs_path = os.path.normpath(p if os.path.isabs(p) else os.path.join(virtual_cwd, p))
-            if os.path.isdir(abs_path):
-                dirs.add(abs_path)
-            elif os.path.isfile(abs_path):
-                dirs.add(os.path.dirname(abs_path))
-    return dirs
+            yield os.path.normpath(p if os.path.isabs(p) else os.path.join(virtual_cwd, p))
 
 
 def extract_bash_paths(command, cwd):
@@ -220,49 +227,7 @@ def extract_bash_paths(command, cwd):
     Unlike ``extract_bash_dirs``, this deliberately excludes directories and
     keeps the concrete file path for scoped Rule matching.
     """
-    paths = set()
-    virtual_cwd = cwd
-    for subcmd in split_subcommands(command):
-        tokens = tokenize(subcmd)
-        if not tokens:
-            continue
-        name = re.sub(r"\.(exe|ps1)$", "", os.path.basename(tokens[0]).lower())
-        if name in CD_COMMANDS:
-            target = next((t for t in tokens[1:] if not t.startswith("-")), None)
-            if target:
-                virtual_cwd = os.path.normpath(
-                    target if os.path.isabs(target) else os.path.join(virtual_cwd, target)
-                )
-            continue
-        spec = BASH_READ_COMMAND_SPECS.get(name)
-        if spec is None:
-            continue
-        flag_values = spec.get("flag_values", set())
-        flags_present = {t.lower() for t in tokens[1:] if t.startswith("-")}
-        skip_first = spec.get("skip_first_positional", False)
-        unless_flags = spec.get("unless_flags")
-        if unless_flags and flags_present & unless_flags:
-            skip_first = False
-        positionals = []
-        i = 1
-        while i < len(tokens):
-            token = tokens[i]
-            if token.startswith("-"):
-                i += 2 if token.lower() in flag_values else 1
-                continue
-            positionals.append(token)
-            i += 1
-        if skip_first and positionals:
-            positionals = positionals[1:]
-        for value in positionals:
-            if not value or value in ("-", ".", ".."):
-                continue
-            path = os.path.normpath(
-                value if os.path.isabs(value) else os.path.join(virtual_cwd, value)
-            )
-            if os.path.isfile(path):
-                paths.add(path)
-    return paths
+    return {path for path in _iter_read_paths(command, cwd) if os.path.isfile(path)}
 
 
 # --- inlined from core/discovery.py ---

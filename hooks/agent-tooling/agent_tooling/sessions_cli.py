@@ -13,6 +13,7 @@ generated artifacts.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import errno
 import json
 import os
@@ -172,18 +173,18 @@ def _view(entry, *, now=None, ttl=None):
 
 def render_text(views) -> str:
     rows = [COLUMNS]
-    for view in views:
-        rows.append(
-            (
-                view["agent"],
-                view["session_id"],
-                str(view["pid"]) if view["pid"] > 0 else "-",
-                view["cwd"],
-                view["started_at"],
-                view["last_seen"],
-                view["state"],
-            )
+    rows.extend(
+        (
+            view["agent"],
+            view["session_id"],
+            str(view["pid"]) if view["pid"] > 0 else "-",
+            view["cwd"],
+            view["started_at"],
+            view["last_seen"],
+            view["state"],
         )
+        for view in views
+    )
     widths = [max(len(row[index]) for row in rows) for index in range(len(COLUMNS))]
     lines = []
     for row in rows:
@@ -271,10 +272,8 @@ def _discard_stdout():
     except OSError:
         pass
     finally:
-        try:
+        with contextlib.suppress(OSError):
             os.close(devnull)
-        except OSError:
-            pass
 
 
 def _emit(stream, text):

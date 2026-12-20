@@ -43,6 +43,8 @@ import time
 import uuid
 from datetime import datetime
 import sys
+from collections.abc import Callable
+import contextlib
 import re
 import base64
 import shutil
@@ -252,6 +254,19 @@ def env_int(name, default):
         return int(os.environ.get(name, default))
     except (TypeError, ValueError):
         return default
+
+
+# --- inlined from adapters/common/popup_args.py ---
+def parse_popup_args(
+    argv: list[str], default_text: str, default_seconds: float, default_project: Callable[[], str]
+) -> tuple[str, float, str, str, Path | None]:
+    """`[text, seconds, project, session_id, state_dir]` を読む。`default_project` は project が無いときだけ呼ぶ。"""
+    text = argv[0] if len(argv) > 0 else default_text
+    seconds = float(argv[1]) if len(argv) > 1 else default_seconds
+    project = argv[2] if len(argv) > 2 else default_project()
+    session_id = argv[3] if len(argv) > 3 else ""
+    state_dir = Path(argv[4]) if len(argv) > 4 and argv[4] else None
+    return text, seconds, project, session_id, state_dir
 
 
 # --- inlined from notify/text.py ---
@@ -895,9 +910,12 @@ def _win_replace_previous_popup(state_dir: Path | None, session_id: str) -> Path
     me = os.getpid()
     try:
         previous = _win_read_popup_record(path)
-        if previous is not None and previous["pid"] != me:
-            if _win_process_started(previous["pid"]) == previous["started"]:
-                _win_terminate(previous["pid"])
+        if (
+            previous is not None
+            and previous["pid"] != me
+            and _win_process_started(previous["pid"]) == previous["started"]
+        ):
+            _win_terminate(previous["pid"])
         started = _win_process_started(me)
         if started is None:
             return None
@@ -917,10 +935,8 @@ def _win_forget_popup(path: Path | None) -> None:
     record = _win_read_popup_record(path)
     if record is None or record["pid"] != os.getpid():
         return
-    try:
+    with contextlib.suppress(OSError):
         path.unlink()
-    except OSError:
-        pass
 
 
 # ---------------------------------------------------------------------------
@@ -970,10 +986,8 @@ def _win_set_app_id(app_name: str) -> None:
     import ctypes
 
     app_id = "agent-tooling.notify." + re.sub(r"[^A-Za-z0-9]", "", app_name)
-    try:
+    with contextlib.suppress(AttributeError, OSError):
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
-    except (AttributeError, OSError):
-        pass
 
 
 def _win_run_popup(
@@ -1726,11 +1740,9 @@ def run_popup_window(argv: list[str]) -> None:
 
     argv は `[text, seconds, project, session_id, state_dir]`（後ろから省略可、空文字は未指定）。
     """
-    text = argv[0] if len(argv) > 0 else KILO_POPUP_TEXT
-    seconds = float(argv[1]) if len(argv) > 1 else DEFAULT_POPUP_SECONDS
-    project = argv[2] if len(argv) > 2 else _project_title()
-    session_id = argv[3] if len(argv) > 3 else ""
-    state_dir = Path(argv[4]) if len(argv) > 4 and argv[4] else None
+    text, seconds, project, session_id, state_dir = parse_popup_args(
+        argv, KILO_POPUP_TEXT, DEFAULT_POPUP_SECONDS, _project_title
+    )
     run_notify_popup(text, seconds, project, APP_NAME, session_id=session_id, state_dir=state_dir)
 
 

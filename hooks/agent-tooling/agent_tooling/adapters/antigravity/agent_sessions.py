@@ -20,6 +20,7 @@ agent_tooling/hooks/generated/antigravity/agent_sessions.py into
 is ``AGENT_SESSIONS_DIR``.
 """
 
+import contextlib
 import json
 import sys
 
@@ -85,10 +86,8 @@ def _run():
         output = _dispatch(event)
     except Exception:
         output = {"decision": "allow"}
-    try:
+    with contextlib.suppress(Exception):
         print(json.dumps(output))
-    except Exception:
-        pass
     return 0
 
 

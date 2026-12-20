@@ -55,6 +55,7 @@ import os
 import sys
 from pathlib import Path
 
+from agent_tooling.adapters.common.popup_args import parse_popup_args
 from agent_tooling.notify import (
     mac_helper_app,
     notify_popup,
@@ -178,11 +179,9 @@ def run_popup_window(argv: list[str]) -> None:
 
     argv は `[text, seconds, project, session_id, state_dir]`（後ろから省略可、空文字は未指定）。
     """
-    text = argv[0] if len(argv) > 0 else DEFAULT_POPUP_TEXT
-    seconds = float(argv[1]) if len(argv) > 1 else DEFAULT_POPUP_SECONDS
-    project = argv[2] if len(argv) > 2 else _project_title()
-    session_id = argv[3] if len(argv) > 3 else ""
-    state_dir = Path(argv[4]) if len(argv) > 4 and argv[4] else None
+    text, seconds, project, session_id, state_dir = parse_popup_args(
+        argv, DEFAULT_POPUP_TEXT, DEFAULT_POPUP_SECONDS, _project_title
+    )
     run_notify_popup(text, seconds, project, APP_NAME, session_id=session_id, state_dir=state_dir)
 
 

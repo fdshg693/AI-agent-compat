@@ -20,6 +20,7 @@ Prints nothing and always exits 0 (``sessionStart`` output may add context;
 this scenario injects nothing). Registry dir is ``AGENT_SESSIONS_DIR``.
 """
 
+import contextlib
 import json
 import sys
 
@@ -67,8 +68,6 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
+    with contextlib.suppress(Exception):
         main()
-    except Exception:
-        pass
     sys.exit(0)
