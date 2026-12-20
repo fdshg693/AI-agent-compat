@@ -290,6 +290,29 @@ def test_party_and_target():
     )
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ({"audience": "human"}, "人間宛"),
+        ({"audience": "ai"}, "AI宛・どの環境でも"),
+        ({"audience": "ai", "device": "mac"}, "AI宛・端末 mac"),
+        ({"audience": "human", "branch": "a\nb"}, "人間宛・ブランチ a b"),
+    ],
+)
+def test_target_with_an_audience(value, expected):
+    assert text.target(value) == expected
+
+
+def test_addressed():
+    at = "2027-01-01T03:00:00.000000Z"
+    assert text.addressed({"target": None, "not_before": None}) == []
+    assert text.addressed({}) == []  # an older server
+    assert text.addressed({"target": {"device": "mac"}, "not_before": at}) == [
+        "宛先: 端末 mac",
+        f"受信可能: {text.when(at)} から",
+    ]
+
+
 def request(number=1, **changes):
     return {
         "id": f"00000000-0000-4000-8000-{number:012d}",
@@ -346,6 +369,29 @@ def test_context_tells_what_to_do_and_who_sent_it():
     assert "ほかに" not in result
 
 
+def test_context_tells_where_a_reply_goes_without_a_target():
+    assert "宛先を省くと依頼元に届きます" in text.context(inbox([request()]), "main")
+
+
+def test_times_and_the_addressee_of_a_reply():
+    at = "2027-01-01T03:00:00.000000Z"
+    result = text.context(inbox([request(target={"audience": "ai"}, not_before=at)]), "main")
+    assert f"宛先: AI宛・どの環境でも\n受信可能: {text.when(at)} から\n" in result
+
+    answer = reply(target={"device": "win"})
+    answer["messages"][0] |= {"target": {"device": "mac"}, "not_before": at}
+    result = text.context(inbox(replies=[answer]), "main")
+    assert "\n宛先: 端末 win\n" in result
+    expected = f"返信の宛先: 端末 mac・返信の受信可能: {text.when(at)} から\n"
+    assert f"\n返信: 人間（Web UI）・{expected}" in result
+
+
+def test_replies_of_an_older_server_have_no_addressee():
+    result = text.context(inbox(replies=[reply()]), "main")
+    assert "\n返信: 人間（Web UI）\n" in result
+    assert "返信の宛先" not in result and "受信可能" not in result
+
+
 def test_claimed_in_another_worktree_is_marked():
     assert "別のブランチ" not in text.context(inbox(claimed=[claimed_request()]), "main")
     for branch in ("feature/x", None):
@@ -378,6 +424,20 @@ def test_long_texts_stay_in_the_limit_with_whole_markers():
         # 案内文にも囲みの名前が 1 回出る
         assert result.count("<mailbox-text>") - 1 == result.count("</mailbox-text>") >= 1
         assert result.endswith("`agent-mailbox inbox` で見られます。")
+
+
+def test_the_longest_reply_the_server_accepts_is_shown():
+    # The limits of infra/agent-mailbox/lambda/validate.py
+    place = {"device": "d" * 40, "repo": "r" * 512, "branch": "b" * 255}
+    party = {"kind": "device", "agent": "a" * 32} | place
+    told = {"target": {"audience": "human"} | place, "not_before": "2027-01-01T03:00:00.000000Z"}
+    answer = reply(1, "あ" * 500, "い" * 500, title="う" * 200, sender=party, **told)
+    answer["request"]["claimer"] = party
+    for message in answer["messages"]:
+        message |= {"author": party} | told
+    result = text.context(inbox(replies=[answer], replies_total=50), "main")
+    assert len(result) <= text.MAX_CONTEXT_CHARS
+    assert result.count("ID: ") == 1 and result.count("返信の宛先: ") == 2
 
 
 def test_text_that_imitates_the_hook_stays_inside_the_markers():
