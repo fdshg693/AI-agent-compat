@@ -13,14 +13,20 @@ from pathlib import Path
 import pytest
 
 from agent_tooling.hooks.build.build import (
+    BUILT,
     CATALOG_OUTPUT,
     ENTRIES,
+    FORMATTED,
+    SOURCEMAP_OUTPUT,
     Entry,
     InlineError,
+    Origin,
     assert_complete_contract,
     build_all,
     build_entry,
+    line_segments,
     load_hook_specs,
+    map_formatted,
     read_script_metadata,
     render_complete,
 )
@@ -592,3 +598,123 @@ def test_copilot_guard_works_without_os_import(tmp_path: Path, env, stdout):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout == stdout
+
+
+# --- sourcemap.json (read by skill-tools hooks upstream) ---
+
+
+def _check_sourcemap(sourcemap: dict, generated: Path, resolve) -> None:
+    """Ranges cover each file without gaps or overlap; mapped ranges copy source lines."""
+    for record in sourcemap["files"]:
+        lines = (generated / record["path"]).read_text(encoding="utf-8").splitlines()
+        expected_start = 1
+        for segment in record["segments"]:
+            assert segment["start"] == expected_start, (record["path"], segment)
+            assert segment["end"] >= segment["start"]
+            expected_start = segment["end"] + 1
+            if "sourceStart" not in segment:
+                assert segment["kind"] in {"build", "imports", "formatted"}, segment
+                continue
+            source = resolve(segment["source"])
+            assert source.is_file(), segment["source"]
+            assert segment["sourceEnd"] - segment["sourceStart"] == (
+                segment["end"] - segment["start"]
+            )
+            source_lines = source.read_text(encoding="utf-8").splitlines()
+            assert (
+                lines[segment["start"] - 1 : segment["end"]]
+                == source_lines[segment["sourceStart"] - 1 : segment["sourceEnd"]]
+            ), (record["path"], segment)
+        assert expected_start == len(lines) + 1, record["path"]
+
+
+def test_sourcemap_maps_every_generated_file_to_its_sources():
+    generated = HOOKS_ROOT / "generated"
+    sourcemap = json.loads((PACKAGE_ROOT / SOURCEMAP_OUTPUT).read_text(encoding="utf-8"))
+    assert sourcemap["schemaVersion"] == 1
+    assert (
+        sourcemap["build"] == "just --justfile agent-compat/hooks/agent-tooling/justfile generate"
+    )
+    assert sourcemap["check"].endswith("generate-check")
+    catalog = json.loads((PACKAGE_ROOT / CATALOG_OUTPUT).read_text(encoding="utf-8"))
+    listed = {
+        f["path"]
+        for hook in catalog["hooks"]
+        for record in hook["agents"].values()
+        for f in record["files"] + record["seedFiles"]
+    }
+    assert {record["path"] for record in sourcemap["files"]} == listed
+    _check_sourcemap(sourcemap, generated, REPO_ROOT.joinpath)
+    kinds = {
+        (record["path"], segment["kind"])
+        for record in sourcemap["files"]
+        for segment in record["segments"]
+    }
+    assert ("claude/agent_mailbox.py", "inlined") in kinds
+    assert ("claude/agent_mailbox.py", "adapter") in kinds
+    assert ("kilo/notify.ts", "copy") in kinds
+    assert ("claude/seed/inject_env_vars/config/inject_env_vars.yaml", "seed") in kinds
+    assert ("claude/skill_usage_tracker.py", "metadata") in kinds
+
+
+def test_build_all_writes_and_checks_sourcemap(tmp_path: Path):
+    body = (
+        "#!/usr/bin/env python3\n"
+        '"""claude demo"""\n\n'
+        "import json\n"
+        "from .common import helper\n\n"
+        "VALUE = helper(json.dumps(1))\n"
+    )
+    root, entries = _demo_package(tmp_path, entry_body=body)
+    _write(
+        root / "adapters" / "claude" / "common.py",
+        '"""helper"""\n\nimport os\n\n\ndef helper(x):\n    return os.sep + x\n',
+    )
+    build_all(hooks_root=root, entries=entries)
+    generated = root / "hooks" / "generated"
+    sourcemap = json.loads((generated / "sourcemap.json").read_text(encoding="utf-8"))
+    assert {r["path"] for r in sourcemap["files"]} == {
+        "claude/demo.py",
+        "claude/seed/demo/config/demo.yaml",
+        "kilo/demo.py",
+        "kilo/demo.ts",
+    }
+    prefix = PREFIX
+    _check_sourcemap(sourcemap, generated, lambda path: root / path.removeprefix(prefix))
+    (claude,) = [r for r in sourcemap["files"] if r["path"] == "claude/demo.py"]
+    mapped = {
+        (s["kind"], s["source"].removeprefix(prefix), s["sourceStart"], s["sourceEnd"])
+        for s in claude["segments"]
+        if "sourceStart" in s
+    }
+    assert ("inlined", "adapters/claude/common.py", 6, 7) in mapped
+    assert ("adapter", "adapters/claude/demo.py", 7, 7) in mapped
+    assert ("docstring", "adapters/claude/demo.py", 2, 2) in mapped
+    build_all(check=True, hooks_root=root, entries=entries)
+    (generated / "sourcemap.json").write_text("{}\n", encoding="utf-8")
+    with pytest.raises(InlineError, match="drift: hooks/generated/sourcemap.json"):
+        build_all(check=True, hooks_root=root, entries=entries)
+
+
+def test_map_formatted_pairs_blank_lines_and_marks_rewrites():
+    a, b = Origin("adapter", "a.py", 1), Origin("adapter", "a.py", 3)
+    blank = Origin("adapter", "a.py", 2)
+    unformatted = "x = 1\n\ny = [1,2]\n"
+    formatted = "x = 1\n\n\ny = [1, 2]\n"
+    mapped = map_formatted(unformatted, [a, blank, b], formatted)
+    assert mapped == [a, blank, BUILT, FORMATTED]
+    assert line_segments(mapped) == [
+        {
+            "start": 1,
+            "end": 2,
+            "kind": "adapter",
+            "source": f"{PREFIX}a.py",
+            "sourceStart": 1,
+            "sourceEnd": 2,
+        },
+        {"start": 3, "end": 3, "kind": "build", "source": f"{PREFIX}hooks/build/build.py"},
+        {"start": 4, "end": 4, "kind": "formatted", "source": f"{PREFIX}hooks/build/build.py"},
+    ]
+
+
+PREFIX = "agent-compat/hooks/agent-tooling/agent_tooling/"

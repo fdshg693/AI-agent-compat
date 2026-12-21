@@ -1,0 +1,6067 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py",
+  "build": "just --justfile agent-compat/hooks/agent-tooling/justfile generate",
+  "check": "just --justfile agent-compat/hooks/agent-tooling/justfile generate-check",
+  "files": [
+    {
+      "path": "antigravity/agent_mailbox.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 14,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/antigravity/agent_mailbox.py",
+          "sourceStart": 2,
+          "sourceEnd": 14
+        },
+        {
+          "start": 15,
+          "end": 17,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 18,
+          "end": 18,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 19,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 20,
+          "end": 33,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 34,
+          "end": 35,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 36,
+          "end": 100,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/place.py",
+          "sourceStart": 15,
+          "sourceEnd": 79
+        },
+        {
+          "start": 101,
+          "end": 103,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 104,
+          "end": 209,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/settings.py",
+          "sourceStart": 18,
+          "sourceEnd": 123
+        },
+        {
+          "start": 210,
+          "end": 212,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 213,
+          "end": 402,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/text.py",
+          "sourceStart": 14,
+          "sourceEnd": 203
+        },
+        {
+          "start": 403,
+          "end": 405,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 406,
+          "end": 543,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/check.py",
+          "sourceStart": 22,
+          "sourceEnd": 159
+        },
+        {
+          "start": 544,
+          "end": 546,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 547,
+          "end": 578,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/antigravity/agent_mailbox.py",
+          "sourceStart": 21,
+          "sourceEnd": 52
+        }
+      ]
+    },
+    {
+      "path": "antigravity/agent_sessions.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 21,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/antigravity/agent_sessions.py",
+          "sourceStart": 2,
+          "sourceEnd": 21
+        },
+        {
+          "start": 22,
+          "end": 24,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 25,
+          "end": 25,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 26,
+          "end": 26,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 27,
+          "end": 39,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 40,
+          "end": 41,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 42,
+          "end": 64,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/fs_links.py",
+          "sourceStart": 18,
+          "sourceEnd": 40
+        },
+        {
+          "start": 65,
+          "end": 67,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 68,
+          "end": 707,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/sessions.py",
+          "sourceStart": 30,
+          "sourceEnd": 669
+        },
+        {
+          "start": 708,
+          "end": 710,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 711,
+          "end": 712,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
+          "sourceStart": 18,
+          "sourceEnd": 19
+        },
+        {
+          "start": 713,
+          "end": 726,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
+          "sourceStart": 22,
+          "sourceEnd": 35
+        },
+        {
+          "start": 727,
+          "end": 728,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 729,
+          "end": 788,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/registry.py",
+          "sourceStart": 19,
+          "sourceEnd": 78
+        },
+        {
+          "start": 789,
+          "end": 791,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 792,
+          "end": 864,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/antigravity/agent_sessions.py",
+          "sourceStart": 30,
+          "sourceEnd": 102
+        }
+      ]
+    },
+    {
+      "path": "antigravity/nested_agents_md.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 17,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/antigravity/nested_agents_md.py",
+          "sourceStart": 2,
+          "sourceEnd": 17
+        },
+        {
+          "start": 18,
+          "end": 20,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 21,
+          "end": 21,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 22,
+          "end": 22,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 23,
+          "end": 29,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 30,
+          "end": 31,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 32,
+          "end": 85,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/paths.py",
+          "sourceStart": 6,
+          "sourceEnd": 59
+        },
+        {
+          "start": 86,
+          "end": 88,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 89,
+          "end": 215,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/bash.py",
+          "sourceStart": 8,
+          "sourceEnd": 134
+        },
+        {
+          "start": 216,
+          "end": 218,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 219,
+          "end": 248,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/discovery.py",
+          "sourceStart": 8,
+          "sourceEnd": 37
+        },
+        {
+          "start": 249,
+          "end": 251,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 252,
+          "end": 274,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
+          "sourceStart": 10,
+          "sourceEnd": 32
+        },
+        {
+          "start": 275,
+          "end": 277,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 278,
+          "end": 278,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/cache.py",
+          "sourceStart": 5,
+          "sourceEnd": 5
+        },
+        {
+          "start": 279,
+          "end": 280,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 281,
+          "end": 355,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/discovery.py",
+          "sourceStart": 9,
+          "sourceEnd": 83
+        },
+        {
+          "start": 356,
+          "end": 358,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 359,
+          "end": 496,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/antigravity/nested_agents_md.py",
+          "sourceStart": 32,
+          "sourceEnd": 169
+        }
+      ]
+    },
+    {
+      "path": "antigravity/notify.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 37,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/antigravity/notify.py",
+          "sourceStart": 2,
+          "sourceEnd": 37
+        },
+        {
+          "start": 38,
+          "end": 40,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 41,
+          "end": 41,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 42,
+          "end": 42,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 43,
+          "end": 53,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 54,
+          "end": 56,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 57,
+          "end": 73,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/common/transcript.py",
+          "sourceStart": 6,
+          "sourceEnd": 22
+        },
+        {
+          "start": 74,
+          "end": 76,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 77,
+          "end": 115,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/text.py",
+          "sourceStart": 7,
+          "sourceEnd": 45
+        },
+        {
+          "start": 116,
+          "end": 118,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 119,
+          "end": 290,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/macos.py",
+          "sourceStart": 19,
+          "sourceEnd": 190
+        },
+        {
+          "start": 291,
+          "end": 293,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 294,
+          "end": 339,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/project.py",
+          "sourceStart": 9,
+          "sourceEnd": 54
+        },
+        {
+          "start": 340,
+          "end": 342,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 343,
+          "end": 487,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/state.py",
+          "sourceStart": 24,
+          "sourceEnd": 168
+        },
+        {
+          "start": 488,
+          "end": 490,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 491,
+          "end": 1033,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/windows.py",
+          "sourceStart": 27,
+          "sourceEnd": 569
+        },
+        {
+          "start": 1034,
+          "end": 1036,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1037,
+          "end": 1247,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/wsl.py",
+          "sourceStart": 31,
+          "sourceEnd": 241
+        },
+        {
+          "start": 1248,
+          "end": 1250,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1251,
+          "end": 1461,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/__init__.py",
+          "sourceStart": 29,
+          "sourceEnd": 239
+        },
+        {
+          "start": 1462,
+          "end": 1464,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1465,
+          "end": 1716,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/antigravity/notify.py",
+          "sourceStart": 56,
+          "sourceEnd": 307
+        }
+      ]
+    },
+    {
+      "path": "antigravity/scoped_rules.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 2,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/antigravity/scoped_rules.py",
+          "sourceStart": 2,
+          "sourceEnd": 2
+        },
+        {
+          "start": 3,
+          "end": 5,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 6,
+          "end": 6,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 7,
+          "end": 7,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 8,
+          "end": 18,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 20,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 21,
+          "end": 74,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/paths.py",
+          "sourceStart": 6,
+          "sourceEnd": 59
+        },
+        {
+          "start": 75,
+          "end": 77,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 78,
+          "end": 204,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/bash.py",
+          "sourceStart": 8,
+          "sourceEnd": 134
+        },
+        {
+          "start": 205,
+          "end": 207,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 208,
+          "end": 237,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/discovery.py",
+          "sourceStart": 8,
+          "sourceEnd": 37
+        },
+        {
+          "start": 238,
+          "end": 240,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 241,
+          "end": 294,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/scoped.py",
+          "sourceStart": 10,
+          "sourceEnd": 63
+        },
+        {
+          "start": 295,
+          "end": 297,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 298,
+          "end": 320,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
+          "sourceStart": 10,
+          "sourceEnd": 32
+        },
+        {
+          "start": 321,
+          "end": 323,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 324,
+          "end": 346,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/fs_links.py",
+          "sourceStart": 18,
+          "sourceEnd": 40
+        },
+        {
+          "start": 347,
+          "end": 349,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 350,
+          "end": 389,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/glob.py",
+          "sourceStart": 8,
+          "sourceEnd": 47
+        },
+        {
+          "start": 390,
+          "end": 392,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 393,
+          "end": 395,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/definition.py",
+          "sourceStart": 12,
+          "sourceEnd": 14
+        },
+        {
+          "start": 396,
+          "end": 397,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 398,
+          "end": 410,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/cache.py",
+          "sourceStart": 9,
+          "sourceEnd": 21
+        },
+        {
+          "start": 411,
+          "end": 413,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 414,
+          "end": 573,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/rules.py",
+          "sourceStart": 13,
+          "sourceEnd": 172
+        },
+        {
+          "start": 574,
+          "end": 576,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 577,
+          "end": 577,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/rules.py",
+          "sourceStart": 11,
+          "sourceEnd": 11
+        },
+        {
+          "start": 578,
+          "end": 579,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 580,
+          "end": 682,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/discovery.py",
+          "sourceStart": 15,
+          "sourceEnd": 117
+        },
+        {
+          "start": 683,
+          "end": 685,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 686,
+          "end": 779,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/antigravity/scoped_rules.py",
+          "sourceStart": 16,
+          "sourceEnd": 109
+        }
+      ]
+    },
+    {
+      "path": "claude/agent_mailbox.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 13,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/agent_mailbox.py",
+          "sourceStart": 2,
+          "sourceEnd": 13
+        },
+        {
+          "start": 14,
+          "end": 16,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 17,
+          "end": 17,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 18,
+          "end": 18,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 32,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 33,
+          "end": 42,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 43,
+          "end": 107,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/place.py",
+          "sourceStart": 15,
+          "sourceEnd": 79
+        },
+        {
+          "start": 108,
+          "end": 110,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 111,
+          "end": 216,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/settings.py",
+          "sourceStart": 18,
+          "sourceEnd": 123
+        },
+        {
+          "start": 217,
+          "end": 219,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 220,
+          "end": 409,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/text.py",
+          "sourceStart": 14,
+          "sourceEnd": 203
+        },
+        {
+          "start": 410,
+          "end": 412,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 413,
+          "end": 550,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/check.py",
+          "sourceStart": 22,
+          "sourceEnd": 159
+        },
+        {
+          "start": 551,
+          "end": 553,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 554,
+          "end": 594,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/agent_mailbox.py",
+          "sourceStart": 21,
+          "sourceEnd": 61
+        }
+      ]
+    },
+    {
+      "path": "claude/agent_sessions.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 14,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/agent_sessions.py",
+          "sourceStart": 2,
+          "sourceEnd": 14
+        },
+        {
+          "start": 15,
+          "end": 17,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 18,
+          "end": 18,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 19,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 20,
+          "end": 32,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 33,
+          "end": 42,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 43,
+          "end": 65,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/fs_links.py",
+          "sourceStart": 18,
+          "sourceEnd": 40
+        },
+        {
+          "start": 66,
+          "end": 68,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 69,
+          "end": 708,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/sessions.py",
+          "sourceStart": 30,
+          "sourceEnd": 669
+        },
+        {
+          "start": 709,
+          "end": 711,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 712,
+          "end": 713,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
+          "sourceStart": 18,
+          "sourceEnd": 19
+        },
+        {
+          "start": 714,
+          "end": 727,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
+          "sourceStart": 22,
+          "sourceEnd": 35
+        },
+        {
+          "start": 728,
+          "end": 729,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 730,
+          "end": 789,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/registry.py",
+          "sourceStart": 19,
+          "sourceEnd": 78
+        },
+        {
+          "start": 790,
+          "end": 792,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 793,
+          "end": 842,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/agent_sessions.py",
+          "sourceStart": 22,
+          "sourceEnd": 71
+        }
+      ]
+    },
+    {
+      "path": "claude/block_large_read.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 7,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/block_large_read.py",
+          "sourceStart": 2,
+          "sourceEnd": 7
+        },
+        {
+          "start": 8,
+          "end": 10,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 11,
+          "end": 18,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 29,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 30,
+          "end": 61,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 62,
+          "end": 64,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 65,
+          "end": 92,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 93,
+          "end": 95,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 96,
+          "end": 157,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 158,
+          "end": 160,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 161,
+          "end": 232,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 233,
+          "end": 235,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 236,
+          "end": 243,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/block_large_read.py",
+          "sourceStart": 9,
+          "sourceEnd": 16
+        },
+        {
+          "start": 244,
+          "end": 244,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/block_large_read.py",
+          "sourceStart": 19,
+          "sourceEnd": 19
+        },
+        {
+          "start": 245,
+          "end": 300,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/block_large_read.py",
+          "sourceStart": 21,
+          "sourceEnd": 76
+        }
+      ]
+    },
+    {
+      "path": "claude/inject_env_vars.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 16,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/inject_env_vars.py",
+          "sourceStart": 2,
+          "sourceEnd": 16
+        },
+        {
+          "start": 17,
+          "end": 19,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 20,
+          "end": 28,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 29,
+          "end": 39,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 40,
+          "end": 71,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 72,
+          "end": 74,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 75,
+          "end": 102,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 103,
+          "end": 105,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 106,
+          "end": 167,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 168,
+          "end": 170,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 171,
+          "end": 242,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 243,
+          "end": 245,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 246,
+          "end": 256,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/inject_env_vars.py",
+          "sourceStart": 18,
+          "sourceEnd": 28
+        },
+        {
+          "start": 257,
+          "end": 257,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/inject_env_vars.py",
+          "sourceStart": 31,
+          "sourceEnd": 31
+        },
+        {
+          "start": 258,
+          "end": 416,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/inject_env_vars.py",
+          "sourceStart": 36,
+          "sourceEnd": 194
+        }
+      ]
+    },
+    {
+      "path": "claude/long_run_collector.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 32,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/long_run_collector.py",
+          "sourceStart": 2,
+          "sourceEnd": 32
+        },
+        {
+          "start": 33,
+          "end": 35,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 36,
+          "end": 43,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 44,
+          "end": 53,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 54,
+          "end": 258,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/long_run_state.py",
+          "sourceStart": 54,
+          "sourceEnd": 258
+        },
+        {
+          "start": 259,
+          "end": 261,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 262,
+          "end": 289,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 290,
+          "end": 292,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 293,
+          "end": 324,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 325,
+          "end": 327,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 328,
+          "end": 389,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 390,
+          "end": 392,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 393,
+          "end": 464,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 465,
+          "end": 467,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 468,
+          "end": 479,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/long_run_collector.py",
+          "sourceStart": 34,
+          "sourceEnd": 45
+        },
+        {
+          "start": 480,
+          "end": 480,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/long_run_collector.py",
+          "sourceStart": 47,
+          "sourceEnd": 47
+        },
+        {
+          "start": 481,
+          "end": 530,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/long_run_collector.py",
+          "sourceStart": 51,
+          "sourceEnd": 100
+        }
+      ]
+    },
+    {
+      "path": "claude/long_run_statement_collector.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 19,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/long_run_statement_collector.py",
+          "sourceStart": 2,
+          "sourceEnd": 19
+        },
+        {
+          "start": 20,
+          "end": 22,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 23,
+          "end": 30,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 31,
+          "end": 40,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 41,
+          "end": 245,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/long_run_state.py",
+          "sourceStart": 54,
+          "sourceEnd": 258
+        },
+        {
+          "start": 246,
+          "end": 248,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 249,
+          "end": 276,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 277,
+          "end": 279,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 280,
+          "end": 311,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 312,
+          "end": 314,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 315,
+          "end": 376,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 377,
+          "end": 379,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 380,
+          "end": 451,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 452,
+          "end": 454,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 455,
+          "end": 462,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/long_run_statement_collector.py",
+          "sourceStart": 21,
+          "sourceEnd": 28
+        },
+        {
+          "start": 463,
+          "end": 463,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/long_run_statement_collector.py",
+          "sourceStart": 31,
+          "sourceEnd": 31
+        },
+        {
+          "start": 464,
+          "end": 533,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/long_run_statement_collector.py",
+          "sourceStart": 35,
+          "sourceEnd": 104
+        }
+      ]
+    },
+    {
+      "path": "claude/nested_agents_md.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 15,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/nested_agents_md.py",
+          "sourceStart": 2,
+          "sourceEnd": 15
+        },
+        {
+          "start": 16,
+          "end": 18,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 19,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 20,
+          "end": 20,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 21,
+          "end": 26,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 27,
+          "end": 36,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 37,
+          "end": 90,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/paths.py",
+          "sourceStart": 6,
+          "sourceEnd": 59
+        },
+        {
+          "start": 91,
+          "end": 93,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 94,
+          "end": 220,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/bash.py",
+          "sourceStart": 8,
+          "sourceEnd": 134
+        },
+        {
+          "start": 221,
+          "end": 223,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 224,
+          "end": 253,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/discovery.py",
+          "sourceStart": 8,
+          "sourceEnd": 37
+        },
+        {
+          "start": 254,
+          "end": 256,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 257,
+          "end": 279,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
+          "sourceStart": 10,
+          "sourceEnd": 32
+        },
+        {
+          "start": 280,
+          "end": 282,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 283,
+          "end": 283,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/cache.py",
+          "sourceStart": 5,
+          "sourceEnd": 5
+        },
+        {
+          "start": 284,
+          "end": 285,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 286,
+          "end": 360,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/discovery.py",
+          "sourceStart": 9,
+          "sourceEnd": 83
+        },
+        {
+          "start": 361,
+          "end": 363,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 364,
+          "end": 454,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/nested_agents_md.py",
+          "sourceStart": 28,
+          "sourceEnd": 118
+        }
+      ]
+    },
+    {
+      "path": "claude/notify.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 35,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/notify.py",
+          "sourceStart": 2,
+          "sourceEnd": 35
+        },
+        {
+          "start": 36,
+          "end": 38,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 39,
+          "end": 39,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 40,
+          "end": 40,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 41,
+          "end": 52,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 53,
+          "end": 63,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 64,
+          "end": 95,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 96,
+          "end": 98,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 99,
+          "end": 126,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 127,
+          "end": 129,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 130,
+          "end": 191,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 192,
+          "end": 194,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 195,
+          "end": 266,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 267,
+          "end": 269,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 270,
+          "end": 308,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/text.py",
+          "sourceStart": 7,
+          "sourceEnd": 45
+        },
+        {
+          "start": 309,
+          "end": 311,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 312,
+          "end": 483,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/macos.py",
+          "sourceStart": 19,
+          "sourceEnd": 190
+        },
+        {
+          "start": 484,
+          "end": 486,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 487,
+          "end": 532,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/project.py",
+          "sourceStart": 9,
+          "sourceEnd": 54
+        },
+        {
+          "start": 533,
+          "end": 535,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 536,
+          "end": 680,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/state.py",
+          "sourceStart": 24,
+          "sourceEnd": 168
+        },
+        {
+          "start": 681,
+          "end": 683,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 684,
+          "end": 1226,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/windows.py",
+          "sourceStart": 27,
+          "sourceEnd": 569
+        },
+        {
+          "start": 1227,
+          "end": 1229,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1230,
+          "end": 1440,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/wsl.py",
+          "sourceStart": 31,
+          "sourceEnd": 241
+        },
+        {
+          "start": 1441,
+          "end": 1443,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1444,
+          "end": 1654,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/__init__.py",
+          "sourceStart": 29,
+          "sourceEnd": 239
+        },
+        {
+          "start": 1655,
+          "end": 1657,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1658,
+          "end": 1685,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/common/notify_session.py",
+          "sourceStart": 16,
+          "sourceEnd": 43
+        },
+        {
+          "start": 1686,
+          "end": 1688,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1689,
+          "end": 1792,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/notify.py",
+          "sourceStart": 49,
+          "sourceEnd": 152
+        }
+      ]
+    },
+    {
+      "path": "claude/recommend_skills.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 38,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/recommend_skills.py",
+          "sourceStart": 2,
+          "sourceEnd": 38
+        },
+        {
+          "start": 39,
+          "end": 41,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 42,
+          "end": 42,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 43,
+          "end": 43,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 44,
+          "end": 54,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 55,
+          "end": 63,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 64,
+          "end": 64,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 65,
+          "end": 67,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 68,
+          "end": 95,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 96,
+          "end": 98,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 99,
+          "end": 130,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 131,
+          "end": 133,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 134,
+          "end": 195,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 196,
+          "end": 198,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 199,
+          "end": 270,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 271,
+          "end": 273,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 274,
+          "end": 296,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/fs_links.py",
+          "sourceStart": 18,
+          "sourceEnd": 40
+        },
+        {
+          "start": 297,
+          "end": 299,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 300,
+          "end": 342,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/skill_frontmatter.py",
+          "sourceStart": 18,
+          "sourceEnd": 60
+        },
+        {
+          "start": 343,
+          "end": 345,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 346,
+          "end": 376,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/recommend_skills.py",
+          "sourceStart": 40,
+          "sourceEnd": 70
+        },
+        {
+          "start": 377,
+          "end": 377,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/recommend_skills.py",
+          "sourceStart": 77,
+          "sourceEnd": 77
+        },
+        {
+          "start": 378,
+          "end": 622,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/recommend_skills.py",
+          "sourceStart": 81,
+          "sourceEnd": 325
+        }
+      ]
+    },
+    {
+      "path": "claude/scoped_rules.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 2,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/scoped_rules.py",
+          "sourceStart": 2,
+          "sourceEnd": 2
+        },
+        {
+          "start": 3,
+          "end": 5,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 6,
+          "end": 6,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 7,
+          "end": 7,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 8,
+          "end": 18,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 29,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 30,
+          "end": 59,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/discovery.py",
+          "sourceStart": 8,
+          "sourceEnd": 37
+        },
+        {
+          "start": 60,
+          "end": 62,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 63,
+          "end": 116,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/paths.py",
+          "sourceStart": 6,
+          "sourceEnd": 59
+        },
+        {
+          "start": 117,
+          "end": 119,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 120,
+          "end": 173,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/scoped.py",
+          "sourceStart": 10,
+          "sourceEnd": 63
+        },
+        {
+          "start": 174,
+          "end": 176,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 177,
+          "end": 199,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/fs_links.py",
+          "sourceStart": 18,
+          "sourceEnd": 40
+        },
+        {
+          "start": 200,
+          "end": 202,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 203,
+          "end": 242,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/glob.py",
+          "sourceStart": 8,
+          "sourceEnd": 47
+        },
+        {
+          "start": 243,
+          "end": 245,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 246,
+          "end": 268,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
+          "sourceStart": 10,
+          "sourceEnd": 32
+        },
+        {
+          "start": 269,
+          "end": 271,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 272,
+          "end": 274,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/definition.py",
+          "sourceStart": 12,
+          "sourceEnd": 14
+        },
+        {
+          "start": 275,
+          "end": 276,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 277,
+          "end": 289,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/cache.py",
+          "sourceStart": 9,
+          "sourceEnd": 21
+        },
+        {
+          "start": 290,
+          "end": 292,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 293,
+          "end": 452,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/rules.py",
+          "sourceStart": 13,
+          "sourceEnd": 172
+        },
+        {
+          "start": 453,
+          "end": 455,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 456,
+          "end": 456,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/rules.py",
+          "sourceStart": 11,
+          "sourceEnd": 11
+        },
+        {
+          "start": 457,
+          "end": 458,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 459,
+          "end": 561,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/discovery.py",
+          "sourceStart": 15,
+          "sourceEnd": 117
+        },
+        {
+          "start": 562,
+          "end": 564,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 565,
+          "end": 598,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/common/rule_context.py",
+          "sourceStart": 14,
+          "sourceEnd": 47
+        },
+        {
+          "start": 599,
+          "end": 601,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 602,
+          "end": 728,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/bash.py",
+          "sourceStart": 8,
+          "sourceEnd": 134
+        },
+        {
+          "start": 729,
+          "end": 731,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 732,
+          "end": 742,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/scoped_rules.py",
+          "sourceStart": 12,
+          "sourceEnd": 22
+        }
+      ]
+    },
+    {
+      "path": "claude/seed/inject_env_vars/config/inject_env_vars.yaml",
+      "segments": [
+        {
+          "start": 1,
+          "end": 36,
+          "kind": "seed",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/inject_env_vars/inject_env_vars.yaml",
+          "sourceStart": 1,
+          "sourceEnd": 36
+        }
+      ]
+    },
+    {
+      "path": "claude/seed/recommend_skills/config/recommend_skills.yaml",
+      "segments": [
+        {
+          "start": 1,
+          "end": 17,
+          "kind": "seed",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/recommend_skills/recommend_skills.yaml",
+          "sourceStart": 1,
+          "sourceEnd": 17
+        }
+      ]
+    },
+    {
+      "path": "claude/seed/skill_usage_tracker/config/skill_usage_tracker.yaml",
+      "segments": [
+        {
+          "start": 1,
+          "end": 16,
+          "kind": "seed",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/skill_usage_tracker/skill_usage_tracker.yaml",
+          "sourceStart": 1,
+          "sourceEnd": 16
+        }
+      ]
+    },
+    {
+      "path": "claude/skill_enquete_stop.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 29,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/skill_enquete_stop.py",
+          "sourceStart": 2,
+          "sourceEnd": 29
+        },
+        {
+          "start": 30,
+          "end": 32,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 33,
+          "end": 40,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 41,
+          "end": 51,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 52,
+          "end": 79,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 80,
+          "end": 82,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 83,
+          "end": 114,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 115,
+          "end": 117,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 118,
+          "end": 179,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 180,
+          "end": 182,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 183,
+          "end": 254,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 255,
+          "end": 257,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 258,
+          "end": 285,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/skill_enquete_state.py",
+          "sourceStart": 22,
+          "sourceEnd": 49
+        },
+        {
+          "start": 286,
+          "end": 288,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 289,
+          "end": 298,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/skill_enquete_stop.py",
+          "sourceStart": 31,
+          "sourceEnd": 40
+        },
+        {
+          "start": 299,
+          "end": 299,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/skill_enquete_stop.py",
+          "sourceStart": 45,
+          "sourceEnd": 45
+        },
+        {
+          "start": 300,
+          "end": 413,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/skill_enquete_stop.py",
+          "sourceStart": 49,
+          "sourceEnd": 162
+        }
+      ]
+    },
+    {
+      "path": "claude/skill_usage_tracker.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 5,
+          "kind": "metadata",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/skill_usage_tracker.py",
+          "sourceStart": 2,
+          "sourceEnd": 5
+        },
+        {
+          "start": 6,
+          "end": 24,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/skill_usage_tracker.py",
+          "sourceStart": 6,
+          "sourceEnd": 24
+        },
+        {
+          "start": 25,
+          "end": 27,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 28,
+          "end": 28,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 29,
+          "end": 29,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 30,
+          "end": 39,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 40,
+          "end": 48,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 49,
+          "end": 49,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 50,
+          "end": 52,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 53,
+          "end": 80,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 81,
+          "end": 83,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 84,
+          "end": 115,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 116,
+          "end": 118,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 119,
+          "end": 180,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 181,
+          "end": 183,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 184,
+          "end": 255,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 256,
+          "end": 258,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 259,
+          "end": 286,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/skill_enquete_state.py",
+          "sourceStart": 22,
+          "sourceEnd": 49
+        },
+        {
+          "start": 287,
+          "end": 289,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 290,
+          "end": 312,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/fs_links.py",
+          "sourceStart": 18,
+          "sourceEnd": 40
+        },
+        {
+          "start": 313,
+          "end": 315,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 316,
+          "end": 358,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/skill_frontmatter.py",
+          "sourceStart": 18,
+          "sourceEnd": 60
+        },
+        {
+          "start": 359,
+          "end": 361,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 362,
+          "end": 369,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/skill_usage_tracker.py",
+          "sourceStart": 26,
+          "sourceEnd": 33
+        },
+        {
+          "start": 370,
+          "end": 370,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/skill_usage_tracker.py",
+          "sourceStart": 38,
+          "sourceEnd": 38
+        },
+        {
+          "start": 371,
+          "end": 479,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/skill_usage_tracker.py",
+          "sourceStart": 43,
+          "sourceEnd": 151
+        }
+      ]
+    },
+    {
+      "path": "claude/stop_alert.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 30,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/stop_alert.py",
+          "sourceStart": 2,
+          "sourceEnd": 30
+        },
+        {
+          "start": 31,
+          "end": 33,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 34,
+          "end": 34,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 35,
+          "end": 35,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 36,
+          "end": 48,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 49,
+          "end": 59,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 60,
+          "end": 91,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 92,
+          "end": 94,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 95,
+          "end": 122,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 123,
+          "end": 125,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 126,
+          "end": 187,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 188,
+          "end": 190,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 191,
+          "end": 262,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 263,
+          "end": 265,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 266,
+          "end": 275,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/common/popup_args.py",
+          "sourceStart": 7,
+          "sourceEnd": 16
+        },
+        {
+          "start": 276,
+          "end": 278,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 279,
+          "end": 317,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/text.py",
+          "sourceStart": 7,
+          "sourceEnd": 45
+        },
+        {
+          "start": 318,
+          "end": 320,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 321,
+          "end": 492,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/macos.py",
+          "sourceStart": 19,
+          "sourceEnd": 190
+        },
+        {
+          "start": 493,
+          "end": 495,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 496,
+          "end": 541,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/project.py",
+          "sourceStart": 9,
+          "sourceEnd": 54
+        },
+        {
+          "start": 542,
+          "end": 544,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 545,
+          "end": 689,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/state.py",
+          "sourceStart": 24,
+          "sourceEnd": 168
+        },
+        {
+          "start": 690,
+          "end": 692,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 693,
+          "end": 1235,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/windows.py",
+          "sourceStart": 27,
+          "sourceEnd": 569
+        },
+        {
+          "start": 1236,
+          "end": 1238,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1239,
+          "end": 1449,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/wsl.py",
+          "sourceStart": 31,
+          "sourceEnd": 241
+        },
+        {
+          "start": 1450,
+          "end": 1452,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1453,
+          "end": 1663,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/__init__.py",
+          "sourceStart": 29,
+          "sourceEnd": 239
+        },
+        {
+          "start": 1664,
+          "end": 1666,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1667,
+          "end": 1687,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/stop_alert.py",
+          "sourceStart": 32,
+          "sourceEnd": 52
+        },
+        {
+          "start": 1688,
+          "end": 1688,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/stop_alert.py",
+          "sourceStart": 70,
+          "sourceEnd": 70
+        },
+        {
+          "start": 1689,
+          "end": 1848,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/stop_alert.py",
+          "sourceStart": 74,
+          "sourceEnd": 233
+        }
+      ]
+    },
+    {
+      "path": "claude/summarize_read.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 16,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/summarize_read.py",
+          "sourceStart": 2,
+          "sourceEnd": 16
+        },
+        {
+          "start": 17,
+          "end": 19,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 20,
+          "end": 28,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 29,
+          "end": 39,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 40,
+          "end": 70,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/aim_client.py",
+          "sourceStart": 24,
+          "sourceEnd": 54
+        },
+        {
+          "start": 71,
+          "end": 73,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 74,
+          "end": 105,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 106,
+          "end": 108,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 109,
+          "end": 136,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 137,
+          "end": 139,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 140,
+          "end": 201,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 202,
+          "end": 204,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 205,
+          "end": 276,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 277,
+          "end": 279,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 280,
+          "end": 299,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/summarize_read.py",
+          "sourceStart": 18,
+          "sourceEnd": 37
+        },
+        {
+          "start": 300,
+          "end": 300,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/summarize_read.py",
+          "sourceStart": 41,
+          "sourceEnd": 41
+        },
+        {
+          "start": 301,
+          "end": 437,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/summarize_read.py",
+          "sourceStart": 44,
+          "sourceEnd": 180
+        }
+      ]
+    },
+    {
+      "path": "claude/summarize_webfetch.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 22,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/summarize_webfetch.py",
+          "sourceStart": 2,
+          "sourceEnd": 22
+        },
+        {
+          "start": 23,
+          "end": 25,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 26,
+          "end": 34,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 35,
+          "end": 45,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 46,
+          "end": 76,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/aim_client.py",
+          "sourceStart": 24,
+          "sourceEnd": 54
+        },
+        {
+          "start": 77,
+          "end": 79,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 80,
+          "end": 107,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 108,
+          "end": 110,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 111,
+          "end": 142,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 143,
+          "end": 145,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 146,
+          "end": 207,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 208,
+          "end": 210,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 211,
+          "end": 282,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 283,
+          "end": 285,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 286,
+          "end": 308,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/summarize_webfetch.py",
+          "sourceStart": 24,
+          "sourceEnd": 46
+        },
+        {
+          "start": 309,
+          "end": 309,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/summarize_webfetch.py",
+          "sourceStart": 52,
+          "sourceEnd": 52
+        },
+        {
+          "start": 310,
+          "end": 454,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/summarize_webfetch.py",
+          "sourceStart": 56,
+          "sourceEnd": 200
+        }
+      ]
+    },
+    {
+      "path": "claude/task_tracker_session.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 9,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/task_tracker_session.py",
+          "sourceStart": 2,
+          "sourceEnd": 9
+        },
+        {
+          "start": 10,
+          "end": 12,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 13,
+          "end": 21,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 22,
+          "end": 32,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 33,
+          "end": 64,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 65,
+          "end": 67,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 68,
+          "end": 95,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 96,
+          "end": 98,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 99,
+          "end": 160,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 161,
+          "end": 163,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 164,
+          "end": 235,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 236,
+          "end": 238,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 239,
+          "end": 246,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/task_tracker_session.py",
+          "sourceStart": 11,
+          "sourceEnd": 18
+        },
+        {
+          "start": 247,
+          "end": 247,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/task_tracker_session.py",
+          "sourceStart": 24,
+          "sourceEnd": 24
+        },
+        {
+          "start": 248,
+          "end": 346,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/task_tracker_session.py",
+          "sourceStart": 28,
+          "sourceEnd": 126
+        }
+      ]
+    },
+    {
+      "path": "claude/translate_prompt.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 24,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/translate_prompt.py",
+          "sourceStart": 2,
+          "sourceEnd": 24
+        },
+        {
+          "start": 25,
+          "end": 27,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 28,
+          "end": 36,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 37,
+          "end": 47,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 48,
+          "end": 78,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/aim_client.py",
+          "sourceStart": 24,
+          "sourceEnd": 54
+        },
+        {
+          "start": 79,
+          "end": 81,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 82,
+          "end": 113,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 114,
+          "end": 116,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 117,
+          "end": 144,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 145,
+          "end": 147,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 148,
+          "end": 209,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 210,
+          "end": 212,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 213,
+          "end": 284,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 285,
+          "end": 287,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 288,
+          "end": 308,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/translate_prompt.py",
+          "sourceStart": 26,
+          "sourceEnd": 46
+        },
+        {
+          "start": 309,
+          "end": 309,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/translate_prompt.py",
+          "sourceStart": 50,
+          "sourceEnd": 50
+        },
+        {
+          "start": 310,
+          "end": 394,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/translate_prompt.py",
+          "sourceStart": 53,
+          "sourceEnd": 137
+        }
+      ]
+    },
+    {
+      "path": "codex/agent_mailbox.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 13,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/codex/agent_mailbox.py",
+          "sourceStart": 2,
+          "sourceEnd": 13
+        },
+        {
+          "start": 14,
+          "end": 16,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 17,
+          "end": 17,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 18,
+          "end": 18,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 32,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 33,
+          "end": 34,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 35,
+          "end": 99,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/place.py",
+          "sourceStart": 15,
+          "sourceEnd": 79
+        },
+        {
+          "start": 100,
+          "end": 102,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 103,
+          "end": 208,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/settings.py",
+          "sourceStart": 18,
+          "sourceEnd": 123
+        },
+        {
+          "start": 209,
+          "end": 211,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 212,
+          "end": 401,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/text.py",
+          "sourceStart": 14,
+          "sourceEnd": 203
+        },
+        {
+          "start": 402,
+          "end": 404,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 405,
+          "end": 542,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/check.py",
+          "sourceStart": 22,
+          "sourceEnd": 159
+        },
+        {
+          "start": 543,
+          "end": 545,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 546,
+          "end": 586,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/codex/agent_mailbox.py",
+          "sourceStart": 20,
+          "sourceEnd": 60
+        }
+      ]
+    },
+    {
+      "path": "codex/agent_sessions.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 15,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/codex/agent_sessions.py",
+          "sourceStart": 2,
+          "sourceEnd": 15
+        },
+        {
+          "start": 16,
+          "end": 18,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 19,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 20,
+          "end": 20,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 21,
+          "end": 33,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 34,
+          "end": 35,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 36,
+          "end": 58,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/fs_links.py",
+          "sourceStart": 18,
+          "sourceEnd": 40
+        },
+        {
+          "start": 59,
+          "end": 61,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 62,
+          "end": 701,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/sessions.py",
+          "sourceStart": 30,
+          "sourceEnd": 669
+        },
+        {
+          "start": 702,
+          "end": 704,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 705,
+          "end": 706,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
+          "sourceStart": 18,
+          "sourceEnd": 19
+        },
+        {
+          "start": 707,
+          "end": 720,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
+          "sourceStart": 22,
+          "sourceEnd": 35
+        },
+        {
+          "start": 721,
+          "end": 722,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 723,
+          "end": 782,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/registry.py",
+          "sourceStart": 19,
+          "sourceEnd": 78
+        },
+        {
+          "start": 783,
+          "end": 785,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 786,
+          "end": 826,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/codex/agent_sessions.py",
+          "sourceStart": 23,
+          "sourceEnd": 63
+        }
+      ]
+    },
+    {
+      "path": "codex/nested_agents_md.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 33,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/codex/nested_agents_md.py",
+          "sourceStart": 2,
+          "sourceEnd": 33
+        },
+        {
+          "start": 34,
+          "end": 36,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 37,
+          "end": 37,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 38,
+          "end": 38,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 39,
+          "end": 44,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 45,
+          "end": 46,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 47,
+          "end": 100,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/paths.py",
+          "sourceStart": 6,
+          "sourceEnd": 59
+        },
+        {
+          "start": 101,
+          "end": 103,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 104,
+          "end": 230,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/bash.py",
+          "sourceStart": 8,
+          "sourceEnd": 134
+        },
+        {
+          "start": 231,
+          "end": 233,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 234,
+          "end": 263,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/discovery.py",
+          "sourceStart": 8,
+          "sourceEnd": 37
+        },
+        {
+          "start": 264,
+          "end": 266,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 267,
+          "end": 289,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
+          "sourceStart": 10,
+          "sourceEnd": 32
+        },
+        {
+          "start": 290,
+          "end": 292,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 293,
+          "end": 293,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/cache.py",
+          "sourceStart": 5,
+          "sourceEnd": 5
+        },
+        {
+          "start": 294,
+          "end": 295,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 296,
+          "end": 370,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/discovery.py",
+          "sourceStart": 9,
+          "sourceEnd": 83
+        },
+        {
+          "start": 371,
+          "end": 373,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 374,
+          "end": 469,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/codex/nested_agents_md.py",
+          "sourceStart": 47,
+          "sourceEnd": 142
+        }
+      ]
+    },
+    {
+      "path": "codex/notify.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 30,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/codex/notify.py",
+          "sourceStart": 2,
+          "sourceEnd": 30
+        },
+        {
+          "start": 31,
+          "end": 33,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 34,
+          "end": 34,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 35,
+          "end": 35,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 36,
+          "end": 45,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 46,
+          "end": 47,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 48,
+          "end": 86,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/text.py",
+          "sourceStart": 7,
+          "sourceEnd": 45
+        },
+        {
+          "start": 87,
+          "end": 89,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 90,
+          "end": 261,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/macos.py",
+          "sourceStart": 19,
+          "sourceEnd": 190
+        },
+        {
+          "start": 262,
+          "end": 264,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 265,
+          "end": 310,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/project.py",
+          "sourceStart": 9,
+          "sourceEnd": 54
+        },
+        {
+          "start": 311,
+          "end": 313,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 314,
+          "end": 458,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/state.py",
+          "sourceStart": 24,
+          "sourceEnd": 168
+        },
+        {
+          "start": 459,
+          "end": 461,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 462,
+          "end": 1004,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/windows.py",
+          "sourceStart": 27,
+          "sourceEnd": 569
+        },
+        {
+          "start": 1005,
+          "end": 1007,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1008,
+          "end": 1218,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/wsl.py",
+          "sourceStart": 31,
+          "sourceEnd": 241
+        },
+        {
+          "start": 1219,
+          "end": 1221,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1222,
+          "end": 1432,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/__init__.py",
+          "sourceStart": 29,
+          "sourceEnd": 239
+        },
+        {
+          "start": 1433,
+          "end": 1435,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1436,
+          "end": 1463,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/common/notify_session.py",
+          "sourceStart": 16,
+          "sourceEnd": 43
+        },
+        {
+          "start": 1464,
+          "end": 1466,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1467,
+          "end": 1554,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/codex/notify.py",
+          "sourceStart": 41,
+          "sourceEnd": 128
+        }
+      ]
+    },
+    {
+      "path": "codex/scoped_rules.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 2,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/codex/scoped_rules.py",
+          "sourceStart": 2,
+          "sourceEnd": 2
+        },
+        {
+          "start": 3,
+          "end": 5,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 6,
+          "end": 6,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 7,
+          "end": 7,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 8,
+          "end": 18,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 21,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 22,
+          "end": 51,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/discovery.py",
+          "sourceStart": 8,
+          "sourceEnd": 37
+        },
+        {
+          "start": 52,
+          "end": 54,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 55,
+          "end": 108,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/paths.py",
+          "sourceStart": 6,
+          "sourceEnd": 59
+        },
+        {
+          "start": 109,
+          "end": 111,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 112,
+          "end": 165,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/scoped.py",
+          "sourceStart": 10,
+          "sourceEnd": 63
+        },
+        {
+          "start": 166,
+          "end": 168,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 169,
+          "end": 191,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/fs_links.py",
+          "sourceStart": 18,
+          "sourceEnd": 40
+        },
+        {
+          "start": 192,
+          "end": 194,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 195,
+          "end": 234,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/glob.py",
+          "sourceStart": 8,
+          "sourceEnd": 47
+        },
+        {
+          "start": 235,
+          "end": 237,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 238,
+          "end": 260,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
+          "sourceStart": 10,
+          "sourceEnd": 32
+        },
+        {
+          "start": 261,
+          "end": 263,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 264,
+          "end": 266,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/definition.py",
+          "sourceStart": 12,
+          "sourceEnd": 14
+        },
+        {
+          "start": 267,
+          "end": 268,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 269,
+          "end": 281,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/cache.py",
+          "sourceStart": 9,
+          "sourceEnd": 21
+        },
+        {
+          "start": 282,
+          "end": 284,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 285,
+          "end": 444,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/rules.py",
+          "sourceStart": 13,
+          "sourceEnd": 172
+        },
+        {
+          "start": 445,
+          "end": 447,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 448,
+          "end": 448,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/rules.py",
+          "sourceStart": 11,
+          "sourceEnd": 11
+        },
+        {
+          "start": 449,
+          "end": 450,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 451,
+          "end": 553,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/discovery.py",
+          "sourceStart": 15,
+          "sourceEnd": 117
+        },
+        {
+          "start": 554,
+          "end": 556,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 557,
+          "end": 590,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/common/rule_context.py",
+          "sourceStart": 14,
+          "sourceEnd": 47
+        },
+        {
+          "start": 591,
+          "end": 593,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 594,
+          "end": 720,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/bash.py",
+          "sourceStart": 8,
+          "sourceEnd": 134
+        },
+        {
+          "start": 721,
+          "end": 723,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 724,
+          "end": 736,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/codex/scoped_rules.py",
+          "sourceStart": 12,
+          "sourceEnd": 24
+        }
+      ]
+    },
+    {
+      "path": "copilot/agent_sessions.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 21,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/copilot/agent_sessions.py",
+          "sourceStart": 2,
+          "sourceEnd": 21
+        },
+        {
+          "start": 22,
+          "end": 24,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 25,
+          "end": 25,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 26,
+          "end": 26,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 27,
+          "end": 39,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 40,
+          "end": 41,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 42,
+          "end": 118,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/copilot/payload.py",
+          "sourceStart": 16,
+          "sourceEnd": 92
+        },
+        {
+          "start": 119,
+          "end": 121,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 122,
+          "end": 144,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/fs_links.py",
+          "sourceStart": 18,
+          "sourceEnd": 40
+        },
+        {
+          "start": 145,
+          "end": 147,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 148,
+          "end": 787,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/sessions.py",
+          "sourceStart": 30,
+          "sourceEnd": 669
+        },
+        {
+          "start": 788,
+          "end": 790,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 791,
+          "end": 792,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
+          "sourceStart": 18,
+          "sourceEnd": 19
+        },
+        {
+          "start": 793,
+          "end": 806,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
+          "sourceStart": 22,
+          "sourceEnd": 35
+        },
+        {
+          "start": 807,
+          "end": 808,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 809,
+          "end": 868,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/registry.py",
+          "sourceStart": 19,
+          "sourceEnd": 78
+        },
+        {
+          "start": 869,
+          "end": 871,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 872,
+          "end": 914,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/copilot/agent_sessions.py",
+          "sourceStart": 31,
+          "sourceEnd": 73
+        }
+      ]
+    },
+    {
+      "path": "copilot/notify.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 37,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/copilot/notify.py",
+          "sourceStart": 2,
+          "sourceEnd": 37
+        },
+        {
+          "start": 38,
+          "end": 40,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 41,
+          "end": 41,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 42,
+          "end": 42,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 43,
+          "end": 53,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 54,
+          "end": 56,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 57,
+          "end": 73,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/common/transcript.py",
+          "sourceStart": 6,
+          "sourceEnd": 22
+        },
+        {
+          "start": 74,
+          "end": 76,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 77,
+          "end": 153,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/copilot/payload.py",
+          "sourceStart": 16,
+          "sourceEnd": 92
+        },
+        {
+          "start": 154,
+          "end": 156,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 157,
+          "end": 195,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/text.py",
+          "sourceStart": 7,
+          "sourceEnd": 45
+        },
+        {
+          "start": 196,
+          "end": 198,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 199,
+          "end": 370,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/macos.py",
+          "sourceStart": 19,
+          "sourceEnd": 190
+        },
+        {
+          "start": 371,
+          "end": 373,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 374,
+          "end": 419,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/project.py",
+          "sourceStart": 9,
+          "sourceEnd": 54
+        },
+        {
+          "start": 420,
+          "end": 422,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 423,
+          "end": 567,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/state.py",
+          "sourceStart": 24,
+          "sourceEnd": 168
+        },
+        {
+          "start": 568,
+          "end": 570,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 571,
+          "end": 1113,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/windows.py",
+          "sourceStart": 27,
+          "sourceEnd": 569
+        },
+        {
+          "start": 1114,
+          "end": 1116,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1117,
+          "end": 1327,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/wsl.py",
+          "sourceStart": 31,
+          "sourceEnd": 241
+        },
+        {
+          "start": 1328,
+          "end": 1330,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1331,
+          "end": 1541,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/__init__.py",
+          "sourceStart": 29,
+          "sourceEnd": 239
+        },
+        {
+          "start": 1542,
+          "end": 1544,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1545,
+          "end": 1705,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/copilot/notify.py",
+          "sourceStart": 58,
+          "sourceEnd": 218
+        }
+      ]
+    },
+    {
+      "path": "cursor/agent_sessions.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 17,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/cursor/agent_sessions.py",
+          "sourceStart": 2,
+          "sourceEnd": 17
+        },
+        {
+          "start": 18,
+          "end": 20,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 21,
+          "end": 21,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 22,
+          "end": 22,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 23,
+          "end": 35,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 36,
+          "end": 37,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 38,
+          "end": 60,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/fs_links.py",
+          "sourceStart": 18,
+          "sourceEnd": 40
+        },
+        {
+          "start": 61,
+          "end": 63,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 64,
+          "end": 703,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/sessions.py",
+          "sourceStart": 30,
+          "sourceEnd": 669
+        },
+        {
+          "start": 704,
+          "end": 706,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 707,
+          "end": 708,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
+          "sourceStart": 18,
+          "sourceEnd": 19
+        },
+        {
+          "start": 709,
+          "end": 722,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
+          "sourceStart": 22,
+          "sourceEnd": 35
+        },
+        {
+          "start": 723,
+          "end": 724,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 725,
+          "end": 784,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/registry.py",
+          "sourceStart": 19,
+          "sourceEnd": 78
+        },
+        {
+          "start": 785,
+          "end": 787,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 788,
+          "end": 835,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/cursor/agent_sessions.py",
+          "sourceStart": 25,
+          "sourceEnd": 72
+        }
+      ]
+    },
+    {
+      "path": "cursor/nested_agents_md.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 14,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/cursor/nested_agents_md.py",
+          "sourceStart": 2,
+          "sourceEnd": 14
+        },
+        {
+          "start": 15,
+          "end": 17,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 18,
+          "end": 18,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 19,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 20,
+          "end": 25,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 26,
+          "end": 27,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 28,
+          "end": 81,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/paths.py",
+          "sourceStart": 6,
+          "sourceEnd": 59
+        },
+        {
+          "start": 82,
+          "end": 84,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 85,
+          "end": 211,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/bash.py",
+          "sourceStart": 8,
+          "sourceEnd": 134
+        },
+        {
+          "start": 212,
+          "end": 214,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 215,
+          "end": 244,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/discovery.py",
+          "sourceStart": 8,
+          "sourceEnd": 37
+        },
+        {
+          "start": 245,
+          "end": 247,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 248,
+          "end": 270,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
+          "sourceStart": 10,
+          "sourceEnd": 32
+        },
+        {
+          "start": 271,
+          "end": 273,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 274,
+          "end": 274,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/cache.py",
+          "sourceStart": 5,
+          "sourceEnd": 5
+        },
+        {
+          "start": 275,
+          "end": 276,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 277,
+          "end": 351,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/discovery.py",
+          "sourceStart": 9,
+          "sourceEnd": 83
+        },
+        {
+          "start": 352,
+          "end": 354,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 355,
+          "end": 439,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/cursor/nested_agents_md.py",
+          "sourceStart": 27,
+          "sourceEnd": 111
+        }
+      ]
+    },
+    {
+      "path": "cursor/scoped_rules.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 2,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/cursor/scoped_rules.py",
+          "sourceStart": 2,
+          "sourceEnd": 2
+        },
+        {
+          "start": 3,
+          "end": 5,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 6,
+          "end": 6,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 7,
+          "end": 7,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 8,
+          "end": 18,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 20,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 21,
+          "end": 74,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/paths.py",
+          "sourceStart": 6,
+          "sourceEnd": 59
+        },
+        {
+          "start": 75,
+          "end": 77,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 78,
+          "end": 204,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/bash.py",
+          "sourceStart": 8,
+          "sourceEnd": 134
+        },
+        {
+          "start": 205,
+          "end": 207,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 208,
+          "end": 237,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/discovery.py",
+          "sourceStart": 8,
+          "sourceEnd": 37
+        },
+        {
+          "start": 238,
+          "end": 240,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 241,
+          "end": 294,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/scoped.py",
+          "sourceStart": 10,
+          "sourceEnd": 63
+        },
+        {
+          "start": 295,
+          "end": 297,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 298,
+          "end": 320,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/fs_links.py",
+          "sourceStart": 18,
+          "sourceEnd": 40
+        },
+        {
+          "start": 321,
+          "end": 323,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 324,
+          "end": 363,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/glob.py",
+          "sourceStart": 8,
+          "sourceEnd": 47
+        },
+        {
+          "start": 364,
+          "end": 366,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 367,
+          "end": 389,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
+          "sourceStart": 10,
+          "sourceEnd": 32
+        },
+        {
+          "start": 390,
+          "end": 392,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 393,
+          "end": 395,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/definition.py",
+          "sourceStart": 12,
+          "sourceEnd": 14
+        },
+        {
+          "start": 396,
+          "end": 397,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 398,
+          "end": 410,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/cache.py",
+          "sourceStart": 9,
+          "sourceEnd": 21
+        },
+        {
+          "start": 411,
+          "end": 413,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 414,
+          "end": 573,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/rules.py",
+          "sourceStart": 13,
+          "sourceEnd": 172
+        },
+        {
+          "start": 574,
+          "end": 576,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 577,
+          "end": 577,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/rules.py",
+          "sourceStart": 11,
+          "sourceEnd": 11
+        },
+        {
+          "start": 578,
+          "end": 579,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 580,
+          "end": 682,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/discovery.py",
+          "sourceStart": 15,
+          "sourceEnd": 117
+        },
+        {
+          "start": 683,
+          "end": 685,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 686,
+          "end": 735,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/cursor/scoped_rules.py",
+          "sourceStart": 15,
+          "sourceEnd": 64
+        }
+      ]
+    },
+    {
+      "path": "kilo/agent_mailbox.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 11,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/agent_mailbox.py",
+          "sourceStart": 2,
+          "sourceEnd": 11
+        },
+        {
+          "start": 12,
+          "end": 14,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 15,
+          "end": 15,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 16,
+          "end": 16,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 17,
+          "end": 30,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 31,
+          "end": 32,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 33,
+          "end": 97,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/place.py",
+          "sourceStart": 15,
+          "sourceEnd": 79
+        },
+        {
+          "start": 98,
+          "end": 100,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 101,
+          "end": 206,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/settings.py",
+          "sourceStart": 18,
+          "sourceEnd": 123
+        },
+        {
+          "start": 207,
+          "end": 209,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 210,
+          "end": 399,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/text.py",
+          "sourceStart": 14,
+          "sourceEnd": 203
+        },
+        {
+          "start": 400,
+          "end": 402,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 403,
+          "end": 540,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/check.py",
+          "sourceStart": 22,
+          "sourceEnd": 159
+        },
+        {
+          "start": 541,
+          "end": 543,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 544,
+          "end": 563,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/agent_mailbox.py",
+          "sourceStart": 18,
+          "sourceEnd": 37
+        }
+      ]
+    },
+    {
+      "path": "kilo/agent_mailbox.ts",
+      "segments": [
+        {
+          "start": 1,
+          "end": 112,
+          "kind": "copy",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/agent_mailbox.ts",
+          "sourceStart": 1,
+          "sourceEnd": 112
+        }
+      ]
+    },
+    {
+      "path": "kilo/agent_sessions.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 15,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/agent_sessions.py",
+          "sourceStart": 2,
+          "sourceEnd": 15
+        },
+        {
+          "start": 16,
+          "end": 18,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 19,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 20,
+          "end": 20,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 21,
+          "end": 33,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 34,
+          "end": 35,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 36,
+          "end": 58,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/fs_links.py",
+          "sourceStart": 18,
+          "sourceEnd": 40
+        },
+        {
+          "start": 59,
+          "end": 61,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 62,
+          "end": 701,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/sessions.py",
+          "sourceStart": 30,
+          "sourceEnd": 669
+        },
+        {
+          "start": 702,
+          "end": 704,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 705,
+          "end": 706,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
+          "sourceStart": 18,
+          "sourceEnd": 19
+        },
+        {
+          "start": 707,
+          "end": 720,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
+          "sourceStart": 22,
+          "sourceEnd": 35
+        },
+        {
+          "start": 721,
+          "end": 722,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 723,
+          "end": 782,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/registry.py",
+          "sourceStart": 19,
+          "sourceEnd": 78
+        },
+        {
+          "start": 783,
+          "end": 785,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 786,
+          "end": 822,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/agent_sessions.py",
+          "sourceStart": 22,
+          "sourceEnd": 58
+        }
+      ]
+    },
+    {
+      "path": "kilo/agent_sessions.ts",
+      "segments": [
+        {
+          "start": 1,
+          "end": 100,
+          "kind": "copy",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/agent_sessions.ts",
+          "sourceStart": 1,
+          "sourceEnd": 100
+        }
+      ]
+    },
+    {
+      "path": "kilo/nested_agents_md.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 11,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/nested_agents_md.py",
+          "sourceStart": 2,
+          "sourceEnd": 11
+        },
+        {
+          "start": 12,
+          "end": 14,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 15,
+          "end": 15,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 16,
+          "end": 16,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 17,
+          "end": 23,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 24,
+          "end": 25,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 26,
+          "end": 79,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/paths.py",
+          "sourceStart": 6,
+          "sourceEnd": 59
+        },
+        {
+          "start": 80,
+          "end": 82,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 83,
+          "end": 209,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/bash.py",
+          "sourceStart": 8,
+          "sourceEnd": 134
+        },
+        {
+          "start": 210,
+          "end": 212,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 213,
+          "end": 242,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/discovery.py",
+          "sourceStart": 8,
+          "sourceEnd": 37
+        },
+        {
+          "start": 243,
+          "end": 245,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 246,
+          "end": 268,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
+          "sourceStart": 10,
+          "sourceEnd": 32
+        },
+        {
+          "start": 269,
+          "end": 271,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 272,
+          "end": 272,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/cache.py",
+          "sourceStart": 5,
+          "sourceEnd": 5
+        },
+        {
+          "start": 273,
+          "end": 274,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 275,
+          "end": 349,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/discovery.py",
+          "sourceStart": 9,
+          "sourceEnd": 83
+        },
+        {
+          "start": 350,
+          "end": 352,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 353,
+          "end": 452,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/nested_agents_md.py",
+          "sourceStart": 27,
+          "sourceEnd": 126
+        }
+      ]
+    },
+    {
+      "path": "kilo/nested_agents_md.ts",
+      "segments": [
+        {
+          "start": 1,
+          "end": 107,
+          "kind": "copy",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/nested_agents_md.ts",
+          "sourceStart": 1,
+          "sourceEnd": 107
+        }
+      ]
+    },
+    {
+      "path": "kilo/notify.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 32,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/notify.py",
+          "sourceStart": 2,
+          "sourceEnd": 32
+        },
+        {
+          "start": 33,
+          "end": 35,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 36,
+          "end": 36,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 37,
+          "end": 37,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 38,
+          "end": 47,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 48,
+          "end": 49,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 50,
+          "end": 88,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/text.py",
+          "sourceStart": 7,
+          "sourceEnd": 45
+        },
+        {
+          "start": 89,
+          "end": 91,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 92,
+          "end": 263,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/macos.py",
+          "sourceStart": 19,
+          "sourceEnd": 190
+        },
+        {
+          "start": 264,
+          "end": 266,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 267,
+          "end": 312,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/project.py",
+          "sourceStart": 9,
+          "sourceEnd": 54
+        },
+        {
+          "start": 313,
+          "end": 315,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 316,
+          "end": 460,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/state.py",
+          "sourceStart": 24,
+          "sourceEnd": 168
+        },
+        {
+          "start": 461,
+          "end": 463,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 464,
+          "end": 1006,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/windows.py",
+          "sourceStart": 27,
+          "sourceEnd": 569
+        },
+        {
+          "start": 1007,
+          "end": 1009,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1010,
+          "end": 1220,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/wsl.py",
+          "sourceStart": 31,
+          "sourceEnd": 241
+        },
+        {
+          "start": 1221,
+          "end": 1223,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1224,
+          "end": 1434,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/__init__.py",
+          "sourceStart": 29,
+          "sourceEnd": 239
+        },
+        {
+          "start": 1435,
+          "end": 1437,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1438,
+          "end": 1465,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/common/notify_session.py",
+          "sourceStart": 16,
+          "sourceEnd": 43
+        },
+        {
+          "start": 1466,
+          "end": 1468,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1469,
+          "end": 1548,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/notify.py",
+          "sourceStart": 43,
+          "sourceEnd": 122
+        }
+      ]
+    },
+    {
+      "path": "kilo/notify.ts",
+      "segments": [
+        {
+          "start": 1,
+          "end": 201,
+          "kind": "copy",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/notify.ts",
+          "sourceStart": 1,
+          "sourceEnd": 201
+        }
+      ]
+    },
+    {
+      "path": "kilo/scoped_rules.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 2,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/scoped_rules.py",
+          "sourceStart": 2,
+          "sourceEnd": 2
+        },
+        {
+          "start": 3,
+          "end": 5,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 6,
+          "end": 6,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 7,
+          "end": 7,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 8,
+          "end": 18,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 19,
+          "end": 21,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 22,
+          "end": 51,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/discovery.py",
+          "sourceStart": 8,
+          "sourceEnd": 37
+        },
+        {
+          "start": 52,
+          "end": 54,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 55,
+          "end": 108,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/paths.py",
+          "sourceStart": 6,
+          "sourceEnd": 59
+        },
+        {
+          "start": 109,
+          "end": 111,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 112,
+          "end": 165,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/scoped.py",
+          "sourceStart": 10,
+          "sourceEnd": 63
+        },
+        {
+          "start": 166,
+          "end": 168,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 169,
+          "end": 191,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/fs_links.py",
+          "sourceStart": 18,
+          "sourceEnd": 40
+        },
+        {
+          "start": 192,
+          "end": 194,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 195,
+          "end": 234,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/glob.py",
+          "sourceStart": 8,
+          "sourceEnd": 47
+        },
+        {
+          "start": 235,
+          "end": 237,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 238,
+          "end": 260,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
+          "sourceStart": 10,
+          "sourceEnd": 32
+        },
+        {
+          "start": 261,
+          "end": 263,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 264,
+          "end": 266,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/definition.py",
+          "sourceStart": 12,
+          "sourceEnd": 14
+        },
+        {
+          "start": 267,
+          "end": 268,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 269,
+          "end": 281,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/cache.py",
+          "sourceStart": 9,
+          "sourceEnd": 21
+        },
+        {
+          "start": 282,
+          "end": 284,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 285,
+          "end": 444,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/rules.py",
+          "sourceStart": 13,
+          "sourceEnd": 172
+        },
+        {
+          "start": 445,
+          "end": 447,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 448,
+          "end": 448,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/rules.py",
+          "sourceStart": 11,
+          "sourceEnd": 11
+        },
+        {
+          "start": 449,
+          "end": 450,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 451,
+          "end": 553,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/discovery.py",
+          "sourceStart": 15,
+          "sourceEnd": 117
+        },
+        {
+          "start": 554,
+          "end": 556,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 557,
+          "end": 590,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/common/rule_context.py",
+          "sourceStart": 14,
+          "sourceEnd": 47
+        },
+        {
+          "start": 591,
+          "end": 593,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 594,
+          "end": 720,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/bash.py",
+          "sourceStart": 8,
+          "sourceEnd": 134
+        },
+        {
+          "start": 721,
+          "end": 723,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 724,
+          "end": 755,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/scoped_rules.py",
+          "sourceStart": 17,
+          "sourceEnd": 48
+        }
+      ]
+    },
+    {
+      "path": "kilo/scoped_rules.ts",
+      "segments": [
+        {
+          "start": 1,
+          "end": 102,
+          "kind": "copy",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/scoped_rules.ts",
+          "sourceStart": 1,
+          "sourceEnd": 102
+        }
+      ]
+    },
+    {
+      "path": "kilo/stop_alert.py",
+      "segments": [
+        {
+          "start": 1,
+          "end": 1,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 2,
+          "end": 32,
+          "kind": "docstring",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/stop_alert.py",
+          "sourceStart": 2,
+          "sourceEnd": 32
+        },
+        {
+          "start": 33,
+          "end": 35,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 36,
+          "end": 36,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 37,
+          "end": 37,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 38,
+          "end": 50,
+          "kind": "imports",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 51,
+          "end": 53,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 54,
+          "end": 85,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/dotenv.py",
+          "sourceStart": 15,
+          "sourceEnd": 46
+        },
+        {
+          "start": 86,
+          "end": 88,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 89,
+          "end": 116,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/paths.py",
+          "sourceStart": 21,
+          "sourceEnd": 48
+        },
+        {
+          "start": 117,
+          "end": 119,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 120,
+          "end": 181,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/hook_log.py",
+          "sourceStart": 35,
+          "sourceEnd": 96
+        },
+        {
+          "start": 182,
+          "end": 184,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 185,
+          "end": 256,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/common/runtime.py",
+          "sourceStart": 28,
+          "sourceEnd": 99
+        },
+        {
+          "start": 257,
+          "end": 259,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 260,
+          "end": 269,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/common/popup_args.py",
+          "sourceStart": 7,
+          "sourceEnd": 16
+        },
+        {
+          "start": 270,
+          "end": 272,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 273,
+          "end": 311,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/text.py",
+          "sourceStart": 7,
+          "sourceEnd": 45
+        },
+        {
+          "start": 312,
+          "end": 314,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 315,
+          "end": 486,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/macos.py",
+          "sourceStart": 19,
+          "sourceEnd": 190
+        },
+        {
+          "start": 487,
+          "end": 489,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 490,
+          "end": 535,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/project.py",
+          "sourceStart": 9,
+          "sourceEnd": 54
+        },
+        {
+          "start": 536,
+          "end": 538,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 539,
+          "end": 683,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/state.py",
+          "sourceStart": 24,
+          "sourceEnd": 168
+        },
+        {
+          "start": 684,
+          "end": 686,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 687,
+          "end": 1229,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/windows.py",
+          "sourceStart": 27,
+          "sourceEnd": 569
+        },
+        {
+          "start": 1230,
+          "end": 1232,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1233,
+          "end": 1443,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/wsl.py",
+          "sourceStart": 31,
+          "sourceEnd": 241
+        },
+        {
+          "start": 1444,
+          "end": 1446,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1447,
+          "end": 1657,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/notify/__init__.py",
+          "sourceStart": 29,
+          "sourceEnd": 239
+        },
+        {
+          "start": 1658,
+          "end": 1660,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 1661,
+          "end": 1793,
+          "kind": "adapter",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/stop_alert.py",
+          "sourceStart": 55,
+          "sourceEnd": 187
+        }
+      ]
+    },
+    {
+      "path": "kilo/stop_alert.ts",
+      "segments": [
+        {
+          "start": 1,
+          "end": 106,
+          "kind": "copy",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/stop_alert.ts",
+          "sourceStart": 1,
+          "sourceEnd": 106
+        }
+      ]
+    }
+  ]
+}

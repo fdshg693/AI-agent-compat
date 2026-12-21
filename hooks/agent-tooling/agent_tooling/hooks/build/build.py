@@ -6,14 +6,18 @@ the build unless the entry declares them (PEP 723 ``dependencies`` for
 ``runner: uv-script``, ``project_imports`` for ``runner: uv-project``).
 Each scenario's ``hook.yaml`` is checked against ``ENTRIES`` and aggregated
 into ``generated/catalog.json``; seed files are copied to
-``generated/<agent>/seed/<hook id>/``. generated/ is generated; edit core/,
-scenarios/, and adapters/ instead.
+``generated/<agent>/seed/<hook id>/``. ``generated/sourcemap.json`` records,
+for every generated file, which source file and lines each line range came
+from, plus the commands that rebuild and check generated/ (``skill-tools hooks
+upstream`` reads it). generated/ is generated; edit core/, scenarios/, and
+adapters/ instead.
 """
 
 from __future__ import annotations
 
 import ast
 import argparse
+import difflib
 import json
 import re
 import subprocess
@@ -34,6 +38,15 @@ GENERATED_DIR = "hooks/generated"
 SCENARIOS_DIR = "hooks/scenarios"
 CATALOG_OUTPUT = f"{GENERATED_DIR}/catalog.json"
 CATALOG_SCHEMA_VERSION = 1
+SOURCEMAP_OUTPUT = f"{GENERATED_DIR}/sourcemap.json"
+SOURCEMAP_SCHEMA_VERSION = 1
+# Paths and commands in sourcemap.json are relative to the source root: the
+# repository whose registry/repo-hooks.yaml points at the catalog.
+SOURCE_ROOT_PREFIX = "agent-compat/hooks/agent-tooling/agent_tooling"
+JUSTFILE = "agent-compat/hooks/agent-tooling/justfile"
+BUILD_COMMAND = f"just --justfile {JUSTFILE} generate"
+CHECK_COMMAND = f"just --justfile {JUSTFILE} generate-check"
+BUILD_SOURCE = "hooks/build/build.py"
 AGENTS = ("claude", "codex", "cursor", "antigravity", "copilot", "kilo")
 RUNNERS = ("python", "uv-script", "uv-project")
 HOOK_KEYS = frozenset({"id", "description", "distributable", "requires_tools", "agents"})
@@ -86,6 +99,24 @@ class Entry:
         """``(agent, hook id)`` parsed from ``name`` (``"<agent>:<hook id>"``)."""
         agent, _, hook_id = self.name.partition(":")
         return agent, hook_id
+
+
+@dataclass(frozen=True)
+class Origin:
+    """Where one generated line came from.
+
+    ``source`` is package-relative. ``line`` is the source line it copies, or
+    None when the builder wrote the line (markers, merged imports, the Copilot
+    guard, blank lines the formatter added) or the formatter rewrote it.
+    """
+
+    kind: str
+    source: str
+    line: int | None = None
+
+
+BUILT = Origin("build", BUILD_SOURCE)
+FORMATTED = Origin("formatted", BUILD_SOURCE)
 
 
 @dataclass(frozen=True)
@@ -435,6 +466,36 @@ def _line_is_skipped(n: int, ranges: list[tuple[int, int]]) -> bool:
     return any(a <= n <= b for a, b in ranges)
 
 
+def remaining_lines(
+    source: str,
+    tree: ast.Module,
+    *,
+    skip_docstring: bool,
+    skip_main_guard: bool = False,
+    skip_lines: tuple[int, int] | None = None,
+) -> list[tuple[int, str]]:
+    """``(source line number, line)`` kept after dropping imports and the rest.
+
+    Leading and trailing empty lines are dropped and the last line always ends
+    with a newline.
+    """
+    ranges = _skip_ranges(tree, skip_docstring=skip_docstring, skip_main_guard=skip_main_guard)
+    if skip_lines:
+        ranges.append(skip_lines)
+    kept = [
+        (i, line)
+        for i, line in enumerate(source.splitlines(True), 1)
+        if not (i == 1 and line.startswith("#!")) and not _line_is_skipped(i, ranges)
+    ]
+    while kept and kept[0][1] == "\n":
+        kept.pop(0)
+    while kept and kept[-1][1] == "\n":
+        kept.pop()
+    if kept and not kept[-1][1].endswith("\n"):
+        kept[-1] = (kept[-1][0], kept[-1][1] + "\n")
+    return kept
+
+
 def remaining_source(
     source: str,
     tree: ast.Module,
@@ -443,19 +504,14 @@ def remaining_source(
     skip_main_guard: bool = False,
     skip_lines: tuple[int, int] | None = None,
 ) -> str:
-    ranges = _skip_ranges(tree, skip_docstring=skip_docstring, skip_main_guard=skip_main_guard)
-    if skip_lines:
-        ranges.append(skip_lines)
-    lines = source.splitlines(True)
-    kept: list[str] = []
-    for i, line in enumerate(lines, 1):
-        if i == 1 and line.startswith("#!"):
-            continue
-        if _line_is_skipped(i, ranges):
-            continue
-        kept.append(line)
-    text = "".join(kept).strip("\n")
-    return (text + "\n") if text else ""
+    kept = remaining_lines(
+        source,
+        tree,
+        skip_docstring=skip_docstring,
+        skip_main_guard=skip_main_guard,
+        skip_lines=skip_lines,
+    )
+    return "".join(line for _, line in kept)
 
 
 def module_docstring_source(source: str, tree: ast.Module) -> str:
@@ -690,6 +746,17 @@ def render_complete(
     ``copilot_guard`` inserts :data:`COPILOT_GUARD` after the stdlib imports
     (``claude:*`` entries).
     """
+    return render_mapped(entry, package_root, allowed, copilot_guard=copilot_guard)[0]
+
+
+def render_mapped(
+    entry: Path,
+    package_root: Path,
+    allowed: frozenset[str] | None = None,
+    *,
+    copilot_guard: bool = False,
+) -> tuple[str, list[Origin]]:
+    """:func:`render_complete` plus the :class:`Origin` of every output line."""
     entry = entry.resolve()
     metadata = read_script_metadata(entry.read_text(encoding="utf-8"))
     if allowed is None:
@@ -697,44 +764,145 @@ def render_complete(
     order, sources = collect_graph(entry, package_root, allowed)
     check_name_collisions(order, sources, package_root)
     entry_tree = ast.parse(sources[entry])
-    docstring = module_docstring_source(sources[entry], entry_tree)
     future, stdlib, third_party = collect_stdlib_imports(order, sources, allowed)
 
-    chunks: list[str] = [SHEBANG]
+    def rel(path: Path) -> str:
+        return path.resolve().relative_to(package_root.resolve()).as_posix()
+
+    lines: list[tuple[str, Origin]] = []
+
+    def emit(text: str, origin: Origin = BUILT) -> None:
+        # Every chunk ends with a newline, so chunk lines are output lines.
+        lines.extend((line, origin) for line in text.splitlines(True))
+
+    def emit_source(kept: list[tuple[int, str]], kind: str, source: str) -> None:
+        lines.extend((line, Origin(kind, source, number)) for number, line in kept)
+
+    entry_rel = rel(entry)
+    emit(SHEBANG)
     if metadata:
-        chunks.append(metadata.block + "\n")
-    chunks += [docstring, "\n", GENERATED_MARK, "\n"]
+        first, _ = _block_lines(sources[entry], metadata.block)
+        block_lines = (metadata.block + "\n").splitlines(True)
+        emit_source(list(enumerate(block_lines, first)), "metadata", entry_rel)
+    if entry_tree.body and _is_docstring(entry_tree.body[0]):
+        docstring = module_docstring_source(sources[entry], entry_tree)
+        first = entry_tree.body[0].lineno
+        emit_source(list(enumerate(docstring.splitlines(True), first)), "docstring", entry_rel)
+    else:
+        emit(module_docstring_source(sources[entry], entry_tree))
+    emit("\n" + GENERATED_MARK + "\n")
+    imports = Origin("imports", BUILD_SOURCE)
     if future:
-        chunks.append("\n".join(future) + "\n\n")
+        emit("\n".join(future) + "\n", imports)
+        emit("\n")
     if stdlib:
-        chunks.append("\n".join(stdlib) + "\n")
+        emit("\n".join(stdlib) + "\n", imports)
     if copilot_guard:
-        chunks.append(COPILOT_GUARD)
+        emit(COPILOT_GUARD)
     if third_party:
-        chunks.append("\n" + "\n".join(third_party) + "\n")
+        emit("\n")
+        emit("\n".join(third_party) + "\n", imports)
 
     for path in order:
         if path == entry:
             continue
-        rel = path.resolve().relative_to(package_root.resolve()).as_posix()
-        body = remaining_source(
+        emit(f"\n# --- inlined from {rel(path)} ---\n")
+        kept = remaining_lines(
             sources[path], ast.parse(sources[path]), skip_docstring=True, skip_main_guard=True
         )
-        chunks.append(f"\n# --- inlined from {rel} ---\n")
-        if body:
-            chunks.append(body if body.endswith("\n") else body + "\n")
+        emit_source(kept, "inlined", rel(path))
 
-    entry_rel = entry.resolve().relative_to(package_root.resolve()).as_posix()
-    entry_body = remaining_source(
+    emit(f"\n# --- {entry_rel} ---\n")
+    kept = remaining_lines(
         sources[entry],
         entry_tree,
         skip_docstring=True,
         skip_lines=_block_lines(sources[entry], metadata.block) if metadata else None,
     )
-    chunks.append(f"\n# --- {entry_rel} ---\n")
-    if entry_body:
-        chunks.append(entry_body if entry_body.endswith("\n") else entry_body + "\n")
-    return "".join(chunks)
+    emit_source(kept, "adapter", entry_rel)
+    return "".join(line for line, _ in lines), [origin for _, origin in lines]
+
+
+def map_formatted(unformatted: str, origins: list[Origin], formatted: str) -> list[Origin]:
+    """Carry ``origins`` of the builder's lines over to the formatted file.
+
+    The formatter only adds or drops blank lines in practice. Blank lines are
+    paired up in order; added ones are the builder's, and any line it rewrote
+    is marked :data:`FORMATTED` (no source line).
+    """
+    before = unformatted.splitlines()
+    after = formatted.splitlines()
+    mapped = [FORMATTED] * len(after)
+    matcher = difflib.SequenceMatcher(None, before, after, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            mapped[j1:j2] = origins[i1:i2]
+            continue
+        old_blank = [i for i in range(i1, i2) if not before[i].strip()]
+        new_blank = [j for j in range(j1, j2) if not after[j].strip()]
+        for j in new_blank:
+            mapped[j] = BUILT
+        for j, i in zip(new_blank, old_blank):
+            mapped[j] = origins[i]
+    return mapped
+
+
+def _source_path(package_rel: str) -> str:
+    return f"{SOURCE_ROOT_PREFIX}/{package_rel}"
+
+
+def line_segments(origins: list[Origin]) -> list[dict]:
+    """Merge per-line origins into ``start``..``end`` ranges (1-based, inclusive).
+
+    A range copies ``sourceStart``..``sourceEnd`` of ``source`` line for line;
+    ranges without them were written by the builder or rewritten by the
+    formatter. Lines the builder dropped from a source (imports, the module
+    docstring, ``__main__`` guards) show up as gaps between source ranges.
+    """
+    segments: list[dict] = []
+    for number, origin in enumerate(origins, 1):
+        source = _source_path(origin.source)
+        last = segments[-1] if segments else None
+        if (
+            last is not None
+            and last["kind"] == origin.kind
+            and last["source"] == source
+            and (
+                last.get("sourceEnd") == origin.line - 1
+                if origin.line is not None
+                else "sourceEnd" not in last
+            )
+        ):
+            last["end"] = number
+            if origin.line is not None:
+                last["sourceEnd"] = origin.line
+            continue
+        segment = {"start": number, "end": number, "kind": origin.kind, "source": source}
+        if origin.line is not None:
+            segment["sourceStart"] = segment["sourceEnd"] = origin.line
+        segments.append(segment)
+    return segments
+
+
+def whole_file_segments(data: bytes, kind: str, package_rel: str) -> list[dict] | None:
+    """One range for a file copied as is; None for a file that is not UTF-8 text."""
+    try:
+        count = len(data.decode("utf-8").splitlines())
+    except UnicodeDecodeError:
+        return None
+    return line_segments([Origin(kind, package_rel, n) for n in range(1, count + 1)])
+
+
+def render_sourcemap(files: dict[str, list[dict]]) -> str:
+    """Render generated/sourcemap.json. ``files`` keys are relative to its directory."""
+    sourcemap = {
+        "schemaVersion": SOURCEMAP_SCHEMA_VERSION,
+        "generatedBy": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py",
+        "build": BUILD_COMMAND,
+        "check": CHECK_COMMAND,
+        "files": [{"path": path, "segments": files[path]} for path in sorted(files)],
+    }
+    return json.dumps(sourcemap, ensure_ascii=False, indent=2) + "\n"
 
 
 def _require(condition: bool, where: Path, message: str) -> None:
@@ -1162,6 +1330,7 @@ def build_all(
     )
     manifest.update(dest for _, dest in seeds)
     manifest.add(CATALOG_OUTPUT)
+    manifest.add(SOURCEMAP_OUTPUT)
     generated_root = root / GENERATED_DIR
     actual = (
         {
@@ -1179,39 +1348,66 @@ def build_all(
         for relative in stale:
             (root / relative).unlink()
     outputs: list[Path] = []
+    rendered: dict[Path, tuple[str, list[Origin]]] = {}
+    sourcemap: dict[str, list[dict]] = {}
     for entry in entries:
         agent, hook_id = entry.key
         source = (root / entry.source).resolve()
         output = (root / entry.output).resolve()
         allowed = _allowed_imports(specs[hook_id].agents[agent], metadata[entry.key])
-        text = render_complete(source, root, allowed, copilot_guard=_needs_copilot_guard(entry))
+        text, origins = render_mapped(
+            source, root, allowed, copilot_guard=_needs_copilot_guard(entry)
+        )
         assert_complete_contract(text)
         if check and not output.is_file():
             raise InlineError(f"missing generated file: {output}")
         write_unformatted(text, _checktmp(output) if check else output)
         outputs.append(output)
+        rendered[output] = (text, origins)
         written.append(output)
         written.extend(copy_sidecars(entry, root, check=check))
+        for src_rel, dest_rel in entry.copies:
+            segments = whole_file_segments((root / src_rel).read_bytes(), "copy", src_rel)
+            if segments is not None:
+                sourcemap[_generated_rel(dest_rel)] = segments
     for source, dest in seeds:
-        written.append(_write_or_check_bytes(source.read_bytes(), root / dest, dest, check=check))
+        data = source.read_bytes()
+        written.append(_write_or_check_bytes(data, root / dest, dest, check=check))
+        source_rel = source.resolve().relative_to(root.resolve()).as_posix()
+        segments = whole_file_segments(data, "seed", source_rel)
+        if segments is not None:
+            sourcemap[_generated_rel(dest)] = segments
     catalog = render_catalog(specs, entries, metadata).encode("utf-8")
     written.append(
         _write_or_check_bytes(catalog, root / CATALOG_OUTPUT, CATALOG_OUTPUT, check=check)
     )
+    formatted: dict[Path, str] = {}
     if check:
         tmps = [_checktmp(output) for output in outputs]
         try:
             format_with_ruff(*tmps)
             for output, tmp in zip(outputs, tmps, strict=True):
-                if tmp.read_text(encoding="utf-8") != output.read_text(encoding="utf-8"):
+                text = tmp.read_text(encoding="utf-8")
+                if text != output.read_text(encoding="utf-8"):
                     raise InlineError(f"complete drift: {output.relative_to(root).as_posix()}")
+                formatted[output] = text
         finally:
             for tmp in tmps:
                 tmp.unlink(missing_ok=True)
     else:
         format_with_ruff(*outputs)
         for output in outputs:
-            assert_complete_contract(output.read_text(encoding="utf-8"))
+            text = output.read_text(encoding="utf-8")
+            assert_complete_contract(text)
+            formatted[output] = text
+    for output in outputs:
+        unformatted, origins = rendered[output]
+        rel = _generated_rel(output.relative_to(root.resolve()).as_posix())
+        sourcemap[rel] = line_segments(map_formatted(unformatted, origins, formatted[output]))
+    data = render_sourcemap(sourcemap).encode("utf-8")
+    written.append(
+        _write_or_check_bytes(data, root / SOURCEMAP_OUTPUT, SOURCEMAP_OUTPUT, check=check)
+    )
     return written
 
 

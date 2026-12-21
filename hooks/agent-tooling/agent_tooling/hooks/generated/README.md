@@ -40,3 +40,33 @@ the repository's `repo-hooks.yaml`) instead of walking this tree.
 Seed files are configuration templates copied to
 `<agent>/seed/<hook id>/`. An installer places them only when the destination
 does not exist yet.
+
+## `sourcemap.json`
+
+`sourcemap.json` says where every line of the generated files came from, so a
+fix made to an installed hook can be carried back to the sources it was built
+from (`skill-tools hooks upstream`). It is a separate file because the catalog
+is validated strictly: a new catalog key would make older installers reject
+every hook.
+
+- `schemaVersion`: raise it whenever the shape below changes.
+- `build` / `check`: commands that rebuild generated/ and check it, run from
+  the source root (the repository whose `registry/repo-hooks.yaml` points at
+  `catalog.json`).
+- `files[]`: one record per catalog `files[]` / `seedFiles[]` path (same
+  `path`, relative to this directory). Files that are not UTF-8 text are left
+  out.
+- `files[].segments[]`: consecutive line ranges `start`..`end` (1-based,
+  inclusive) that cover the file without gaps or overlap. `source` is relative
+  to the source root. A range with `sourceStart`..`sourceEnd` copies those
+  source lines one for one; `kind` is `inlined` (a module pulled in by import),
+  `adapter` (the entry module's body), `docstring` and `metadata` (the entry's
+  docstring and PEP 723 block), `copy` (a Kilo sidecar) or `seed`. Ranges
+  without them were written by the builder and point at `build.py`: `imports`
+  (stdlib and third-party imports merged from every module; an edit there has
+  no single place to go back to), `build` (shebang, markers, the Copilot guard,
+  blank lines the formatter added) and `formatted` (a line the formatter
+  rewrote). Source lines the builder drops, such as imports and inlined
+  modules' docstrings, appear as gaps between one source's ranges.
+
+`generate-check` compares it like every other generated file.

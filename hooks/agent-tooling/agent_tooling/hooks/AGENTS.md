@@ -12,7 +12,7 @@
 - `../notify/` — 端末種別ごとの通知（音・視覚通知）。アダプタから呼ぶ共通処理で、約束事は [../notify/AGENTS.md](../notify/AGENTS.md)
 - `build/` — 相対 import を 1 ファイルへインライン化するビルダー
 
-`generated/` は生成物。手編集しない。ソースまたは `.claude/rules/` を変えたら `just --justfile agent-compat/hooks/agent-tooling/justfile generate`（lefthook も同じ入力変更で再生成する）。`nested_agents_md` は `AGENTS.md` だけを読み、`scoped_rules` は `.claude/rules/**/*.md` だけを読む。入力を相互に fallback させない。`agent_sessions` はファイルを読まず、開始/終了/CWD変更を `core/sessions.py` のレジストリ（env `AGENT_SESSIONS_DIR`、既定はユーザー単位）へ適用するだけで、コンテキストを注入しない。
+`generated/` は生成物。手編集しない。`generated/sourcemap.json`（配布ファイルの行範囲 → 元のソースの行、再ビルドのコマンド。形式は [generated/README.md](generated/README.md)）は skill-tools の `hooks upstream` が読む契約で、形を変えるなら `SOURCEMAP_SCHEMA_VERSION`（`schemaVersion`）を上げる。ソースまたは `.claude/rules/` を変えたら `just --justfile agent-compat/hooks/agent-tooling/justfile generate`（lefthook も同じ入力変更で再生成する）。`nested_agents_md` は `AGENTS.md` だけを読み、`scoped_rules` は `.claude/rules/**/*.md` だけを読む。入力を相互に fallback させない。`agent_sessions` はファイルを読まず、開始/終了/CWD変更を `core/sessions.py` のレジストリ（env `AGENT_SESSIONS_DIR`、既定はユーザー単位）へ適用するだけで、コンテキストを注入しない。
 
 ### エージェントを足す
 
