@@ -119,7 +119,7 @@ def format_with_ruff(*paths: Path) -> None:
         return
     targets = [str(path) for path in paths]
     for argv in (
-        ["uv", "run", "ruff", "format", *targets],
+        ["uv", "run", "--frozen", "ruff", "format", *targets],
         ["ruff", "format", *targets],
     ):
         try:

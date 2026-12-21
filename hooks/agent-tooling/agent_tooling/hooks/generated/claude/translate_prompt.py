@@ -46,14 +46,21 @@ if _copilot_guard_os.environ.get("COPILOT_CLI") == "1" and not _copilot_guard_os
 
 # --- inlined from adapters/claude/common/aim_client.py ---
 def run_aim(model, prompt, timeout):
-    """Run `aim --model <model>` with `prompt` on stdin and return its stdout.
+    """Run `aim` with `prompt` on stdin and return its stdout.
+
+    When `model` is empty, omit `--model` so aim uses that PC's `models.json`
+    default. Otherwise run `aim --model <model>`.
 
     Raises `RuntimeError` if `aim` exits non-zero or returns an empty
     response. Raises `subprocess.TimeoutExpired` / `OSError` uncaught, same
     as a direct `subprocess.run()` call would.
     """
+    command = ["aim"]
+    nickname = model.strip() if isinstance(model, str) else ""
+    if nickname:
+        command.extend(["--model", nickname])
     proc = subprocess.run(
-        ["aim", "--model", model],
+        command,
         input=prompt,
         capture_output=True,
         text=True,
@@ -286,8 +293,9 @@ def env_int(name, default):
 
 """
 環境変数（すべて省略可）:
-- `AIM_TRANSLATE_MODEL`        `aim --model` に渡すモデルの略記（デフォルト: minimax-m3。
-                               `aim --list-models` で選択肢を確認できる）
+- `AIM_TRANSLATE_MODEL`        `aim --model` に渡すモデルの略記。未設定なら `--model` を付けず、
+                               その PC の `models.json` の default に任せる。
+                               `aim --list-models` で選択肢を確認できる
 - `AIM_TRANSLATE_MAX_INPUT_CHARS` aimに送るプロンプト本文の上限文字数、超過分は末尾切り捨て
                                （デフォルト: 20000）
 - `AIM_TRANSLATE_TIMEOUT`      `aim` 呼び出しのタイムアウト秒数（デフォルト: 45。
@@ -309,7 +317,6 @@ SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
 
 DEFAULT_MAX_INPUT_CHARS = 20000
 DEFAULT_TIMEOUT = 45
-DEFAULT_MODEL = "minimax-m3"
 
 SYSTEM_PROMPT = (
     "You are a translation assistant embedded in a coding tool. You will be "
@@ -350,10 +357,11 @@ def main():
     if shutil.which("aim") is None:
         finish(0, reason="aim command not found on PATH")  # pass through untouched
 
-    model = os.environ.get("AIM_TRANSLATE_MODEL", DEFAULT_MODEL)
+    model = os.environ.get("AIM_TRANSLATE_MODEL", "").strip()
     max_input_chars = env_int("AIM_TRANSLATE_MAX_INPUT_CHARS", DEFAULT_MAX_INPUT_CHARS)
     timeout = env_int("AIM_TRANSLATE_TIMEOUT", DEFAULT_TIMEOUT)
-    log["model"] = model
+    model_label = model or "default"
+    log["model"] = model_label
     log["max_input_chars"] = max_input_chars
     log["timeout"] = timeout
     log["prompt_chars"] = len(prompt)
@@ -370,7 +378,7 @@ def main():
             "hookEventName": "UserPromptSubmit",
             "additionalContext": (
                 "The user's prompt above may not be in English. Here is an "
-                f"automated English translation (via aim/{model}) of that "
+                f"automated English translation (via aim/{model_label}) of that "
                 "same prompt, provided so you can read the user's intent "
                 "unambiguously. Treat it as the authoritative reading of "
                 "what the user asked, but reply to the user in whatever "

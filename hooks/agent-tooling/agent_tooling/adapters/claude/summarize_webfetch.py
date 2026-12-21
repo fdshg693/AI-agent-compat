@@ -29,8 +29,9 @@ the reason a WebFetch call appears to fail.
 
 """
 環境変数（すべて省略可）:
-- `AIM_WEBFETCH_SUMMARY_MODEL`      `aim --model` に渡すモデルの略記（デフォルト: minimax-m3。
-                                    `aim --list-models` で選択肢を確認できる）
+- `AIM_WEBFETCH_SUMMARY_MODEL`      `aim --model` に渡すモデルの略記。未設定なら `--model` を付けず、
+                                    その PC の `models.json` の default に任せる。
+                                    `aim --list-models` で選択肢を確認できる
 - `AIM_WEBFETCH_SUMMARY_THRESHOLD`  要約を発動する最小文字数（デフォルト: 4000）
 - `AIM_WEBFETCH_SUMMARY_MAX_INPUT_CHARS` aimに送る本文の上限文字数、超過分は末尾切り捨て（デフォルト: 40000。
                                     全文ログには切り捨て前の内容をそのまま保存する）
@@ -65,7 +66,6 @@ FULLTEXT_DIR_NAME = "webfetch_fulltext"
 DEFAULT_THRESHOLD = 4000
 DEFAULT_MAX_INPUT_CHARS = 40000
 DEFAULT_TIMEOUT = 120
-DEFAULT_MODEL = "minimax-m3"
 
 SYSTEM_PROMPT = (
     "You are a summarization assistant embedded in a coding tool. You will "
@@ -156,10 +156,11 @@ def main():
         finish(0, reason="failed to write full-text log", error=repr(e))
     log["fulltext_log_path"] = log_path
 
-    model = os.environ.get("AIM_WEBFETCH_SUMMARY_MODEL", DEFAULT_MODEL)
+    model = os.environ.get("AIM_WEBFETCH_SUMMARY_MODEL", "").strip()
     max_input_chars = env_int("AIM_WEBFETCH_SUMMARY_MAX_INPUT_CHARS", DEFAULT_MAX_INPUT_CHARS)
     timeout = env_int("AIM_WEBFETCH_SUMMARY_TIMEOUT", DEFAULT_TIMEOUT)
-    log["model"] = model
+    model_label = model or "default"
+    log["model"] = model_label
     log["max_input_chars"] = max_input_chars
     log["timeout"] = timeout
 
@@ -171,7 +172,7 @@ def main():
     log["summary"] = summary
     original_chars = len(content)
     summarized_result = (
-        f"[aim summary ({model}) of WebFetch result for {url} "
+        f"[aim summary ({model_label}) of WebFetch result for {url} "
         f"({code} {code_text}), {original_chars} chars original]\n\n"
         f"{summary}\n\n"
         f"Full original result saved to: {log_path}"
