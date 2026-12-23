@@ -1078,42 +1078,42 @@ def _repo_tool_keys(package_root: Path) -> set[str] | None:
     return set((data.get("tools") or {}).keys())
 
 
-def validate_specs(
-    specs: dict[str, HookSpec], entries: tuple[Entry, ...], package_root: Path
-) -> dict[tuple[str, str], ScriptMetadata | None]:
-    """Cross-check hook.yaml against ENTRIES; return each entry's PEP 723 metadata."""
+def _agents_by_hook(entries: tuple[Entry, ...]) -> dict[str, set[str]]:
+    """Group the agents named in ENTRIES by hook id."""
     by_hook: dict[str, set[str]] = {}
     for entry in entries:
         agent, hook_id = entry.key
         if agent not in AGENTS or not hook_id:
             raise InlineError(f"ENTRIES name must be '<agent>:<hook id>': {entry.name}")
         by_hook.setdefault(hook_id, set()).add(agent)
-    missing_yaml = sorted(set(by_hook) - set(specs))
-    if missing_yaml:
-        raise InlineError(
-            f"ENTRIES has no {SCENARIOS_DIR}/<id>/hook.yaml for: {', '.join(missing_yaml)}"
-        )
-    missing_entries = sorted(set(specs) - set(by_hook))
-    if missing_entries:
-        raise InlineError(f"hook.yaml without ENTRIES: {', '.join(missing_entries)}")
-    for hook_id, spec in specs.items():
-        if set(spec.agents) != by_hook[hook_id]:
-            raise InlineError(
-                f"{hook_id}: hook.yaml agents {sorted(spec.agents)} != "
-                f"ENTRIES agents {sorted(by_hook[hook_id])}"
-            )
-        for agent_spec in spec.agents.values():
-            for seed in agent_spec.seed_files:
-                if not (spec.directory / seed.source).is_file():
-                    raise InlineError(f"{hook_id}: missing seed source {seed.source}")
+    return by_hook
+
+
+def _check_seed_sources(hook_id: str, spec: HookSpec) -> None:
+    """Require every seed file source to exist in the scenario directory."""
+    for agent_spec in spec.agents.values():
+        for seed in agent_spec.seed_files:
+            if not (spec.directory / seed.source).is_file():
+                raise InlineError(f"{hook_id}: missing seed source {seed.source}")
+
+
+def _check_requires_tools(specs: dict[str, HookSpec], package_root: Path) -> None:
+    """Require every requires_tools name to be a key in repo-tools.yaml, if present."""
     tool_keys = _repo_tool_keys(package_root)
-    if tool_keys is not None:
-        for spec in specs.values():
-            unknown = sorted(set(spec.requires_tools) - tool_keys)
-            if unknown:
-                raise InlineError(
-                    f"{spec.id}: requires_tools not in repo-tools.yaml: {', '.join(unknown)}"
-                )
+    if tool_keys is None:
+        return
+    for spec in specs.values():
+        unknown = sorted(set(spec.requires_tools) - tool_keys)
+        if unknown:
+            raise InlineError(
+                f"{spec.id}: requires_tools not in repo-tools.yaml: {', '.join(unknown)}"
+            )
+
+
+def _read_entry_metadata(
+    specs: dict[str, HookSpec], entries: tuple[Entry, ...], package_root: Path
+) -> dict[tuple[str, str], ScriptMetadata | None]:
+    """Read each entry's PEP 723 metadata and check it against the entry's runner."""
     metadata: dict[tuple[str, str], ScriptMetadata | None] = {}
     for entry in entries:
         agent, hook_id = entry.key
@@ -1130,6 +1130,30 @@ def validate_specs(
             )
         metadata[entry.key] = meta
     return metadata
+
+
+def validate_specs(
+    specs: dict[str, HookSpec], entries: tuple[Entry, ...], package_root: Path
+) -> dict[tuple[str, str], ScriptMetadata | None]:
+    """Cross-check hook.yaml against ENTRIES; return each entry's PEP 723 metadata."""
+    by_hook = _agents_by_hook(entries)
+    missing_yaml = sorted(set(by_hook) - set(specs))
+    if missing_yaml:
+        raise InlineError(
+            f"ENTRIES has no {SCENARIOS_DIR}/<id>/hook.yaml for: {', '.join(missing_yaml)}"
+        )
+    missing_entries = sorted(set(specs) - set(by_hook))
+    if missing_entries:
+        raise InlineError(f"hook.yaml without ENTRIES: {', '.join(missing_entries)}")
+    for hook_id, spec in specs.items():
+        if set(spec.agents) != by_hook[hook_id]:
+            raise InlineError(
+                f"{hook_id}: hook.yaml agents {sorted(spec.agents)} != "
+                f"ENTRIES agents {sorted(by_hook[hook_id])}"
+            )
+        _check_seed_sources(hook_id, spec)
+    _check_requires_tools(specs, package_root)
+    return _read_entry_metadata(specs, entries, package_root)
 
 
 def _allowed_imports(spec: AgentSpec, meta: ScriptMetadata | None) -> frozenset[str]:
