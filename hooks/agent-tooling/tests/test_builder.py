@@ -385,6 +385,89 @@ def test_build_all_writes_catalog_and_seed(tmp_path: Path):
         build_all(check=True, hooks_root=root, entries=entries)
 
 
+def test_build_all_keeps_readme_and_pycache_in_generated(tmp_path: Path):
+    root, entries = _demo_package(tmp_path)
+    build_all(hooks_root=root, entries=entries)
+    generated = root / "hooks" / "generated"
+    kept = (generated / "README.md", generated / "claude" / "__pycache__" / "demo.pyc")
+    for path in kept:
+        _write(path, "keep\n")
+    build_all(check=True, hooks_root=root, entries=entries)
+    build_all(hooks_root=root, entries=entries)
+    assert [path.read_text(encoding="utf-8") for path in kept] == ["keep\n", "keep\n"]
+
+
+def test_build_all_check_reports_stale_file_and_generate_removes_it(tmp_path: Path):
+    root, entries = _demo_package(tmp_path)
+    build_all(hooks_root=root, entries=entries)
+    first = root / "hooks" / "generated" / "a_old.py"
+    second = root / "hooks" / "generated" / "claude" / "old.py"
+    _write(second, "old\n")
+    _write(first, "old\n")
+    with pytest.raises(InlineError) as excinfo:
+        build_all(check=True, hooks_root=root, entries=entries)
+    assert str(excinfo.value) == "stale generated file: hooks/generated/a_old.py"
+    assert first.is_file() and second.is_file()
+    written = build_all(hooks_root=root, entries=entries)
+    assert not first.exists() and not second.exists()
+    base = root.resolve()
+    assert [path.resolve().relative_to(base).as_posix() for path in written] == [
+        "hooks/generated/claude/demo.py",
+        "hooks/generated/kilo/demo.py",
+        "hooks/generated/kilo/demo.ts",
+        "hooks/generated/claude/seed/demo/config/demo.yaml",
+        "hooks/generated/catalog.json",
+        "hooks/generated/sourcemap.json",
+    ]
+
+
+def test_build_all_checks_contract_before_writing_output(tmp_path: Path):
+    # A single-quoted docstring is copied as is and fails the triple-quote contract.
+    body = '#!/usr/bin/env python3\n"claude demo"\n\nVALUE = 1\n'
+    root, entries = _demo_package(tmp_path, entry_body=body)
+    with pytest.raises(InlineError, match="must be followed by the entry docstring"):
+        build_all(hooks_root=root, entries=entries)
+    assert not (root / entries[0].output).exists()
+
+
+def test_build_all_checks_contract_again_after_formatting(tmp_path: Path, monkeypatch):
+    root, entries = _demo_package(tmp_path)
+
+    def breaking_formatter(argv, **kwargs):
+        for target in argv[argv.index("format") + 1 :]:
+            Path(target).write_text("VALUE = 1\n", encoding="utf-8")
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    monkeypatch.setattr(subprocess, "run", breaking_formatter)
+    with pytest.raises(InlineError) as excinfo:
+        build_all(hooks_root=root, entries=entries)
+    assert str(excinfo.value) == "complete file must start with python3 shebang"
+    assert not (root / SOURCEMAP_OUTPUT).exists()
+
+
+def test_build_all_check_reports_output_drift_and_removes_tmp_files(tmp_path: Path):
+    root, entries = _demo_package(tmp_path)
+    build_all(hooks_root=root, entries=entries)
+    output = root / entries[0].output
+    output.write_text("drift\n", encoding="utf-8")
+    with pytest.raises(InlineError) as excinfo:
+        build_all(check=True, hooks_root=root, entries=entries)
+    assert str(excinfo.value) == "complete drift: hooks/generated/claude/demo.py"
+    assert output.read_text(encoding="utf-8") == "drift\n"
+    assert list((root / "hooks" / "generated").rglob("*.checktmp")) == []
+
+
+def test_build_all_check_reports_missing_output(tmp_path: Path):
+    root, entries = _demo_package(tmp_path)
+    build_all(hooks_root=root, entries=entries)
+    output = (root / entries[0].output).resolve()
+    output.unlink()
+    with pytest.raises(InlineError) as excinfo:
+        build_all(check=True, hooks_root=root, entries=entries)
+    assert str(excinfo.value) == f"missing generated file: {output}"
+    assert not output.exists()
+
+
 def test_build_all_rejects_entries_that_disagree_with_hook_yaml(tmp_path: Path):
     root, entries = _demo_package(tmp_path)
     extra_agent = Entry(
