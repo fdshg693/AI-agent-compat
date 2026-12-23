@@ -1312,18 +1312,8 @@ def assert_complete_contract(text: str) -> None:
                     raise InlineError("agent_tooling import left in complete file")
 
 
-def build_all(
-    *,
-    check: bool = False,
-    hooks_root: Path | None = None,
-    entries: tuple[Entry, ...] | None = None,
-) -> list[Path]:
-    root = hooks_root or PACKAGE_ROOT
-    entries = ENTRIES if entries is None else entries
-    specs = load_hook_specs(root)
-    metadata = validate_specs(specs, entries, root)
-    seeds = seed_outputs(specs)
-    written: list[Path] = []
+def _generated_manifest(entries: tuple[Entry, ...], seeds: list[tuple[Path, str]]) -> set[str]:
+    """Package-relative paths that may exist under generated/ after a build."""
     manifest = {Path(entry.output).as_posix() for entry in entries}
     manifest.update(
         Path(destination).as_posix() for entry in entries for _, destination in entry.copies
@@ -1331,6 +1321,11 @@ def build_all(
     manifest.update(dest for _, dest in seeds)
     manifest.add(CATALOG_OUTPUT)
     manifest.add(SOURCEMAP_OUTPUT)
+    return manifest
+
+
+def _remove_stale_generated(root: Path, manifest: set[str], *, check: bool) -> None:
+    """Delete files under generated/ that are not in the manifest; with check, fail instead."""
     generated_root = root / GENERATED_DIR
     actual = (
         {
@@ -1347,40 +1342,50 @@ def build_all(
             raise InlineError(f"stale generated file: {stale[0]}")
         for relative in stale:
             (root / relative).unlink()
-    outputs: list[Path] = []
-    rendered: dict[Path, tuple[str, list[Origin]]] = {}
-    sourcemap: dict[str, list[dict]] = {}
-    for entry in entries:
-        agent, hook_id = entry.key
-        source = (root / entry.source).resolve()
-        output = (root / entry.output).resolve()
-        allowed = _allowed_imports(specs[hook_id].agents[agent], metadata[entry.key])
-        text, origins = render_mapped(
-            source, root, allowed, copilot_guard=_needs_copilot_guard(entry)
-        )
-        assert_complete_contract(text)
-        if check and not output.is_file():
-            raise InlineError(f"missing generated file: {output}")
-        write_unformatted(text, _checktmp(output) if check else output)
-        outputs.append(output)
-        rendered[output] = (text, origins)
-        written.append(output)
-        written.extend(copy_sidecars(entry, root, check=check))
-        for src_rel, dest_rel in entry.copies:
-            segments = whole_file_segments((root / src_rel).read_bytes(), "copy", src_rel)
-            if segments is not None:
-                sourcemap[_generated_rel(dest_rel)] = segments
+
+
+def _render_entry(
+    entry: Entry, root: Path, allowed: frozenset[str], *, check: bool
+) -> tuple[Path, str, list[Origin]]:
+    """Render one entry and write it unformatted (to the .checktmp file with check)."""
+    source = (root / entry.source).resolve()
+    output = (root / entry.output).resolve()
+    text, origins = render_mapped(source, root, allowed, copilot_guard=_needs_copilot_guard(entry))
+    assert_complete_contract(text)
+    if check and not output.is_file():
+        raise InlineError(f"missing generated file: {output}")
+    write_unformatted(text, _checktmp(output) if check else output)
+    return output, text, origins
+
+
+def _sidecar_segments(entry: Entry, root: Path) -> dict[str, list[dict]]:
+    """Sourcemap records for the files copied verbatim with an entry."""
+    records: dict[str, list[dict]] = {}
+    for src_rel, dest_rel in entry.copies:
+        segments = whole_file_segments((root / src_rel).read_bytes(), "copy", src_rel)
+        if segments is not None:
+            records[_generated_rel(dest_rel)] = segments
+    return records
+
+
+def _sync_seeds(
+    seeds: list[tuple[Path, str]], root: Path, *, check: bool
+) -> tuple[list[Path], dict[str, list[dict]]]:
+    """Write or check every seed file; return the paths and their sourcemap records."""
+    paths: list[Path] = []
+    records: dict[str, list[dict]] = {}
     for source, dest in seeds:
         data = source.read_bytes()
-        written.append(_write_or_check_bytes(data, root / dest, dest, check=check))
+        paths.append(_write_or_check_bytes(data, root / dest, dest, check=check))
         source_rel = source.resolve().relative_to(root.resolve()).as_posix()
         segments = whole_file_segments(data, "seed", source_rel)
         if segments is not None:
-            sourcemap[_generated_rel(dest)] = segments
-    catalog = render_catalog(specs, entries, metadata).encode("utf-8")
-    written.append(
-        _write_or_check_bytes(catalog, root / CATALOG_OUTPUT, CATALOG_OUTPUT, check=check)
-    )
+            records[_generated_rel(dest)] = segments
+    return paths, records
+
+
+def _format_outputs(outputs: list[Path], root: Path, *, check: bool) -> dict[Path, str]:
+    """Format the rendered outputs and return their text; with check, compare instead."""
     formatted: dict[Path, str] = {}
     if check:
         tmps = [_checktmp(output) for output in outputs]
@@ -1400,6 +1405,42 @@ def build_all(
             text = output.read_text(encoding="utf-8")
             assert_complete_contract(text)
             formatted[output] = text
+    return formatted
+
+
+def build_all(
+    *,
+    check: bool = False,
+    hooks_root: Path | None = None,
+    entries: tuple[Entry, ...] | None = None,
+) -> list[Path]:
+    root = hooks_root or PACKAGE_ROOT
+    entries = ENTRIES if entries is None else entries
+    specs = load_hook_specs(root)
+    metadata = validate_specs(specs, entries, root)
+    seeds = seed_outputs(specs)
+    _remove_stale_generated(root, _generated_manifest(entries, seeds), check=check)
+    written: list[Path] = []
+    outputs: list[Path] = []
+    rendered: dict[Path, tuple[str, list[Origin]]] = {}
+    sourcemap: dict[str, list[dict]] = {}
+    for entry in entries:
+        agent, hook_id = entry.key
+        allowed = _allowed_imports(specs[hook_id].agents[agent], metadata[entry.key])
+        output, text, origins = _render_entry(entry, root, allowed, check=check)
+        outputs.append(output)
+        rendered[output] = (text, origins)
+        written.append(output)
+        written.extend(copy_sidecars(entry, root, check=check))
+        sourcemap.update(_sidecar_segments(entry, root))
+    seed_paths, seed_segments = _sync_seeds(seeds, root, check=check)
+    written.extend(seed_paths)
+    sourcemap.update(seed_segments)
+    catalog = render_catalog(specs, entries, metadata).encode("utf-8")
+    written.append(
+        _write_or_check_bytes(catalog, root / CATALOG_OUTPUT, CATALOG_OUTPUT, check=check)
+    )
+    formatted = _format_outputs(outputs, root, check=check)
     for output in outputs:
         unformatted, origins = rendered[output]
         rel = _generated_rel(output.relative_to(root.resolve()).as_posix())
