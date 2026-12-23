@@ -456,7 +456,13 @@ def parse_rule(
 __all__ = ["MatchedRule", "Rule", "RuleOrigin", "RuleValidationError", "parse_rule"]
 
 # --- inlined from hooks/scenarios/scoped_rules/discovery.py ---
-__all__ = ["compile_file_regexes", "discover_scoped_rules", "match_path", "validate_rules"]
+__all__ = [
+    "compile_file_regexes",
+    "discover_scoped_rules",
+    "match_path",
+    "rule_paths",
+    "validate_rules",
+]
 
 
 def _compile_regexes(file_regexes: tuple[str, ...]) -> tuple[re.Pattern[str], ...]:
@@ -476,7 +482,8 @@ def compile_file_regexes(file_regexes: tuple[str, ...]) -> tuple[re.Pattern[str]
     return _compile_regexes(file_regexes)
 
 
-def _rule_paths(root: Path) -> list[Path]:
+def rule_paths(root: Path) -> list[Path]:
+    """List the Claude Rule files under ``root`` in repository-relative POSIX path order."""
     directory = root / RULES_DIRECTORY
     if not directory.is_dir():
         return []
@@ -513,7 +520,7 @@ def discover_scoped_rules(
 
     cache_path, emitted = load_emitted(session_id, cache_name)
     found: list[MatchedRule] = []
-    for path in _rule_paths(root):
+    for path in rule_paths(root):
         rule = parse_rule(path, root)
         origins: list[RuleOrigin] = []
         matchers = [(pattern, glob_regex(pattern)) for pattern in rule.paths]
@@ -548,7 +555,7 @@ def discover_scoped_rules(
 def validate_rules(root: Path) -> list:
     """Validate every Rule file, raising one error that names all failures."""
     errors = []
-    for path in _rule_paths(Path(root).resolve()):
+    for path in rule_paths(Path(root).resolve()):
         try:
             parse_rule(path, Path(root).resolve())
         except RuleValidationError as exc:
@@ -557,7 +564,7 @@ def validate_rules(root: Path) -> list:
         raise RuleValidationError("\n".join(errors))
     return [
         path.relative_to(Path(root).resolve()).as_posix()
-        for path in _rule_paths(Path(root).resolve())
+        for path in rule_paths(Path(root).resolve())
     ]
 
 

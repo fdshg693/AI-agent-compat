@@ -751,21 +751,21 @@
         },
         {
           "start": 580,
-          "end": 682,
+          "end": 689,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/discovery.py",
           "sourceStart": 15,
-          "sourceEnd": 117
+          "sourceEnd": 124
         },
         {
-          "start": 683,
-          "end": 685,
+          "start": 690,
+          "end": 692,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 686,
-          "end": 779,
+          "start": 693,
+          "end": 786,
           "kind": "adapter",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/antigravity/scoped_rules.py",
           "sourceStart": 16,
@@ -2227,49 +2227,49 @@
         },
         {
           "start": 459,
-          "end": 561,
+          "end": 568,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/discovery.py",
           "sourceStart": 15,
-          "sourceEnd": 117
+          "sourceEnd": 124
         },
         {
-          "start": 562,
-          "end": 564,
+          "start": 569,
+          "end": 571,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 565,
-          "end": 598,
+          "start": 572,
+          "end": 605,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/common/rule_context.py",
           "sourceStart": 14,
           "sourceEnd": 47
         },
         {
-          "start": 599,
-          "end": 601,
+          "start": 606,
+          "end": 608,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 602,
-          "end": 728,
+          "start": 609,
+          "end": 735,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/bash.py",
           "sourceStart": 8,
           "sourceEnd": 134
         },
         {
-          "start": 729,
-          "end": 731,
+          "start": 736,
+          "end": 738,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 732,
-          "end": 742,
+          "start": 739,
+          "end": 749,
           "kind": "adapter",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/scoped_rules.py",
           "sourceStart": 12,
@@ -4122,49 +4122,49 @@
         },
         {
           "start": 451,
-          "end": 553,
+          "end": 560,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/discovery.py",
           "sourceStart": 15,
-          "sourceEnd": 117
+          "sourceEnd": 124
         },
         {
-          "start": 554,
-          "end": 556,
+          "start": 561,
+          "end": 563,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 557,
-          "end": 590,
+          "start": 564,
+          "end": 597,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/common/rule_context.py",
           "sourceStart": 14,
           "sourceEnd": 47
         },
         {
-          "start": 591,
-          "end": 593,
+          "start": 598,
+          "end": 600,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 594,
-          "end": 720,
+          "start": 601,
+          "end": 727,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/bash.py",
           "sourceStart": 8,
           "sourceEnd": 134
         },
         {
-          "start": 721,
-          "end": 723,
+          "start": 728,
+          "end": 730,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 724,
-          "end": 736,
+          "start": 731,
+          "end": 743,
           "kind": "adapter",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/codex/scoped_rules.py",
           "sourceStart": 12,
@@ -4955,21 +4955,21 @@
         },
         {
           "start": 580,
-          "end": 682,
+          "end": 689,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/discovery.py",
           "sourceStart": 15,
-          "sourceEnd": 117
+          "sourceEnd": 124
         },
         {
-          "start": 683,
-          "end": 685,
+          "start": 690,
+          "end": 692,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 686,
-          "end": 735,
+          "start": 693,
+          "end": 742,
           "kind": "adapter",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/cursor/scoped_rules.py",
           "sourceStart": 15,
@@ -5762,49 +5762,49 @@
         },
         {
           "start": 451,
-          "end": 553,
+          "end": 560,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/scoped_rules/discovery.py",
           "sourceStart": 15,
-          "sourceEnd": 117
+          "sourceEnd": 124
         },
         {
-          "start": 554,
-          "end": 556,
+          "start": 561,
+          "end": 563,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 557,
-          "end": 590,
+          "start": 564,
+          "end": 597,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/common/rule_context.py",
           "sourceStart": 14,
           "sourceEnd": 47
         },
         {
-          "start": 591,
-          "end": 593,
+          "start": 598,
+          "end": 600,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 594,
-          "end": 720,
+          "start": 601,
+          "end": 727,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/bash.py",
           "sourceStart": 8,
           "sourceEnd": 134
         },
         {
-          "start": 721,
-          "end": 723,
+          "start": 728,
+          "end": 730,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 724,
-          "end": 755,
+          "start": 731,
+          "end": 762,
           "kind": "adapter",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/scoped_rules.py",
           "sourceStart": 17,
