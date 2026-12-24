@@ -801,3 +801,75 @@ def test_map_formatted_pairs_blank_lines_and_marks_rewrites():
 
 
 PREFIX = "agent-compat/hooks/agent-tooling/agent_tooling/"
+
+
+CONTRACT_HEAD = '#!/usr/bin/env python3\n"""Doc."""\n'
+NO_SHEBANG = "complete file must start with python3 shebang"
+UNTERMINATED = "unterminated PEP 723 block after shebang"
+NO_DOCSTRING = "shebang (then an optional PEP 723 block) must be followed by the entry docstring"
+RELATIVE_LEFT = "relative import left in complete file"
+FROM_LEFT = "agent_tooling.* import left in complete file"
+IMPORT_LEFT = "agent_tooling import left in complete file"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        CONTRACT_HEAD,
+        "#!/usr/bin/env python3\n'''Doc.'''\n",
+        '#!/usr/bin/env python3\n\n\n"""Doc."""\n',
+        '#!/usr/bin/env python3\n# /// script\n# ///\n"""Doc."""\n',
+        '#!/usr/bin/env python3\n\n# /// script\n# dependencies = []\n# ///\n\n\n"""Doc."""\n',
+        CONTRACT_HEAD + "import os\nfrom pathlib import Path\n",
+        CONTRACT_HEAD + "from hooks.core import x\nimport hooks.core\n",
+        CONTRACT_HEAD + "import agent_tooling_extra\nfrom agent_tooling_extra import x\n",
+        CONTRACT_HEAD + "import os.agent_tooling\nfrom os.agent_tooling import x\n",
+    ],
+)
+def test_complete_contract_accepts(text: str):
+    assert assert_complete_contract(text) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("", NO_SHEBANG),
+        ("#!/usr/bin/env python3", NO_SHEBANG),
+        ('#!/usr/bin/env python\n"""Doc."""\n', NO_SHEBANG),
+        ('"""Doc."""\n', NO_SHEBANG),
+        ("#!/usr/bin/env python3\n# /// script\n# dependencies = []\n", UNTERMINATED),
+        # The block is unterminated even though a docstring and broken syntax follow.
+        ('#!/usr/bin/env python3\n# /// script\n"""Doc."""\ndef (\n', UNTERMINATED),
+        ("#!/usr/bin/env python3\n", NO_DOCSTRING),
+        ("#!/usr/bin/env python3\nimport os\n", NO_DOCSTRING),
+        ('#!/usr/bin/env python3\n# comment\n"""Doc."""\n', NO_DOCSTRING),
+        ("#!/usr/bin/env python3\n# /// script\n# ///\nimport os\n", NO_DOCSTRING),
+        ("#!/usr/bin/env python3\ndef (\n", NO_DOCSTRING),
+        (CONTRACT_HEAD + "from . import x\n", RELATIVE_LEFT),
+        (CONTRACT_HEAD + "from .. import x\n", RELATIVE_LEFT),
+        (CONTRACT_HEAD + "from .agent_tooling import x\n", RELATIVE_LEFT),
+        (CONTRACT_HEAD + "from agent_tooling import x\n", FROM_LEFT),
+        (CONTRACT_HEAD + "from agent_tooling.core.bash import x\n", FROM_LEFT),
+        (CONTRACT_HEAD + "import agent_tooling\n", IMPORT_LEFT),
+        (CONTRACT_HEAD + "import os, agent_tooling.core.bash as bash\n", IMPORT_LEFT),
+        (CONTRACT_HEAD + "def f():\n    from . import x\n", RELATIVE_LEFT),
+        (CONTRACT_HEAD + "if True:\n    import agent_tooling.core\n", IMPORT_LEFT),
+        # ast.walk is breadth-first: the shallower violation is reported first.
+        (
+            CONTRACT_HEAD + "def f():\n    from . import x\nimport agent_tooling\n",
+            IMPORT_LEFT,
+        ),
+        (CONTRACT_HEAD + "from agent_tooling import x\nfrom . import y\n", FROM_LEFT),
+    ],
+)
+def test_complete_contract_rejects(text: str, message: str):
+    with pytest.raises(InlineError) as excinfo:
+        assert_complete_contract(text)
+    assert str(excinfo.value) == message
+
+
+def test_complete_contract_propagates_syntax_error_after_header_checks():
+    with pytest.raises(SyntaxError) as excinfo:
+        assert_complete_contract(CONTRACT_HEAD + "def (\n")
+    # The whole text is parsed, so the line number counts the shebang and docstring.
+    assert excinfo.value.lineno == 3
