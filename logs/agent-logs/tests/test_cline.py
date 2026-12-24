@@ -1,6 +1,8 @@
 import builtins
 import io
 import json
+import os
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -223,3 +225,146 @@ def test_cli_end_to_end(fixture_home, capsys):
 
     assert cli.main(["sources", "--tool", "cline", "--json"]) == 0
     assert any(r["source"] == "sdk" for r in _lines(capsys.readouterr().out))
+
+
+# ------------------------------------------------------------ built on top of the fixture
+
+
+def _sdk_root(home: Path) -> Path:
+    return home / ".cline" / "data" / "sessions"
+
+
+def _legacy_base(home: Path) -> Path:
+    ext = Path("Code", "User", "globalStorage", "saoudrizwan.claude-dev")
+    return home.parent / "appdata" / ext
+
+
+def _write(path: Path, data) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
+    return path
+
+
+def _set_mtime(when: datetime, *paths: Path) -> None:
+    for p in paths:
+        os.utime(p, (when.timestamp(), when.timestamp()))
+
+
+def _totals(s):
+    return (s.tokens_in, s.tokens_out, s.tokens_cache_read, s.tokens_cache_write, s.cost)
+
+
+def test_since_skips_sdk_session_but_keeps_its_legacy_refs(fixture_home):
+    home = fixture_home("cline")
+    old, new = _utc(2026, 1, 1), _utc(2026, 6, 1)
+    for d in _sdk_root(home).iterdir():
+        _set_mtime(old, *d.iterdir())
+    tasks = _legacy_base(home) / "tasks"
+    for d in tasks.iterdir():
+        _set_mtime(new, *d.iterdir())
+
+    ids = {s.id for s in ClineAdapter().iter_sessions(Filters(since=_utc(2026, 3, 1)))}
+    assert A not in ids and SUB not in ids  # the SDK sessions are skipped by mtime
+    assert LEGACY in ids  # an unrelated legacy task of the same age is listed
+    assert MIGRATED not in ids and VIA_META not in ids  # the migrated ones do not come back
+
+
+def test_since_skips_extra_messages_with_their_parent(fixture_home):
+    home = fixture_home("cline")
+    d = _sdk_root(home) / A
+    extra = _write(d / "helper.messages.json", {"messages": [{"role": "user", "content": "hi"}]})
+    s = {s.id: s for s in ClineAdapter().iter_sessions(Filters())}["helper"]
+    assert (s.source, s.parent_id, s.message_count) == ("subagent", A, 1)
+
+    _set_mtime(_utc(2026, 1, 1), *(p for p in d.iterdir() if p != extra))
+    ids = {s.id for s in ClineAdapter().iter_sessions(Filters(since=_utc(2026, 3, 1)))}
+    assert A not in ids and "helper" not in ids
+
+
+def test_broken_sdk_messages(fixture_home):
+    home = fixture_home("cline")
+    root = _sdk_root(home)
+    usage = {"inputTokens": 5, "outputTokens": 6, "totalCost": 0.1}
+    with_meta = _write(root / "s_meta" / "s_meta.messages.json", "{broken")
+    _write(root / "s_meta" / "s_meta.json", {"prompt": "Broken", "metadata": {"usage": usage}})
+    row_only = _write(root / "s_row" / "s_row.messages.json", "{broken")
+    neither = _write(root / "s_none" / "s_none.messages.json", "{broken")
+    conn = sqlite3.connect(root.parent / "db" / "sessions.db")
+    conn.execute("INSERT INTO sessions (session_id, prompt) VALUES ('s_row', 'Row')")
+    conn.commit()
+    conn.close()
+
+    a, ss = _sessions()
+    s = ss["s_meta"]
+    assert s.title == "Broken"
+    assert (s.message_count, s.tool_call_count) == (None, None)
+    assert _totals(s) == (None,) * 5  # the recorded usage is not used either
+    assert "s_row" not in ss and "s_none" not in ss
+    assert sorted(a.warnings) == sorted(
+        f"cline: {p}: unreadable JSON" for p in (with_meta, row_only, neither)
+    )
+
+
+def test_broken_legacy_messages(fixture_home):
+    home = fixture_home("cline")
+    base = _legacy_base(home)
+    hist_path = base / "state" / "taskHistory.json"
+    hist = json.loads(hist_path.read_text(encoding="utf-8"))
+    hist.append(
+        {
+            "id": "1770001000000",
+            "ts": 1770001000000,
+            "task": "Broken",
+            "tokensIn": 9,
+            "tokensOut": 2,
+        }
+    )
+    _write(hist_path, hist)
+    listed = _write(base / "tasks" / "1770001000000" / "ui_messages.json", "[broken")
+    unlisted = _write(base / "tasks" / "1770002000000" / "ui_messages.json", "[broken")
+
+    a, ss = _sessions()
+    s = ss["1770001000000"]
+    assert s.title == "Broken" and s.started_at is not None
+    assert (s.message_count, s.tool_call_count) == (0, 0)
+    assert _totals(s) == (9, 2, None, None, None)
+    assert "1770002000000" not in ss
+    assert sorted(a.warnings) == sorted(f"cline: {p}: unreadable JSON" for p in (listed, unlisted))
+    assert list(a.iter_events(s)) == []
+
+
+def _legacy_shapes(home: Path, records: list[dict]):
+    tid = "1770003000000"
+    _write(_legacy_base(home) / "tasks" / tid / "ui_messages.json", records)
+    a, ss = _sessions()
+    return [(e.kind, e.role, e.tool_name, e.text) for e in a.iter_events(ss[tid])]
+
+
+def test_legacy_ask_events(fixture_home):
+    tool = json.dumps({"tool": "editedExistingFile"})
+    asks = [("tool", tool), ("command", "ls"), ("use_mcp_server", "{}"), ("followup", "Which?")]
+    records = [{"type": "ask", "ask": k, "text": t} for k, t in asks]
+    records += [{"type": "ask", "ask": k} for k in ("followup", "completion_result")]
+    records += [{"type": "ask", "ask": "plan_mode_respond", "text": ""}]
+    assert _legacy_shapes(fixture_home("cline"), records) == [
+        ("tool_call", "assistant", "editedExistingFile", tool),
+        ("tool_call", "assistant", "execute_command", "ls"),
+        ("tool_call", "assistant", "use_mcp_server", "{}"),
+        ("message", "assistant", None, "Which?"),
+        ("system", "system", None, "followup"),
+        ("system", "system", None, "completion_result"),
+        ("system", "system", None, "plan_mode_respond"),
+    ]
+
+
+def test_legacy_say_and_ask_differences(fixture_home):
+    records = [
+        {"type": "say", "say": "text", "text": ""},
+        {"type": "say", "say": "completion_result"},
+        {"type": "say", "say": "mcp_server_request_started", "text": "req"},
+        {"type": "ask", "ask": "mcp_server_request_started", "text": "req"},
+    ]
+    assert _legacy_shapes(fixture_home("cline"), records) == [
+        ("tool_call", "assistant", "use_mcp_server", "req"),
+        ("system", "system", None, "req"),
+    ]
