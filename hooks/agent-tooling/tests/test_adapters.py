@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+import pytest
+
+from agent_tooling.adapters.antigravity import nested_agents_md as antigravity_nested
+from agent_tooling.adapters.claude import nested_agents_md as claude_nested
+from agent_tooling.adapters.codex import nested_agents_md as codex_nested
+from agent_tooling.adapters.cursor import nested_agents_md as cursor_nested
+from agent_tooling.adapters.kilo import nested_agents_md as kilo_nested
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "agent_tooling"
 GENERATED = PACKAGE_ROOT / "hooks" / "generated"
@@ -272,6 +282,132 @@ def test_kilo_ts_spawn_contract():
     assert "input.tool" in text
     assert "python" in text
     assert "python3" in text
+
+
+_NESTED_HEADERS = {
+    "claude": (
+        "The following AGENTS.md files apply to files you are about to read or edit but were "
+        "outside the cwd -> project-root path Claude Code loads at session start, and the "
+        "directory has no CLAUDE.md of its own:"
+    ),
+    "codex": (
+        "The following AGENTS.md files apply to files you are about to read or edit but were "
+        "outside the project-root -> initial-cwd path Codex loads automatically at session start:"
+    ),
+    "cursor": "The following nested AGENTS.md files apply to the paths just touched:",
+    "kilo": (
+        "The following nested AGENTS.md files apply to the tool call that just ran "
+        "(outside the project-root file loaded at session start):"
+    ),
+    "antigravity": (
+        "The following nested AGENTS.md files apply to paths touched since "
+        "the last model invocation:"
+    ),
+}
+_NESTED_LIMITS = {
+    "claude": (10_000, "chars"),
+    "codex": (16_000, "bytes"),
+    "cursor": (16_000, "bytes"),
+    "kilo": (16_000, "bytes"),
+    "antigravity": (16_000, "bytes"),
+}
+
+
+def _run_in_process(agent: str, repo: Path, monkeypatch, capsys) -> str:
+    """Touch a/b/c/file.py and return the injected context."""
+    target = str(repo / "a" / "b" / "c" / "file.py")
+    session = "in-process"
+
+    def feed(module, event: dict) -> dict:
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(event)))
+        assert module.main() == 0
+        return json.loads(capsys.readouterr().out)
+
+    if agent == "antigravity":
+        event = {"conversationId": session, "workspacePaths": [str(repo)]}
+        antigravity_nested.handle_pre_tool_use(
+            {**event, "toolCall": {"args": {"AbsolutePath": target}}}
+        )
+        assert json.loads(capsys.readouterr().out) == {"decision": "allow"}
+        assert antigravity_nested.handle_pre_invocation({**event, "invocationNum": 1}) == 0
+        return json.loads(capsys.readouterr().out)["injectSteps"][0]["ephemeralMessage"]
+
+    event = {"cwd": str(repo), "session_id": session, "tool_name": "Read"}
+    event["tool_input"] = {"file_path": target}
+    if agent == "claude":
+        return feed(claude_nested, event)["hookSpecificOutput"]["additionalContext"]
+    if agent == "codex":
+        return feed(codex_nested, event)["hookSpecificOutput"]["additionalContext"]
+    if agent == "cursor":
+        return feed(cursor_nested, event)["additional_context"]
+    return feed(kilo_nested, event)["additionalContext"]
+
+
+def _chain_repo(tmp_path: Path, monkeypatch, contents: list[str]) -> Path:
+    """AGENTS.md files at a/, a/b/, a/b/c/ with an isolated session cache."""
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(cache))
+    files = {"a/b/c/file.py": "x\n"}
+    # contents may name fewer files than there are directories.
+    for directory, content in zip(("a", "a/b", "a/b/c"), contents, strict=False):
+        files[f"{directory}/AGENTS.md"] = content
+    return make_repo(tmp_path, files)
+
+
+@pytest.mark.parametrize("agent", sorted(_NESTED_HEADERS))
+def test_nested_context_exact_format_and_order(agent, tmp_path: Path, monkeypatch, capsys):
+    repo = _chain_repo(tmp_path, monkeypatch, ["one", "two", "three"])
+    assert _run_in_process(agent, repo, monkeypatch, capsys) == (
+        _NESTED_HEADERS[agent] + "\n\n"
+        "a/AGENTS.md:\none\n\n"
+        "a/b/AGENTS.md:\ntwo\n\n"
+        "a/b/c/AGENTS.md:\nthree\n"
+    )
+
+
+@pytest.mark.parametrize("over", [-1, 0, 1])
+@pytest.mark.parametrize("agent", sorted(_NESTED_HEADERS))
+def test_nested_context_cumulative_limit(agent, over, tmp_path: Path, monkeypatch, capsys):
+    limit, unit = _NESTED_LIMITS[agent]
+    first = "あ" * 100
+    first_block = f"a/AGENTS.md:\n{first}\n"
+    # Multibyte text: the limit counts characters, not encoded bytes.
+    second = "い" * (limit + over - len(first_block) - len("a/b/AGENTS.md:\n\n"))
+    second_block = f"a/b/AGENTS.md:\n{second}\n"
+    assert len(first_block) + len(second_block) == limit + over
+    repo = _chain_repo(tmp_path, monkeypatch, [first, second])
+
+    note = f"(truncated: remaining AGENTS.md files omitted, over {limit} {unit})"
+    parts = [first_block, note if over > 0 else second_block]
+    assert _run_in_process(agent, repo, monkeypatch, capsys) == (
+        _NESTED_HEADERS[agent] + "\n\n" + "\n".join(parts)
+    )
+
+
+@pytest.mark.parametrize("agent", sorted(_NESTED_HEADERS))
+def test_nested_context_stops_at_first_oversized_file(agent, tmp_path: Path, monkeypatch, capsys):
+    limit, unit = _NESTED_LIMITS[agent]
+    repo = _chain_repo(tmp_path, monkeypatch, ["x" * limit, "small"])
+    assert _run_in_process(agent, repo, monkeypatch, capsys) == (
+        _NESTED_HEADERS[agent]
+        + f"\n\n(truncated: remaining AGENTS.md files omitted, over {limit} {unit})"
+    )
+
+
+def test_antigravity_handle_pre_invocation_empty_outputs(tmp_path: Path, monkeypatch, capsys):
+    repo = _chain_repo(tmp_path, monkeypatch, [])
+    event = {"conversationId": "empty", "workspacePaths": [str(repo)], "invocationNum": 1}
+
+    assert antigravity_nested.handle_pre_invocation(event) == 0
+    assert capsys.readouterr().out == "{}\n"
+
+    antigravity_nested.handle_pre_tool_use(
+        {**event, "toolCall": {"args": {"AbsolutePath": str(repo / "a/b/c/file.py")}}}
+    )
+    capsys.readouterr()
+    assert antigravity_nested.handle_pre_invocation(event) == 0
+    assert capsys.readouterr().out == "{}\n"
 
 
 def _rule_fixture(tmp_path: Path) -> Path:
