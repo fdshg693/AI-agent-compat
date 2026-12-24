@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-logs"
-version = "0.1.5"
+version = "0.1.6"
 description = "Read-only search and stats over local AI coding agent logs (Claude Code, Cursor, Cline, Kilo Code, Antigravity, Codex, GitHub Copilot)"
 requires-python = ">=3.11"
 dependencies = []

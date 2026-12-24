@@ -31,9 +31,9 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from agent_logs.adapters.base import Adapter
-from agent_logs.adapters.cline.common import load_json, loads
-from agent_logs.adapters.cline.legacy import LegacyReader
-from agent_logs.adapters.cline.sdk import SdkReader, legacy_ids
+from agent_logs.adapters.cline.common import load_json
+from agent_logs.adapters.cline.legacy import LegacyReader, read_history
+from agent_logs.adapters.cline.sdk import SdkReader, legacy_ids, row_metadata
 from agent_logs.model import Event, Filters, Session, SourceInfo
 from agent_logs.paths import home, is_link_like, list_dir, mtime
 from agent_logs.readers import read_json
@@ -105,54 +105,59 @@ class ClineAdapter(Adapter):
     # ------------------------------------------------------------ sessions
 
     def iter_sessions(self, filters: Filters) -> Iterator[Session]:
-        root = self.root()
-        db = root / "db" / "sessions.db"
+        db = self.root() / "db" / "sessions.db"
         rows = self._sdk.index_rows(db) if db.is_file() else {}
+        # Both sets are filled by the SDK passes and must be complete before the legacy pass.
         seen: set[str] = set()
         legacy_refs: set[str] = set()
+        yield from self._sdk_dir_sessions(filters, rows, seen, legacy_refs)
+        yield from self._index_only_sessions(rows, seen, legacy_refs)
+        yield from self._legacy_sessions(filters, seen, legacy_refs)
 
+    def _sdk_dir_sessions(
+        self, filters: Filters, rows: dict[str, dict], seen: set[str], legacy_refs: set[str]
+    ) -> Iterator[Session]:
         for d in self._sdk_dirs():
             sid = d.name
-            seen.add(sid)
             meta_path = d / f"{sid}.json"
             msgs_path = d / f"{sid}.messages.json"
             meta = read_json(meta_path) if meta_path.is_file() else None
             if not isinstance(meta, dict):
                 meta = None
-            md = meta.get("metadata") if meta and isinstance(meta.get("metadata"), dict) else {}
-            legacy_refs |= legacy_ids(md)
-            if filters.since:
-                m = mtime(msgs_path) or mtime(meta_path)
-                if m and m < filters.since:
-                    continue
+            # before the ``since`` check: a skipped session still hides its legacy copy
+            seen.add(sid)
+            md = meta.get("metadata") if meta else None
+            legacy_refs |= legacy_ids(md if isinstance(md, dict) else {})
+            if _older(filters, msgs_path, meta_path):
+                continue
             if meta is None and not msgs_path.is_file():
                 self.warn(f"{d}: no readable session json")
                 continue
             s = self._sdk.session(sid, meta, rows.get(sid), meta_path, msgs_path)
             if s:
                 yield s
-            for extra in list_dir(d):
-                n = extra.name
-                if n.endswith(".messages.json") and n != msgs_path.name and extra.is_file():
-                    sub = self._sdk.session(
-                        n[: -len(".messages.json")],
-                        None,
-                        None,
-                        extra,
-                        extra,
-                        parent=sid,
-                        source="subagent",
-                    )
-                    if sub:
-                        yield sub
+            yield from self._extra_sessions(d, sid, msgs_path.name)
 
-        # index rows whose directory is gone
+    def _extra_sessions(self, d: Path, parent: str, main_name: str) -> Iterator[Session]:
+        """Other ``*.messages.json`` in a session dir (subagents)."""
+        suffix = ".messages.json"
+        for p in list_dir(d):
+            if not p.name.endswith(suffix) or p.name == main_name or not p.is_file():
+                continue
+            sid = p.name[: -len(suffix)]
+            s = self._sdk.session(sid, None, None, p, p, parent=parent, source="subagent")
+            if s:
+                yield s
+
+    def _index_only_sessions(
+        self, rows: dict[str, dict], seen: set[str], legacy_refs: set[str]
+    ) -> Iterator[Session]:
+        """Index rows whose directory is gone."""
         for sid, row in rows.items():
             if sid in seen:
                 continue
             seen.add(sid)
-            md = loads(row.get("metadata_json"))
-            legacy_refs |= legacy_ids(md if isinstance(md, dict) else {})
+            legacy_refs |= legacy_ids(row_metadata(row))
             mp = Path(row["messages_path"]) if row.get("messages_path") else None
             if mp is not None and (not mp.is_file() or is_link_like(mp)):
                 mp = None
@@ -160,25 +165,21 @@ class ClineAdapter(Adapter):
             if s:
                 yield s
 
+    def _legacy_sessions(
+        self, filters: Filters, seen: set[str], legacy_refs: set[str]
+    ) -> Iterator[Session]:
         for source, tasks, hist_path in self._legacy.roots(self.root()):
             if not tasks.is_dir() and not hist_path.is_file():
                 continue
-            hist = read_json(hist_path) if hist_path.is_file() else None
-            by_id = {}
-            for h in hist if isinstance(hist, list) else []:
-                if isinstance(h, dict) and h.get("id") is not None:
-                    by_id[str(h["id"])] = h
+            history = read_history(hist_path)
             for td in self._task_dirs(tasks):
                 tid = td.name
                 if tid in seen or tid in legacy_refs:
                     continue
-                seen.add(tid)
-                ui = td / "ui_messages.json"
-                if filters.since:
-                    m = mtime(ui) or mtime(td)
-                    if m and m < filters.since:
-                        continue
-                s = self._legacy.session(tid, source, td, by_id.get(tid))
+                seen.add(tid)  # before the ``since`` check: the first location wins
+                if _older(filters, td / "ui_messages.json", td):
+                    continue
+                s = self._legacy.session(tid, source, td, history.get(tid))
                 if s:
                     yield s
 
@@ -202,3 +203,11 @@ class ClineAdapter(Adapter):
             data = load_json(Path(path), self.warn)
             if isinstance(data, list):
                 yield from self._legacy.events(data, session.id)
+
+
+def _older(filters: Filters, path: Path, fallback: Path) -> bool:
+    """True when ``filters.since`` rules the file out by its mtime."""
+    if not filters.since:
+        return False
+    m = mtime(path) or mtime(fallback)
+    return bool(m and m < filters.since)

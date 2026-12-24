@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from agent_logs.model import Event, Session
 from agent_logs.paths import is_link_like
 from agent_logs.readers import read_json
 
 _SECRET_NAMES = {"secrets.json", "providers.json", "globalState.json"}
 _TITLE_LEN = 80
-TOK_KEYS = ("tokens_in", "tokens_out", "tokens_cache_read", "tokens_cache_write")
+_SUM_KEYS = ("tokens_in", "tokens_out", "tokens_cache_read", "tokens_cache_write", "cost")
 
 
 def load_json(path: Path, warn: Callable[[str], None]) -> Any:
@@ -64,3 +66,43 @@ def uncached(total, cache_read) -> int | None:
 
 def to_float(v) -> float | None:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+@dataclass
+class EventTally:
+    messages: int = 0
+    tool_calls: int = 0
+    model: str | None = None  # first model recorded on an event
+    title: str | None = None  # from the first user message that has text
+    sums: dict[str, Any] = field(default_factory=lambda: dict.fromkeys(_SUM_KEYS))
+
+    def add(self, ev: Event) -> None:
+        if ev.kind == "message" and ev.role in ("user", "assistant"):
+            self.messages += 1
+            if self.title is None and ev.role == "user":
+                self.title = title_of(ev.text)
+        elif ev.kind == "tool_call":
+            self.tool_calls += 1
+        self.model = self.model or ev.model
+        for k in _SUM_KEYS:
+            v = getattr(ev, k)
+            if v is not None:
+                self.sums[k] = (self.sums[k] or 0) + v
+
+
+def tally_events(session: Session, events: Iterable[Event]) -> EventTally:
+    """Set the counts and widen the time range of ``session``. The title, model and totals
+    are only returned: the two formats decide differently whether to use them."""
+    tally = EventTally()
+    for ev in events:
+        tally.add(ev)
+        if ev.ts:
+            session.started_at = min(session.started_at or ev.ts, ev.ts)
+            session.ended_at = max(session.ended_at or ev.ts, ev.ts)
+    session.message_count, session.tool_call_count = tally.messages, tally.tool_calls
+    return tally
+
+
+def set_totals(session: Session, totals: dict[str, Any]) -> None:
+    for k, v in totals.items():
+        setattr(session, k, v)

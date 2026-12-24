@@ -7,9 +7,11 @@ from pathlib import Path
 from typing import Any
 
 from agent_logs.adapters.cline.common import (
-    TOK_KEYS,
+    EventTally,
     load_json,
     loads,
+    set_totals,
+    tally_events,
     title_of,
     to_float,
     to_int,
@@ -73,10 +75,9 @@ class SdkReader:
     ) -> Session | None:
         row = row or {}
         meta = meta or {}
-        md = meta.get("metadata") if isinstance(meta.get("metadata"), dict) else None
-        if md is None:
-            md = loads(row.get("metadata_json"))
-            md = md if isinstance(md, dict) else {}
+        md = meta.get("metadata")
+        if not isinstance(md, dict):
+            md = row_metadata(row)
 
         def pick(key: str) -> Any:
             v = meta.get(key)
@@ -92,53 +93,21 @@ class SdkReader:
         s.started_at = parse_ts(pick("started_at"))
         s.ended_at = parse_ts(pick("ended_at"))
         s.model = pick("model")
-        title = md.get("title") or pick("prompt")
-        s.title = title_of(title)
+        s.title = title_of(md.get("title") or pick("prompt"))
         s.path = str(msgs_path or meta_path or "")
         s.ref = ("sdk", msgs_path)
 
-        # walk messages for counts, per-message tokens, time range
-        msgs = calls = 0
-        sums: dict[str, Any] = dict.fromkeys((*TOK_KEYS, "cost"))
+        tally = EventTally()
         if msgs_path is not None and msgs_path.is_file():
             data = load_json(msgs_path, self.warn)
             if data is None:
                 return s if meta else None
-            for ev in self.events(data, sid):
-                if ev.kind == "message" and ev.role in ("user", "assistant"):
-                    msgs += 1
-                elif ev.kind == "tool_call":
-                    calls += 1
-                if ev.model and not s.model:
-                    s.model = ev.model
-                for k in sums:
-                    v = getattr(ev, k)
-                    if v is not None:
-                        sums[k] = (sums[k] or 0) + v
-                if ev.ts:
-                    if s.started_at is None or ev.ts < s.started_at:
-                        s.started_at = ev.ts
-                    if s.ended_at is None or ev.ts > s.ended_at:
-                        s.ended_at = ev.ts
-            s.message_count, s.tool_call_count = msgs, calls
+            tally = tally_events(s, self.events(data, sid))
+            s.model = s.model or tally.model
 
-        usage = md.get("usage") if isinstance(md.get("usage"), dict) else None
-        recorded: dict[str, Any] = {}
-        if usage:
-            recorded = {
-                "tokens_in": uncached(usage.get("inputTokens"), usage.get("cacheReadTokens")),
-                "tokens_out": to_int(usage.get("outputTokens")),
-                "tokens_cache_read": to_int(usage.get("cacheReadTokens")),
-                "tokens_cache_write": to_int(usage.get("cacheWriteTokens")),
-                "cost": to_float(usage.get("totalCost")),
-            }
-            if recorded["cost"] is None:
-                recorded["cost"] = to_float(md.get("totalCost"))
-        chosen = sums
-        if recorded and volume(recorded) >= volume(sums):
-            chosen = recorded
-        for k, v in chosen.items():
-            setattr(s, k, v)
+        recorded = _recorded_totals(md)
+        use_recorded = recorded and volume(recorded) >= volume(tally.sums)
+        set_totals(s, recorded if use_recorded else tally.sums)
         if s.cost is None and parent is None:
             s.cost = to_float(md.get("totalCost"))
         return s
@@ -153,83 +122,106 @@ class SdkReader:
             if not isinstance(msg, dict):
                 continue
             role = msg.get("role")
-            ts = parse_ts(msg.get("ts"))
             content = msg.get("content")
             blocks = content if isinstance(content, list) else [{"type": "text", "text": content}]
-            base = dict(session_id=sid, tool=self.tool, ts=ts, raw=msg)
+            blocks = [b for b in blocks if isinstance(b, dict)]
+            base = dict(session_id=sid, tool=self.tool, ts=parse_ts(msg.get("ts")), raw=msg)
             if role == "assistant":
-                mi = msg.get("modelInfo") if isinstance(msg.get("modelInfo"), dict) else {}
-                model = mi.get("id")
-                events: list[Event] = []
-                for b in blocks:
-                    if not isinstance(b, dict):
-                        continue
-                    bt = b.get("type")
-                    eb = dict(role="assistant", model=model, **base)
-                    if bt == "text":
-                        if b.get("text"):
-                            events.append(Event(kind="message", text=text_of(b.get("text")), **eb))
-                    elif bt in ("thinking", "redacted_thinking"):
-                        events.append(
-                            Event(kind="reasoning", text=text_of(b.get("thinking")), **eb)
-                        )
-                    elif bt == "tool_use":
-                        if b.get("id") and b.get("name"):
-                            tool_names[b["id"]] = b["name"]
-                        events.append(
-                            Event(
-                                kind="tool_call",
-                                tool_name=b.get("name"),
-                                call_id=b.get("id"),
-                                text=dumps_compact(b.get("input"))
-                                if b.get("input") is not None
-                                else None,
-                                **eb,
-                            )
-                        )
-                    else:
-                        events.append(Event(kind="raw", **eb))
-                metrics = msg.get("metrics") if isinstance(msg.get("metrics"), dict) else None
                 mid = str(msg.get("id") or f"#{i}")
-                if metrics and mid not in counted:
-                    counted.add(mid)
-                    if not events:
-                        events.append(Event(kind="usage", role="assistant", model=model, **base))
-                    e = events[0]
-                    e.tokens_in = uncached(
-                        metrics.get("inputTokens"), metrics.get("cacheReadTokens")
-                    )
-                    e.tokens_out = to_int(metrics.get("outputTokens"))
-                    e.tokens_cache_read = to_int(metrics.get("cacheReadTokens"))
-                    e.tokens_cache_write = to_int(metrics.get("cacheWriteTokens"))
-                    e.cost = to_float(metrics.get("cost"))
-                yield from events
+                yield from _assistant_events(msg, blocks, base, tool_names, mid, counted)
             elif role == "user":
-                for b in blocks:
-                    if not isinstance(b, dict):
-                        continue
-                    bt = b.get("type")
-                    if bt == "text":
-                        if b.get("text"):
-                            yield Event(
-                                role="user", kind="message", text=text_of(b.get("text")), **base
-                            )
-                    elif bt == "tool_result":
-                        cid = b.get("tool_use_id")
-                        yield Event(
-                            role="tool",
-                            kind="tool_result",
-                            call_id=cid,
-                            tool_name=b.get("name") or tool_names.get(cid),
-                            text=text_of(b.get("content")),
-                            **base,
-                        )
-                    else:
-                        yield Event(role="user", kind="raw", **base)
+                yield from _user_events(blocks, base, tool_names)
             elif role == "system":
                 yield Event(role="system", kind="system", text=text_of(content), **base)
             else:
                 yield Event(kind="raw", **base)
+
+
+def _assistant_events(
+    msg: dict,
+    blocks: list[dict],
+    base: dict[str, Any],
+    tool_names: dict[str, str],
+    mid: str,
+    counted: set[str],
+) -> list[Event]:
+    """Events of one assistant message; its tokens go on the first one, once per ``mid``."""
+    mi = msg.get("modelInfo") if isinstance(msg.get("modelInfo"), dict) else {}
+    base = dict(role="assistant", model=mi.get("id"), **base)
+    events = [ev for b in blocks if (ev := _assistant_event(b, base, tool_names))]
+    metrics = msg.get("metrics")
+    if isinstance(metrics, dict) and metrics and mid not in counted:
+        counted.add(mid)
+        if not events:
+            events.append(Event(kind="usage", **base))
+        _set_metrics(events[0], metrics)
+    return events
+
+
+def _assistant_event(b: dict, base: dict[str, Any], tool_names: dict[str, str]) -> Event | None:
+    bt = b.get("type")
+    if bt == "text":
+        return Event(kind="message", text=text_of(b["text"]), **base) if b.get("text") else None
+    if bt in ("thinking", "redacted_thinking"):
+        return Event(kind="reasoning", text=text_of(b.get("thinking")), **base)
+    if bt == "tool_use":
+        call_id, name, args = b.get("id"), b.get("name"), b.get("input")
+        if call_id and name:
+            tool_names[call_id] = name
+        text = dumps_compact(args) if args is not None else None
+        return Event(kind="tool_call", tool_name=name, call_id=call_id, text=text, **base)
+    return Event(kind="raw", **base)
+
+
+def _set_metrics(ev: Event, metrics: dict) -> None:
+    ev.tokens_in = uncached(metrics.get("inputTokens"), metrics.get("cacheReadTokens"))
+    ev.tokens_out = to_int(metrics.get("outputTokens"))
+    ev.tokens_cache_read = to_int(metrics.get("cacheReadTokens"))
+    ev.tokens_cache_write = to_int(metrics.get("cacheWriteTokens"))
+    ev.cost = to_float(metrics.get("cost"))
+
+
+def _user_events(
+    blocks: list[dict], base: dict[str, Any], tool_names: dict[str, str]
+) -> Iterator[Event]:
+    for b in blocks:
+        bt = b.get("type")
+        if bt == "text":
+            if b.get("text"):
+                yield Event(role="user", kind="message", text=text_of(b["text"]), **base)
+        elif bt == "tool_result":
+            cid = b.get("tool_use_id")
+            yield Event(
+                role="tool",
+                kind="tool_result",
+                call_id=cid,
+                tool_name=b.get("name") or tool_names.get(cid),
+                text=text_of(b.get("content")),
+                **base,
+            )
+        else:
+            yield Event(role="user", kind="raw", **base)
+
+
+def _recorded_totals(md: dict) -> dict[str, Any]:
+    """Totals from ``metadata.usage``; empty when nothing is recorded."""
+    usage = md.get("usage")
+    if not isinstance(usage, dict) or not usage:
+        return {}
+    cost = to_float(usage.get("totalCost"))
+    return {
+        "tokens_in": uncached(usage.get("inputTokens"), usage.get("cacheReadTokens")),
+        "tokens_out": to_int(usage.get("outputTokens")),
+        "tokens_cache_read": to_int(usage.get("cacheReadTokens")),
+        "tokens_cache_write": to_int(usage.get("cacheWriteTokens")),
+        "cost": cost if cost is not None else to_float(md.get("totalCost")),
+    }
+
+
+def row_metadata(row: dict) -> dict:
+    """``metadata_json`` of an index row."""
+    md = loads(row.get("metadata_json"))
+    return md if isinstance(md, dict) else {}
 
 
 def legacy_ids(md: dict) -> set[str]:
