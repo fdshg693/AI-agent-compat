@@ -242,6 +242,21 @@ def ancestor_chain(root: str, target_dir: str) -> list[str]:
     return chain
 
 
+# --- inlined from core/nested_context.py ---
+def render_nested_context(found, heading, limit, unit):
+    """Render nested AGENTS.md bodies in order, stopping at the first over the limit."""
+    parts = []
+    total = 0
+    for rel, content in found:
+        block = f"{rel}:\n{content}\n"
+        if total + len(block) > limit:
+            parts.append(f"(truncated: remaining AGENTS.md files omitted, over {limit} {unit})")
+            break
+        parts.append(block)
+        total += len(block)
+    return heading + "\n\n" + "\n".join(parts)
+
+
 # --- inlined from hooks/common/cache.py ---
 def cache_path_for(session_id, cache_name):
     raw = str(session_id or "unknown")
@@ -392,20 +407,12 @@ def extract_touched_dirs(tool_name, tool_input, cwd):
 
 
 def render_additional_context(found):
-    parts = []
-    total = 0
-    for rel, content in found:
-        block = f"{rel}:\n{content}\n"
-        if total + len(block) > MAX_CONTEXT_BYTES:
-            parts.append(
-                f"(truncated: remaining AGENTS.md files omitted, over {MAX_CONTEXT_BYTES} bytes)"
-            )
-            break
-        parts.append(block)
-        total += len(block)
-    return (
+    return render_nested_context(
+        found,
         "The following nested AGENTS.md files apply to the tool call that "
-        "just ran (outside the project-root file loaded at session start):\n\n" + "\n".join(parts)
+        "just ran (outside the project-root file loaded at session start):",
+        MAX_CONTEXT_BYTES,
+        "bytes",
     )
 
 

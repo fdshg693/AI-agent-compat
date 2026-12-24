@@ -248,6 +248,21 @@ def ancestor_chain(root: str, target_dir: str) -> list[str]:
     return chain
 
 
+# --- inlined from core/nested_context.py ---
+def render_nested_context(found, heading, limit, unit):
+    """Render nested AGENTS.md bodies in order, stopping at the first over the limit."""
+    parts = []
+    total = 0
+    for rel, content in found:
+        block = f"{rel}:\n{content}\n"
+        if total + len(block) > limit:
+            parts.append(f"(truncated: remaining AGENTS.md files omitted, over {limit} {unit})")
+            break
+        parts.append(block)
+        total += len(block)
+    return heading + "\n\n" + "\n".join(parts)
+
+
 # --- inlined from hooks/common/cache.py ---
 def cache_path_for(session_id, cache_name):
     raw = str(session_id or "unknown")
@@ -361,6 +376,9 @@ CACHE_NAME = "nested-agents-md-antigravity"
 PENDING_CACHE_NAME = "nested-agents-md-antigravity-pending"
 NESTED_CANDIDATE_NAMES = ("AGENTS.md",)
 PATH_ARG_KEYS = ("AbsolutePath", "TargetFile", "Path")
+CONTEXT_HEADING = (
+    "The following nested AGENTS.md files apply to paths touched since the last model invocation:"
+)
 
 
 def _cwd_from_event(event):
@@ -410,24 +428,6 @@ def take_pending(session_id):
     return seen
 
 
-def render_ephemeral(found):
-    parts = []
-    total = 0
-    for rel, content in found:
-        block = f"{rel}:\n{content}\n"
-        if total + len(block) > MAX_CONTEXT_BYTES:
-            parts.append(
-                f"(truncated: remaining AGENTS.md files omitted, over {MAX_CONTEXT_BYTES} bytes)"
-            )
-            break
-        parts.append(block)
-        total += len(block)
-    return (
-        "The following nested AGENTS.md files apply to paths touched since "
-        "the last model invocation:\n\n" + "\n".join(parts)
-    )
-
-
 def _print(obj):
     print(json.dumps(obj))
 
@@ -463,7 +463,8 @@ def handle_pre_invocation(event):
         _print({})
         return 0
 
-    _print({"injectSteps": [{"ephemeralMessage": render_ephemeral(found)}]})
+    message = render_nested_context(found, CONTEXT_HEADING, MAX_CONTEXT_BYTES, "bytes")
+    _print({"injectSteps": [{"ephemeralMessage": message}]})
     return 0
 
 

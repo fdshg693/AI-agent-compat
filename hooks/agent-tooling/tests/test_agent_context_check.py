@@ -17,6 +17,7 @@ from agent_tooling.checks.agent_context import (
 )
 from agent_tooling.cli import main
 from agent_tooling.hooks.common.rules import RuleValidationError
+from agent_tooling.sources.claude_rules import collect_claude_rules
 
 
 def write(path: Path, text: str) -> None:
@@ -251,6 +252,130 @@ def test_explain_cli_reports_external_cwd_and_malformed_rules(tmp_path: Path, ca
     monkeypatch.chdir(nested)
     assert main(["explain", "../src/app.py"]) != 0
     assert "broken.md" in capsys.readouterr().err
+
+
+def test_collect_rules_without_changes_or_rules_directory_is_empty(tmp_path: Path):
+    repo = make_git_repo(tmp_path)
+    assert collect_claude_rules(repo, ["app.py"]) == []
+
+    write(repo / ".claude/rules/broken.md", "no frontmatter\n")
+    assert collect_claude_rules(repo, []) == []
+    assert collect_claude_rules(repo, None) == []
+
+
+def test_collect_rules_lists_files_in_posix_order_with_exact_origins(tmp_path: Path):
+    repo = make_git_repo(tmp_path)
+    write(repo / ".claude/rules/z.md", rule())
+    write(repo / ".claude/rules/a/b.md", rule("src/**"))
+    write(repo / ".claude/rules/a-b.md", rule("**/*.py", "docs/**"))
+    write(repo / ".claude/rules/unmatched.md", rule("docs/**"))
+    write(repo / ".claude/rules/notes.txt", "not a rule")
+    write(repo / ".claude/rules/folder.md/inner.txt", "not a rule")
+    (repo / ".claude/rules/dangling.md").symlink_to(repo / "missing.md")
+
+    found = collect_claude_rules(str(repo), ["src\\b.py", "src/a.py", "src/a.py"])
+
+    assert [source.as_dict() for source in found] == [
+        {
+            "kind": "claude_rule",
+            "path": ".claude/rules/a-b.md",
+            "scope": "paths",
+            "origins": [{"pattern": "**/*.py", "matched_paths": ["src/a.py", "src/b.py"]}],
+        },
+        {
+            "kind": "claude_rule",
+            "path": ".claude/rules/a/b.md",
+            "scope": "paths",
+            "origins": [{"pattern": "src/**", "matched_paths": ["src/a.py", "src/b.py"]}],
+        },
+        {
+            "kind": "claude_rule",
+            "path": ".claude/rules/z.md",
+            "scope": "always",
+            "origins": [{"pattern": "<always>", "matched_paths": ["src/a.py", "src/b.py"]}],
+        },
+    ]
+
+
+def test_collect_rules_joins_errors_in_path_order(tmp_path: Path):
+    repo = make_git_repo(tmp_path)
+    write(repo / ".claude/rules/z.md", "no frontmatter\n")
+    write(repo / ".claude/rules/m.md", rule())
+    write(repo / ".claude/rules/a.md", "---\npaths: []\n---\nbody\n")
+    rules = repo.resolve() / ".claude/rules"
+
+    with pytest.raises(RuleValidationError) as excinfo:
+        collect_claude_rules(repo, ["app.py"])
+
+    assert str(excinfo.value) == (
+        f"{(rules / 'a.md').as_posix()}: paths must contain at least one pattern\n"
+        f"{(rules / 'z.md').as_posix()}: missing YAML frontmatter"
+    )
+
+
+def test_explain_reason_for_targeted_rule_file(tmp_path: Path):
+    repo = make_git_repo(tmp_path)
+    write(repo / ".claude/rules/self.md", rule(".claude/**"))
+
+    data = agent_context.explain_context(repo, ".claude/rules/self.md").as_dict()
+
+    assert data["sources"][0]["reason"] == (
+        "matches path pattern: .claude/**; Rule file is the target"
+    )
+
+
+@pytest.mark.parametrize("name", ["external.md", "nested/external.md"])
+def test_explain_rejects_dangling_external_rule_symlink(tmp_path: Path, name: str):
+    repo = make_git_repo(tmp_path)
+    link = repo / ".claude/rules" / name
+    link.parent.mkdir(parents=True)
+    link.symlink_to(tmp_path / "missing.md")
+
+    with pytest.raises(ValueError) as excinfo:
+        agent_context.explain_context(repo, "src/app.py")
+
+    expected = repo.resolve() / ".claude" / "rules" / name
+    assert str(excinfo.value) == f"context source is outside repository: {expected}"
+
+
+def test_explain_skips_linked_rule_directories(tmp_path: Path):
+    repo = make_git_repo(tmp_path)
+    outside = tmp_path / "outside"
+    write(outside / "external.md", rule("**"))
+    rules = repo / ".claude/rules"
+    rules.mkdir(parents=True)
+    (rules / "linked.md").symlink_to(outside, target_is_directory=True)
+
+    assert agent_context.explain_context(repo, "src/app.py").sources == ()
+
+
+def test_explain_checks_target_then_rule_links_then_agents_then_rules(tmp_path: Path):
+    repo = make_git_repo(tmp_path)
+    outside = tmp_path / "outside.md"
+    write(outside, "external")
+    write(repo / ".claude/rules/broken.md", "no frontmatter\n")
+    (repo / "AGENTS.md").symlink_to(outside)
+    link = repo / ".claude/rules/external.md"
+    link.symlink_to(outside)
+
+    with pytest.raises(ValueError) as excinfo:
+        agent_context.explain_context(repo, outside)
+    assert str(excinfo.value) == f"path is outside repository: {outside}"
+
+    with pytest.raises(ValueError) as excinfo:
+        agent_context.explain_context(repo, ".claude")
+    assert str(excinfo.value) == "path must be a file, not a directory: .claude"
+
+    with pytest.raises(ValueError) as excinfo:
+        agent_context.explain_context(repo, "src/app.py")
+    assert str(excinfo.value) == (
+        f"context source is outside repository: {repo.resolve() / '.claude/rules/external.md'}"
+    )
+
+    link.unlink()
+    with pytest.raises(ValueError) as excinfo:
+        agent_context.explain_context(repo, "src/app.py")
+    assert str(excinfo.value) == "context source is outside repository: AGENTS.md"
 
 
 def test_cli_version_is_standalone(capsys, monkeypatch, tmp_path: Path):

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from agent_tooling.core.fs_links import find_files
 from agent_tooling.core.paths import normalize_repo_relative_path
+from agent_tooling.hooks.scenarios.scoped_rules.definition import RULES_DIRECTORY
 from agent_tooling.sources.agents_md import AgentsMdSource, collect_agents_md
 from agent_tooling.sources.claude_rules import ClaudeRuleSource, collect_claude_rules
 
@@ -204,7 +205,7 @@ def explain_context(
         raise ValueError(f"path must be a file, not a directory: {path}")
 
     # Rule parsing reads files, so reject external symlink sources before collection.
-    rules_dir = root / ".claude" / "rules"
+    rules_dir = root / RULES_DIRECTORY
     if rules_dir.is_dir():
         for rule_path in find_files(rules_dir, "*.md"):
             resolved = rule_path.resolve()
