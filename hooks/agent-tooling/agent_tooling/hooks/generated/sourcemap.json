@@ -329,53 +329,67 @@
         },
         {
           "start": 252,
-          "end": 274,
+          "end": 263,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/nested_context.py",
+          "sourceStart": 4,
+          "sourceEnd": 15
+        },
+        {
+          "start": 264,
+          "end": 266,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 267,
+          "end": 289,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
           "sourceStart": 10,
           "sourceEnd": 32
         },
         {
-          "start": 275,
-          "end": 277,
+          "start": 290,
+          "end": 292,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 278,
-          "end": 278,
+          "start": 293,
+          "end": 293,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/cache.py",
           "sourceStart": 5,
           "sourceEnd": 5
         },
         {
-          "start": 279,
-          "end": 280,
+          "start": 294,
+          "end": 295,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 281,
-          "end": 355,
+          "start": 296,
+          "end": 370,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/discovery.py",
           "sourceStart": 9,
           "sourceEnd": 83
         },
         {
-          "start": 356,
-          "end": 358,
+          "start": 371,
+          "end": 373,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 359,
-          "end": 496,
+          "start": 374,
+          "end": 497,
           "kind": "adapter",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/antigravity/nested_agents_md.py",
-          "sourceStart": 32,
-          "sourceEnd": 169
+          "sourceStart": 33,
+          "sourceEnd": 156
         }
       ]
     },
@@ -1594,53 +1608,67 @@
         },
         {
           "start": 257,
-          "end": 279,
+          "end": 268,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/nested_context.py",
+          "sourceStart": 4,
+          "sourceEnd": 15
+        },
+        {
+          "start": 269,
+          "end": 271,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 272,
+          "end": 294,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
           "sourceStart": 10,
           "sourceEnd": 32
         },
         {
-          "start": 280,
-          "end": 282,
+          "start": 295,
+          "end": 297,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 283,
-          "end": 283,
+          "start": 298,
+          "end": 298,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/cache.py",
           "sourceStart": 5,
           "sourceEnd": 5
         },
         {
-          "start": 284,
-          "end": 285,
+          "start": 299,
+          "end": 300,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 286,
-          "end": 360,
+          "start": 301,
+          "end": 375,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/discovery.py",
           "sourceStart": 9,
           "sourceEnd": 83
         },
         {
-          "start": 361,
-          "end": 363,
+          "start": 376,
+          "end": 378,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 364,
-          "end": 454,
+          "start": 379,
+          "end": 461,
           "kind": "adapter",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/claude/nested_agents_md.py",
-          "sourceStart": 28,
-          "sourceEnd": 118
+          "sourceStart": 29,
+          "sourceEnd": 111
         }
       ]
     },
@@ -3714,53 +3742,67 @@
         },
         {
           "start": 267,
-          "end": 289,
+          "end": 278,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/nested_context.py",
+          "sourceStart": 4,
+          "sourceEnd": 15
+        },
+        {
+          "start": 279,
+          "end": 281,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 282,
+          "end": 304,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
           "sourceStart": 10,
           "sourceEnd": 32
         },
         {
-          "start": 290,
-          "end": 292,
+          "start": 305,
+          "end": 307,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 293,
-          "end": 293,
+          "start": 308,
+          "end": 308,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/cache.py",
           "sourceStart": 5,
           "sourceEnd": 5
         },
         {
-          "start": 294,
-          "end": 295,
+          "start": 309,
+          "end": 310,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 296,
-          "end": 370,
+          "start": 311,
+          "end": 385,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/discovery.py",
           "sourceStart": 9,
           "sourceEnd": 83
         },
         {
-          "start": 371,
-          "end": 373,
+          "start": 386,
+          "end": 388,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 374,
-          "end": 469,
+          "start": 389,
+          "end": 476,
           "kind": "adapter",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/codex/nested_agents_md.py",
-          "sourceStart": 47,
-          "sourceEnd": 142
+          "sourceStart": 48,
+          "sourceEnd": 135
         }
       ]
     },
@@ -4702,53 +4744,67 @@
         },
         {
           "start": 248,
-          "end": 270,
+          "end": 259,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/nested_context.py",
+          "sourceStart": 4,
+          "sourceEnd": 15
+        },
+        {
+          "start": 260,
+          "end": 262,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 263,
+          "end": 285,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
           "sourceStart": 10,
           "sourceEnd": 32
         },
         {
-          "start": 271,
-          "end": 273,
+          "start": 286,
+          "end": 288,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 274,
-          "end": 274,
+          "start": 289,
+          "end": 289,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/cache.py",
           "sourceStart": 5,
           "sourceEnd": 5
         },
         {
-          "start": 275,
-          "end": 276,
+          "start": 290,
+          "end": 291,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 277,
-          "end": 351,
+          "start": 292,
+          "end": 366,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/discovery.py",
           "sourceStart": 9,
           "sourceEnd": 83
         },
         {
-          "start": 352,
-          "end": 354,
+          "start": 367,
+          "end": 369,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 355,
-          "end": 439,
+          "start": 370,
+          "end": 446,
           "kind": "adapter",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/cursor/nested_agents_md.py",
-          "sourceStart": 27,
-          "sourceEnd": 111
+          "sourceStart": 28,
+          "sourceEnd": 104
         }
       ]
     },
@@ -5328,53 +5384,67 @@
         },
         {
           "start": 246,
-          "end": 268,
+          "end": 257,
+          "kind": "inlined",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/nested_context.py",
+          "sourceStart": 4,
+          "sourceEnd": 15
+        },
+        {
+          "start": 258,
+          "end": 260,
+          "kind": "build",
+          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+        },
+        {
+          "start": 261,
+          "end": 283,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/common/cache.py",
           "sourceStart": 10,
           "sourceEnd": 32
         },
         {
-          "start": 269,
-          "end": 271,
+          "start": 284,
+          "end": 286,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 272,
-          "end": 272,
+          "start": 287,
+          "end": 287,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/cache.py",
           "sourceStart": 5,
           "sourceEnd": 5
         },
         {
-          "start": 273,
-          "end": 274,
+          "start": 288,
+          "end": 289,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 275,
-          "end": 349,
+          "start": 290,
+          "end": 364,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/discovery.py",
           "sourceStart": 9,
           "sourceEnd": 83
         },
         {
-          "start": 350,
-          "end": 352,
+          "start": 365,
+          "end": 367,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 353,
-          "end": 452,
+          "start": 368,
+          "end": 459,
           "kind": "adapter",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/adapters/kilo/nested_agents_md.py",
-          "sourceStart": 27,
-          "sourceEnd": 126
+          "sourceStart": 28,
+          "sourceEnd": 119
         }
       ]
     },

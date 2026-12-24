@@ -23,6 +23,7 @@ import sys
 
 from agent_tooling.core.bash import extract_bash_dirs
 from agent_tooling.core.discovery import find_repo_root
+from agent_tooling.core.nested_context import render_nested_context
 from agent_tooling.hooks.common.cache import load_cache, save_cache
 from agent_tooling.hooks.scenarios.nested_agents_md.discovery import (
     collect_nested_agents_md,
@@ -34,6 +35,9 @@ CACHE_NAME = "nested-agents-md-antigravity"
 PENDING_CACHE_NAME = "nested-agents-md-antigravity-pending"
 NESTED_CANDIDATE_NAMES = ("AGENTS.md",)
 PATH_ARG_KEYS = ("AbsolutePath", "TargetFile", "Path")
+CONTEXT_HEADING = (
+    "The following nested AGENTS.md files apply to paths touched since the last model invocation:"
+)
 
 
 def _cwd_from_event(event):
@@ -83,24 +87,6 @@ def take_pending(session_id):
     return seen
 
 
-def render_ephemeral(found):
-    parts = []
-    total = 0
-    for rel, content in found:
-        block = f"{rel}:\n{content}\n"
-        if total + len(block) > MAX_CONTEXT_BYTES:
-            parts.append(
-                f"(truncated: remaining AGENTS.md files omitted, over {MAX_CONTEXT_BYTES} bytes)"
-            )
-            break
-        parts.append(block)
-        total += len(block)
-    return (
-        "The following nested AGENTS.md files apply to paths touched since "
-        "the last model invocation:\n\n" + "\n".join(parts)
-    )
-
-
 def _print(obj):
     print(json.dumps(obj))
 
@@ -136,7 +122,8 @@ def handle_pre_invocation(event):
         _print({})
         return 0
 
-    _print({"injectSteps": [{"ephemeralMessage": render_ephemeral(found)}]})
+    message = render_nested_context(found, CONTEXT_HEADING, MAX_CONTEXT_BYTES, "bytes")
+    _print({"injectSteps": [{"ephemeralMessage": message}]})
     return 0
 
 

@@ -20,6 +20,7 @@ import sys
 
 from agent_tooling.core.bash import extract_bash_dirs
 from agent_tooling.core.discovery import ancestor_chain, find_repo_root
+from agent_tooling.core.nested_context import render_nested_context
 from agent_tooling.hooks.scenarios.nested_agents_md.discovery import (
     collect_nested_agents_md,
     extract_generic_path_dirs,
@@ -48,22 +49,14 @@ def skip_dirs_for(root, cwd, touched_dirs):
 
 
 def render_additional_context(found):
-    parts = []
-    total = 0
-    for rel, content in found:
-        block = f"{rel}:\n{content}\n"
-        if total + len(block) > MAX_CONTEXT_CHARS:
-            parts.append(
-                f"(truncated: remaining AGENTS.md files omitted, over {MAX_CONTEXT_CHARS} chars)"
-            )
-            break
-        parts.append(block)
-        total += len(block)
-    return (
+    return render_nested_context(
+        found,
         "The following AGENTS.md files apply to files you are about to read "
         "or edit but were outside the cwd -> project-root path Claude Code "
         "loads at session start, and the directory has no CLAUDE.md of its "
-        "own:\n\n" + "\n".join(parts)
+        "own:",
+        MAX_CONTEXT_CHARS,
+        "chars",
     )
 
 

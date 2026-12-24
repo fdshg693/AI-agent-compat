@@ -6,7 +6,7 @@
 
 ### 編集してよい場所
 
-- `core/` — ツール非依存のパス正規化・コマンド解析・glob照合
+- `core/` — ツール非依存のパス正規化・コマンド解析・glob照合・注入文の組み立て
 - `scenarios/` — `nested_agents_md` / `scoped_rules` / `agent_sessions` / `notify` / `agent_mailbox` の入力・探索契約と、配布・登録のメタデータ `hook.yaml`（Claude 専用フックは `hook.yaml` と seed だけ）
 - `../adapters/` — エージェント差分（イベント、注入チャネル、サイズ上限）
 - `../notify/` — 端末種別ごとの通知（音・視覚通知）。アダプタから呼ぶ共通処理で、約束事は [../notify/AGENTS.md](../notify/AGENTS.md)
