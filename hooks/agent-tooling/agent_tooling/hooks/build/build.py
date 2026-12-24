@@ -638,32 +638,36 @@ def _is_hooks_import(node: ast.stmt) -> bool:
     return False
 
 
+def _import_section(node: ast.stmt, allowed: frozenset[str]) -> int | None:
+    """Index of the ``(__future__, stdlib, third-party)`` section for ``node``; ``None`` drops it."""
+    if _is_hooks_import(node):
+        return None
+    if _is_stdlib_import(node):
+        return 0 if _is_future(node) else 1
+    if _is_third_party_import(node, allowed):
+        return 2
+    return None
+
+
 def collect_stdlib_imports(
     order: list[Path], sources: dict[Path, str], allowed: frozenset[str] = frozenset()
 ) -> tuple[list[str], list[str], list[str]]:
     """Return deduplicated ``(__future__, stdlib, allowed third-party)`` import lines."""
-    future: list[str] = []
-    stdlib: list[str] = []
-    third_party: list[str] = []
+    sections: tuple[list[str], list[str], list[str]] = ([], [], [])
     seen: set[str] = set()
     for path in order:
         tree = ast.parse(sources[path])
         for node in tree.body:
             if not isinstance(node, (ast.Import, ast.ImportFrom)):
                 continue
-            if _is_hooks_import(node):
-                continue
-            if _is_stdlib_import(node):
-                bucket = future if _is_future(node) else stdlib
-            elif _is_third_party_import(node, allowed):
-                bucket = third_party
-            else:
+            section = _import_section(node, allowed)
+            if section is None:
                 continue
             text = ast.unparse(node)
             if text not in seen:
                 seen.add(text)
-                bucket.append(text)
-    return future, stdlib, third_party
+                sections[section].append(text)
+    return sections
 
 
 def _defined_names(tree: ast.Module) -> set[str]:
