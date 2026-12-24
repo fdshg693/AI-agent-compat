@@ -13,23 +13,23 @@ from pathlib import Path
 import pytest
 
 from agent_tooling.hooks.build.build import (
-    BUILT,
     CATALOG_OUTPUT,
-    ENTRIES,
-    FORMATTED,
     SOURCEMAP_OUTPUT,
-    Entry,
+    build_all,
+    build_entry,
+)
+from agent_tooling.hooks.build.entries import ENTRIES, Entry
+from agent_tooling.hooks.build.hook_specs import load_hook_specs
+from agent_tooling.hooks.build.inliner import (
+    BUILT,
+    FORMATTED,
     InlineError,
     Origin,
     assert_complete_contract,
-    build_all,
-    build_entry,
-    line_segments,
-    load_hook_specs,
-    map_formatted,
     read_script_metadata,
     render_complete,
 )
+from agent_tooling.hooks.build.sourcemap import line_segments, map_formatted
 from agent_tooling.core.bash import extract_bash_dirs
 from agent_tooling.core.discovery import ancestor_chain, find_repo_root
 from agent_tooling.hooks.scenarios.nested_agents_md.discovery import collect_nested_agents_md
@@ -466,6 +466,38 @@ def test_build_all_check_reports_missing_output(tmp_path: Path):
         build_all(check=True, hooks_root=root, entries=entries)
     assert str(excinfo.value) == f"missing generated file: {output}"
     assert not output.exists()
+
+
+def test_build_all_removes_stale_files_and_check_rejects_them(tmp_path: Path):
+    root, entries = _demo_package(tmp_path)
+    build_all(hooks_root=root, entries=entries)
+    generated = root / "hooks" / "generated"
+    stale = [generated / "claude" / "old.py", generated / "kilo" / "old.ts"]
+    kept = [generated / "README.md", generated / "claude" / "__pycache__" / "demo.pyc"]
+    for path in (*stale, *kept):
+        _write(path, "x\n")
+    # Stale files are reported before any drift in the remaining outputs.
+    _write(generated / "claude" / "demo.py", "drift\n")
+    with pytest.raises(
+        InlineError, match=r"^stale generated file: hooks/generated/claude/old\.py$"
+    ):
+        build_all(check=True, hooks_root=root, entries=entries)
+    assert all(path.is_file() for path in stale)
+    build_all(hooks_root=root, entries=entries)
+    assert not any(path.exists() for path in stale)
+    assert all(path.is_file() for path in kept)
+
+
+def test_build_all_check_rejects_script_drift_and_cleans_up(tmp_path: Path):
+    root, entries = _demo_package(tmp_path)
+    build_all(hooks_root=root, entries=entries)
+    script = root / "hooks" / "generated" / "claude" / "demo.py"
+    drifted = script.read_text(encoding="utf-8") + "# drift\n"
+    script.write_text(drifted, encoding="utf-8")
+    with pytest.raises(InlineError, match=r"^complete drift: hooks/generated/claude/demo\.py$"):
+        build_all(check=True, hooks_root=root, entries=entries)
+    assert script.read_text(encoding="utf-8") == drifted
+    assert not list(root.rglob("*.checktmp"))
 
 
 def test_build_all_rejects_entries_that_disagree_with_hook_yaml(tmp_path: Path):

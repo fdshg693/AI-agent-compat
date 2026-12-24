@@ -31,18 +31,22 @@ Claude Code を基準に、Google Antigravity（IDE と `agy` CLI）で書き方
 
 ## ルール
 
-- `.claude/rules/*.md`（`paths`）に当たるのは `.agents/rules/*.md`（旧 `.agent/rules/` も可）。
-- frontmatter の `trigger` は `always_on`・`glob`・`model_decision`・`manual` の4種。キー名は公式ドキュメントに無く、IDE で作ったルールから確かめたもの。
-- glob 対象のキー名は資料で食い違う。`tools/coding-agent/agents-rules` は IDE で作ったルールを見て `glob:` を出し、antigravity-memory は `globs:` と書いている（どちらが正しいか未確認）。glob は1行・カンマ区切り・250文字まで。
-- 1ファイル12,000文字まで。本文から `@filename` で他ファイルを参照できる。
+- `.claude/rules/*.md`（`paths`）に当たるのは `.agents/rules/*.md`（旧 `.agent/rules/` も可）。グローバルは `~/.gemini/config/rules/*.md`。`.agents/rules/` の入れ子フォルダは `.agents/rules.json` の `include_only` で名指ししない限り読まれない。
+- frontmatter（YAML）と有効な `trigger` が必須。値は `always_on`・`glob`・`model_decision`・`manual` の4種で、無い・不正な値（camelCase など）だと黙って捨てられる。
+- `model_decision` では `description` が必須。`glob` ではパターンを `globs:` に書く（単数形の `glob:` も受け付ける。`tools/coding-agent/agents-rules` は `glob:` を出す）。`*` で始まるパターンはクォートする。
+- `manual` は `@` メンションしたときだけ効く。CLI はルールのメンションに非対応。
+- 本文からの参照は2種類。`@[label](path)` は中身をインライン展開し、`@filename` は中身を展開せずパスだけを渡す。
+- 上限は1ファイル 24,000 bytes（展開後）と、グローバル + `always_on` のルール全体で 20,000 tokens。超えると大きいファイルから `description` だけのポインタに格下げされる。
 - サンプル: [rule/src.example.md](../../formats/antigravity/rule/src.example.md)（`tools/coding-agent/agents-rules` の出力と同じ形）。出典: [antigravity-memory](../../../skills/plugins/ai-tools-knowledge/skills/antigravity-memory/SKILL.md)。
 
 ## メモリファイル
 
-- ワークスペース直下の `GEMINI.md` と `AGENTS.md` を読む。グローバルは `~/.gemini/GEMINI.md` だけ。
+- `AGENTS.md` と `GEMINI.md`（frontmatter 不要、常時有効）を、ワークスペースフォルダから親フォルダをたどってリポジトリのルートまでの各階層で読む。両方あると両方読まれる（累積。優先順の記載は無い）。
+- ワークスペースより下のサブフォルダの `AGENTS.md`／`GEMINI.md` は読まない。Claude Code のネスト `CLAUDE.md`（下位のファイルを触ると読む）とは違う。
+- グローバルは `~/.gemini/AGENTS.md`・`~/.gemini/GEMINI.md`・`~/.gemini/config/AGENTS.md`・`~/.gemini/config/GEMINI.md` と `~/.gemini/config/rules/*.md`。
+- 毎ターンの前に読み直すので、編集は次のメッセージから効く。
 - `CLAUDE.md` を読むという記載は無い。
-- サブディレクトリに置いた `GEMINI.md`／`AGENTS.md` を読むか、いつ読み直すかは未文書。両方あるときの優先順も未文書。
-- 会話から自動でメモリを作る機能の記載は無い。
+- 会話から自動でメモリを作る機能は無い。`/learn` を明示的に実行すると、直近のやり取りから rule か skill の提案を作る（確認前にファイルは書き換えない）。
 - 出典: [antigravity-memory](../../../skills/plugins/ai-tools-knowledge/skills/antigravity-memory/SKILL.md)。
 
 ## フック
