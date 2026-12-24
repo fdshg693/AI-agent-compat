@@ -1308,7 +1308,7 @@ def build_entry(entry: Entry, hooks_root: Path | None = None) -> Path:
     return output
 
 
-def assert_complete_contract(text: str) -> None:
+def _assert_entry_header(text: str) -> None:
     if not text.startswith("#!/usr/bin/env python3\n"):
         raise InlineError("complete file must start with python3 shebang")
     rest = text.split("\n", 1)[1]
@@ -1322,7 +1322,9 @@ def assert_complete_contract(text: str) -> None:
         raise InlineError(
             "shebang (then an optional PEP 723 block) must be followed by the entry docstring"
         )
-    tree = ast.parse(text)
+
+
+def _assert_no_local_imports(tree: ast.Module) -> None:
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.level and node.level > 0:
             raise InlineError("relative import left in complete file")
@@ -1330,10 +1332,15 @@ def assert_complete_contract(text: str) -> None:
             "agent_tooling"
         ]:
             raise InlineError("agent_tooling.* import left in complete file")
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name.split(".")[0] == "agent_tooling":
-                    raise InlineError("agent_tooling import left in complete file")
+        if isinstance(node, ast.Import) and any(
+            alias.name.split(".")[0] == "agent_tooling" for alias in node.names
+        ):
+            raise InlineError("agent_tooling import left in complete file")
+
+
+def assert_complete_contract(text: str) -> None:
+    _assert_entry_header(text)
+    _assert_no_local_imports(ast.parse(text))
 
 
 def _generated_manifest(entries: tuple[Entry, ...], seeds: list[tuple[Path, str]]) -> set[str]:
