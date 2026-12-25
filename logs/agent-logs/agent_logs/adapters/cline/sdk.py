@@ -1,0 +1,235 @@
+"""SDK sessions (storage system A in the package docstring)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+from agent_logs.adapters.cline.common import (
+    EventTally,
+    load_json,
+    loads,
+    set_totals,
+    tally_events,
+    title_of,
+    to_float,
+    to_int,
+    uncached,
+    volume,
+)
+from agent_logs.model import Event, Session
+from agent_logs.paths import normalize_path
+from agent_logs.readers import dumps_compact, open_sqlite, table_names, text_of
+from agent_logs.timeutil import parse_ts
+
+
+class SdkReader:
+    def __init__(self, tool: str, warn: Callable[[str], None]) -> None:
+        self.tool = tool
+        self.warn = warn
+
+    def index_rows(self, db: Path) -> dict[str, dict[str, Any]]:
+        try:
+            with open_sqlite(db, mode="ro") as conn:
+                if "sessions" not in table_names(conn):
+                    return {}
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}
+                want = [
+                    c
+                    for c in (
+                        "session_id",
+                        "source",
+                        "started_at",
+                        "ended_at",
+                        "model",
+                        "cwd",
+                        "workspace_root",
+                        "prompt",
+                        "metadata_json",
+                        "messages_path",
+                        "parent_session_id",
+                        "is_subagent",
+                        "updated_at",
+                    )
+                    if c in cols
+                ]
+                if "session_id" not in want:
+                    return {}
+                rows = conn.execute(f"SELECT {', '.join(want)} FROM sessions").fetchall()
+                return {r["session_id"]: dict(r) for r in rows if r["session_id"]}
+        except Exception as exc:  # noqa: BLE001 - sqlite / copy errors
+            self.warn(f"{db}: {exc}")
+            return {}
+
+    def session(
+        self,
+        sid: str,
+        meta: dict | None,
+        row: dict | None,
+        meta_path: Path | None,
+        msgs_path: Path | None,
+        *,
+        parent: str | None = None,
+        source: str | None = None,
+    ) -> Session | None:
+        row = row or {}
+        meta = meta or {}
+        md = meta.get("metadata")
+        if not isinstance(md, dict):
+            md = row_metadata(row)
+
+        def pick(key: str) -> Any:
+            v = meta.get(key)
+            return v if v not in (None, "") else row.get(key)
+
+        s = Session(id=sid, tool=self.tool)
+        s.source = source or pick("source") or "sdk"
+        if s.source == "subagent" or row.get("is_subagent") in (1, True, "1"):
+            s.source = "subagent"
+        s.parent_id = parent or row.get("parent_session_id") or None
+        s.cwd = pick("cwd")
+        s.project = normalize_path(pick("workspace_root") or s.cwd)
+        s.started_at = parse_ts(pick("started_at"))
+        s.ended_at = parse_ts(pick("ended_at"))
+        s.model = pick("model")
+        s.title = title_of(md.get("title") or pick("prompt"))
+        s.path = str(msgs_path or meta_path or "")
+        s.ref = ("sdk", msgs_path)
+
+        tally = EventTally()
+        if msgs_path is not None and msgs_path.is_file():
+            data = load_json(msgs_path, self.warn)
+            if data is None:
+                return s if meta else None
+            tally = tally_events(s, self.events(data, sid))
+            s.model = s.model or tally.model
+
+        recorded = _recorded_totals(md)
+        use_recorded = recorded and volume(recorded) >= volume(tally.sums)
+        set_totals(s, recorded if use_recorded else tally.sums)
+        if s.cost is None and parent is None:
+            s.cost = to_float(md.get("totalCost"))
+        return s
+
+    def events(self, data: Any, sid: str) -> Iterator[Event]:
+        messages = data.get("messages") if isinstance(data, dict) else data
+        if not isinstance(messages, list):
+            return
+        tool_names: dict[str, str] = {}
+        counted: set[str] = set()
+        for i, msg in enumerate(messages):
+            if not isinstance(msg, dict):
+                continue
+            role = msg.get("role")
+            content = msg.get("content")
+            blocks = content if isinstance(content, list) else [{"type": "text", "text": content}]
+            blocks = [b for b in blocks if isinstance(b, dict)]
+            base = dict(session_id=sid, tool=self.tool, ts=parse_ts(msg.get("ts")), raw=msg)
+            if role == "assistant":
+                mid = str(msg.get("id") or f"#{i}")
+                yield from _assistant_events(msg, blocks, base, tool_names, mid, counted)
+            elif role == "user":
+                yield from _user_events(blocks, base, tool_names)
+            elif role == "system":
+                yield Event(role="system", kind="system", text=text_of(content), **base)
+            else:
+                yield Event(kind="raw", **base)
+
+
+def _assistant_events(
+    msg: dict,
+    blocks: list[dict],
+    base: dict[str, Any],
+    tool_names: dict[str, str],
+    mid: str,
+    counted: set[str],
+) -> list[Event]:
+    """Events of one assistant message; its tokens go on the first one, once per ``mid``."""
+    mi = msg.get("modelInfo") if isinstance(msg.get("modelInfo"), dict) else {}
+    base = dict(role="assistant", model=mi.get("id"), **base)
+    events = [ev for b in blocks if (ev := _assistant_event(b, base, tool_names))]
+    metrics = msg.get("metrics")
+    if isinstance(metrics, dict) and metrics and mid not in counted:
+        counted.add(mid)
+        if not events:
+            events.append(Event(kind="usage", **base))
+        _set_metrics(events[0], metrics)
+    return events
+
+
+def _assistant_event(b: dict, base: dict[str, Any], tool_names: dict[str, str]) -> Event | None:
+    bt = b.get("type")
+    if bt == "text":
+        return Event(kind="message", text=text_of(b["text"]), **base) if b.get("text") else None
+    if bt in ("thinking", "redacted_thinking"):
+        return Event(kind="reasoning", text=text_of(b.get("thinking")), **base)
+    if bt == "tool_use":
+        call_id, name, args = b.get("id"), b.get("name"), b.get("input")
+        if call_id and name:
+            tool_names[call_id] = name
+        text = dumps_compact(args) if args is not None else None
+        return Event(kind="tool_call", tool_name=name, call_id=call_id, text=text, **base)
+    return Event(kind="raw", **base)
+
+
+def _set_metrics(ev: Event, metrics: dict) -> None:
+    ev.tokens_in = uncached(metrics.get("inputTokens"), metrics.get("cacheReadTokens"))
+    ev.tokens_out = to_int(metrics.get("outputTokens"))
+    ev.tokens_cache_read = to_int(metrics.get("cacheReadTokens"))
+    ev.tokens_cache_write = to_int(metrics.get("cacheWriteTokens"))
+    ev.cost = to_float(metrics.get("cost"))
+
+
+def _user_events(
+    blocks: list[dict], base: dict[str, Any], tool_names: dict[str, str]
+) -> Iterator[Event]:
+    for b in blocks:
+        bt = b.get("type")
+        if bt == "text":
+            if b.get("text"):
+                yield Event(role="user", kind="message", text=text_of(b["text"]), **base)
+        elif bt == "tool_result":
+            cid = b.get("tool_use_id")
+            yield Event(
+                role="tool",
+                kind="tool_result",
+                call_id=cid,
+                tool_name=b.get("name") or tool_names.get(cid),
+                text=text_of(b.get("content")),
+                **base,
+            )
+        else:
+            yield Event(role="user", kind="raw", **base)
+
+
+def _recorded_totals(md: dict) -> dict[str, Any]:
+    """Totals from ``metadata.usage``; empty when nothing is recorded."""
+    usage = md.get("usage")
+    if not isinstance(usage, dict) or not usage:
+        return {}
+    cost = to_float(usage.get("totalCost"))
+    return {
+        "tokens_in": uncached(usage.get("inputTokens"), usage.get("cacheReadTokens")),
+        "tokens_out": to_int(usage.get("outputTokens")),
+        "tokens_cache_read": to_int(usage.get("cacheReadTokens")),
+        "tokens_cache_write": to_int(usage.get("cacheWriteTokens")),
+        "cost": cost if cost is not None else to_float(md.get("totalCost")),
+    }
+
+
+def row_metadata(row: dict) -> dict:
+    """``metadata_json`` of an index row."""
+    md = loads(row.get("metadata_json"))
+    return md if isinstance(md, dict) else {}
+
+
+def legacy_ids(md: dict) -> set[str]:
+    out: set[str] = set()
+    for key in ("legacyTask", "migratedFromLegacyTask", "legacyTaskId"):
+        v = md.get(key)
+        if isinstance(v, dict):
+            v = v.get("id") or v.get("taskId")
+        if isinstance(v, (str, int)) and not isinstance(v, bool) and str(v):
+            out.add(str(v))
+    return out

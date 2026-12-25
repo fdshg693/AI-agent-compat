@@ -4,18 +4,19 @@ Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマン
 
 ### どこに何があるか
 
-| パス                              | 中身                                                                                             |
-| --------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `agent_logs/model.py`             | 正規化スキーマ（`Session`・`Event`・`SourceInfo`・`Filters`）                                    |
-| `agent_logs/adapters/base.py`     | アダプタの契約（`detect()`・`iter_sessions(filters)`・`iter_events(session)`）                   |
-| `agent_logs/adapters/<tool>.py`   | ツールごとの読み取り。docstring に正本の知識スキルと、トークンの数え方などの判断を書く           |
-| `agent_logs/adapters/__init__.py` | アダプタの登録簿                                                                                 |
-| `agent_logs/paths.py`             | ルートの解決（`AGENT_LOGS_HOME` ほか）、パス正規化、Junction を辿らない走査                      |
-| `agent_logs/readers.py`           | JSONL のストリーム読み、JSON、読み取り専用の SQLite                                              |
-| `agent_logs/timeutil.py`          | 時刻の正規化（ISO・epoch・protobuf・Cursor の `<timestamp>` タグ）                               |
-| `agent_logs/query.py`・`stats.py` | フィルタ・検索・集計（アダプタを横断）                                                           |
-| `agent_logs/cli.py`               | サブコマンドと出力                                                                               |
-| `tests/fixtures/<tool>/`          | 架空のログ。`home/` が `~`、`appdata/` が `%APPDATA%` に当たる。SQLite は `<name>.db.sql` で置く |
+| パス                              | 中身                                                                                                                        |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `agent_logs/model.py`             | 正規化スキーマ（`Session`・`Event`・`SourceInfo`・`Filters`）                                                               |
+| `agent_logs/adapters/base.py`     | アダプタの契約（`detect()`・`iter_sessions(filters)`・`iter_events(session)`）                                              |
+| `agent_logs/adapters/<tool>.py`   | ツールごとの読み取り。docstring に正本の知識スキルと、トークンの数え方などの判断を書く                                      |
+| `agent_logs/adapters/<tool>/`     | 保存形式が複数あるツールのパッケージ（例: `cline/`）。アダプタと docstring は `__init__.py`、読み取りは形式ごとのモジュール |
+| `agent_logs/adapters/__init__.py` | アダプタの登録簿                                                                                                            |
+| `agent_logs/paths.py`             | ルートの解決（`AGENT_LOGS_HOME` ほか）、パス正規化、Junction を辿らない走査                                                 |
+| `agent_logs/readers.py`           | JSONL のストリーム読み、JSON、読み取り専用の SQLite                                                                         |
+| `agent_logs/timeutil.py`          | 時刻の正規化（ISO・epoch・protobuf・Cursor の `<timestamp>` タグ）                                                          |
+| `agent_logs/query.py`・`stats.py` | フィルタ・検索・集計（アダプタを横断）                                                                                      |
+| `agent_logs/cli.py`               | サブコマンドと出力                                                                                                          |
+| `tests/fixtures/<tool>/`          | 架空のログ。`home/` が `~`、`appdata/` が `%APPDATA%` に当たる。SQLite は `<name>.db.sql` で置く                            |
 
 ### 守ること
 
@@ -33,7 +34,7 @@ Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマン
 ### アダプタを足す・直す手順
 
 1. 知識スキル（`skills/plugins/ai-tools-knowledge/skills/<tool>-logs/`、Claude Code は `cc-knowledge/skills/claude-logs-investigate/`）に所在・形式・秘密情報・トークンの数え方を書く（`skills` サブモジュールでコミット）。
-2. `agent_logs/adapters/<tool>.py` を書き、`adapters/__init__.py` に登録する。
+2. `agent_logs/adapters/<tool>.py`（保存形式が複数あるなら `adapters/<tool>/` のパッケージ）を書き、`adapters/__init__.py` に登録する。
 3. `tests/fixtures/<tool>/` に架空のフィクスチャを作る（秘密情報が出ないことを確かめるための偽の値も入れる）。
 4. `tests/test_<tool>.py` を書き、`just --justfile agent-compat/logs/agent-logs/justfile test`。
 5. 実機で `agent-logs sources --tool <tool>`・`sessions`・`stats` を流し、件数・警告・所要時間を確かめる（本文を記録・共有しない）。
