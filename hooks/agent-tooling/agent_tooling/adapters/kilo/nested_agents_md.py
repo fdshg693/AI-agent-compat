@@ -17,6 +17,7 @@ import re
 import sys
 
 from agent_tooling.core.bash import extract_bash_dirs
+from agent_tooling.core.nested_context import render_nested_context
 from agent_tooling.hooks.scenarios.nested_agents_md.discovery import (
     collect_nested_agents_md,
     extract_path_dirs,
@@ -66,20 +67,12 @@ def extract_touched_dirs(tool_name, tool_input, cwd):
 
 
 def render_additional_context(found):
-    parts = []
-    total = 0
-    for rel, content in found:
-        block = f"{rel}:\n{content}\n"
-        if total + len(block) > MAX_CONTEXT_BYTES:
-            parts.append(
-                f"(truncated: remaining AGENTS.md files omitted, over {MAX_CONTEXT_BYTES} bytes)"
-            )
-            break
-        parts.append(block)
-        total += len(block)
-    return (
+    return render_nested_context(
+        found,
         "The following nested AGENTS.md files apply to the tool call that "
-        "just ran (outside the project-root file loaded at session start):\n\n" + "\n".join(parts)
+        "just ran (outside the project-root file loaded at session start):",
+        MAX_CONTEXT_BYTES,
+        "bytes",
     )
 
 

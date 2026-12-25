@@ -7,16 +7,16 @@ Python パッケージ `agent-tooling`（依存なし、Python 3.11+）。次の
 
 ### どこに何があるか
 
-| パス                            | 中身                                                                                                     |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `agent_tooling/core/`           | ツールに依存しない、副作用のない処理（パス正規化・コマンド解析・glob・セッションレジストリ）             |
-| `agent_tooling/sources/`        | コンテキスト検査が読む入力（該当する `AGENTS.md`、パス指定付きの Claude Rule）                           |
-| `agent_tooling/checks/`         | `agent-context-check` のレポートを組み立てる処理（Git の index を読む）                                  |
-| `agent_tooling/adapters/`       | エージェントごとのイベント・注入チャネルの差分（`<agent>/<scenario>.py`、Kilo は `.ts` も）              |
-| `agent_tooling/hooks/`          | scenario ごとの `hook.yaml`、ビルダー、生成物。書き方は [hooks/AGENTS.md](agent_tooling/hooks/AGENTS.md) |
-| `agent_tooling/cli.py`          | `agent-context-check` の入口                                                                             |
-| `agent_tooling/sessions_cli.py` | `agent-sessions` の入口                                                                                  |
-| `tests/`                        | エージェント本体を起動しない単体テスト                                                                   |
+| パス                            | 中身                                                                                                           |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `agent_tooling/core/`           | ツールに依存しない、副作用のない処理（パス正規化・コマンド解析・glob・注入文の組み立て・セッションレジストリ） |
+| `agent_tooling/sources/`        | コンテキスト検査が読む入力（該当する `AGENTS.md`、パス指定付きの Claude Rule）                                 |
+| `agent_tooling/checks/`         | `agent-context-check` のレポートを組み立てる処理（Git の index を読む）                                        |
+| `agent_tooling/adapters/`       | エージェントごとのイベント・注入チャネルの差分（`<agent>/<scenario>.py`、Kilo は `.ts` も）                    |
+| `agent_tooling/hooks/`          | scenario ごとの `hook.yaml`、ビルダー、生成物。書き方は [hooks/AGENTS.md](agent_tooling/hooks/AGENTS.md)       |
+| `agent_tooling/cli.py`          | `agent-context-check` の入口                                                                                   |
+| `agent_tooling/sessions_cli.py` | `agent-sessions` の入口                                                                                        |
+| `tests/`                        | エージェント本体を起動しない単体テスト                                                                         |
 
 CLI の全オプション、環境変数（`AGENT_SESSIONS_DIR` / `AGENT_SESSIONS_TTL`）、出力形式は [README.md](README.md) にある。
 

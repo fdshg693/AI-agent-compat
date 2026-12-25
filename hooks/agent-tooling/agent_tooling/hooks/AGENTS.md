@@ -6,7 +6,7 @@
 
 ### 編集してよい場所
 
-- `core/` — ツール非依存のパス正規化・コマンド解析・glob照合
+- `core/` — ツール非依存のパス正規化・コマンド解析・glob照合・注入文の組み立て
 - `scenarios/` — `nested_agents_md` / `scoped_rules` / `agent_sessions` / `notify` / `agent_mailbox` の入力・探索契約と、配布・登録のメタデータ `hook.yaml`（Claude 専用フックは `hook.yaml` と seed だけ）
 - `../adapters/` — エージェント差分（イベント、注入チャネル、サイズ上限）
 - `../notify/` — 端末種別ごとの通知（音・視覚通知）。アダプタから呼ぶ共通処理で、約束事は [../notify/AGENTS.md](../notify/AGENTS.md)
@@ -16,7 +16,7 @@
   - `inliner.py` — import の解決とインライン化、成果物の先頭の形
   - `entries.py` — 生成するフックの一覧 `ENTRIES`。フックを足すときに触るのはここだけ
 
-`generated/` は生成物。手編集しない。ソースまたは `.claude/rules/` を変えたら `just --justfile agent-compat/hooks/agent-tooling/justfile generate`（lefthook も同じ入力変更で再生成する）。`nested_agents_md` は `AGENTS.md` だけを読み、`scoped_rules` は `.claude/rules/**/*.md` だけを読む。入力を相互に fallback させない。`agent_sessions` はファイルを読まず、開始/終了/CWD変更を `core/sessions.py` のレジストリ（env `AGENT_SESSIONS_DIR`、既定はユーザー単位）へ適用するだけで、コンテキストを注入しない。
+`generated/` は生成物。手編集しない。`generated/sourcemap.json`（配布ファイルの行範囲 → 元のソースの行、再ビルドのコマンド。形式は [generated/README.md](generated/README.md)）は skill-tools の `hooks upstream` が読む契約で、形を変えるなら `SOURCEMAP_SCHEMA_VERSION`（`schemaVersion`）を上げる。ソースまたは `.claude/rules/` を変えたら `just --justfile agent-compat/hooks/agent-tooling/justfile generate`（lefthook も同じ入力変更で再生成する）。`nested_agents_md` は `AGENTS.md` だけを読み、`scoped_rules` は `.claude/rules/**/*.md` だけを読む。入力を相互に fallback させない。`agent_sessions` はファイルを読まず、開始/終了/CWD変更を `core/sessions.py` のレジストリ（env `AGENT_SESSIONS_DIR`、既定はユーザー単位）へ適用するだけで、コンテキストを注入しない。
 
 ### エージェントを足す
 

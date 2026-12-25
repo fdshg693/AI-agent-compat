@@ -183,3 +183,96 @@ def test_validate_rules_reports_all_invalid_rule_files(tmp_path: Path):
 
     with pytest.raises(RuleValidationError, match="bad.md"):
         validate_rules(repo)
+
+
+def test_repository_without_rules_directory_has_no_rules(tmp_path: Path):
+    repo = make_repo(tmp_path, {".claude/settings.md": "not a rule\n"})
+
+    assert validate_rules(repo) == []
+    assert (
+        discover_scoped_rules(repo, ["src/app.py"], session_id=session(tmp_path, "rules-none"))
+        == []
+    )
+
+
+def test_rules_are_listed_recursively_in_posix_path_order(tmp_path: Path):
+    repo = make_repo(
+        tmp_path,
+        {
+            ".claude/rules/a/b.md": rule("**"),
+            ".claude/rules/a-b.md": rule("**"),
+            ".claude/rules/z.md": rule("**"),
+            ".claude/rules/notes.txt": "not a rule\n",
+            ".claude/rules/folder.md/inner.txt": "not a rule\n",
+        },
+    )
+    (repo / ".claude/rules/dangling.md").symlink_to(repo / "missing.md")
+    expected = [
+        ".claude/rules/a-b.md",
+        ".claude/rules/a/b.md",
+        ".claude/rules/z.md",
+    ]
+
+    assert validate_rules(str(repo)) == expected
+    found = discover_scoped_rules(
+        str(repo), ["app.py"], session_id=session(tmp_path, "rules-order")
+    )
+    assert [item.rule_path for item in found] == expected
+
+
+def test_validate_rules_joins_errors_in_path_order(tmp_path: Path):
+    repo = make_repo(
+        tmp_path,
+        {
+            ".claude/rules/z.md": "no frontmatter\n",
+            ".claude/rules/a.md": "---\npaths: []\n---\nbody\n",
+        },
+    )
+    rules = repo.resolve() / ".claude/rules"
+
+    with pytest.raises(RuleValidationError) as excinfo:
+        validate_rules(repo)
+
+    assert str(excinfo.value) == (
+        f"{(rules / 'a.md').as_posix()}: paths must contain at least one pattern\n"
+        f"{(rules / 'z.md').as_posix()}: missing YAML frontmatter"
+    )
+
+
+@pytest.mark.parametrize("touched", [None, [], ["../outside.py"]])
+def test_discovery_without_usable_paths_does_not_read_rules(tmp_path: Path, touched):
+    repo = make_repo(tmp_path, {".claude/rules/broken.md": "no frontmatter\n"})
+
+    assert (
+        discover_scoped_rules(repo, touched, session_id=session(tmp_path, "rules-untouched")) == []
+    )
+    with pytest.raises(RuleValidationError, match="broken.md: missing YAML frontmatter"):
+        discover_scoped_rules(repo, ["app.py"], session_id=session(tmp_path, "rules-untouched"))
+
+
+def test_discovery_reports_sorted_origins_and_remembers_only_matches(tmp_path: Path):
+    repo = make_repo(
+        tmp_path,
+        {".claude/rules/python.md": rule("src/**", "**/*.py", body="python body\n")},
+    )
+    session_id = session(tmp_path, "rules-origins")
+
+    assert discover_scoped_rules(repo, ["docs/a.md"], session_id=session_id) == []
+    found = discover_scoped_rules(
+        repo, ["src/b.py", "../skip.py", "src/a.py"], session_id=session_id
+    )
+
+    assert len(found) == 1
+    item = found[0]
+    assert item.file_path == "src/a.py"
+    assert item.rule_path == ".claude/rules/python.md"
+    assert item.pattern == "**/*.py"
+    assert item.scenario_id == "scoped-rules"
+    assert item.content == "python body"
+    assert item.content_fingerprint == hashlib.sha256(b"python body").hexdigest()
+    assert [(o.rule_path, o.pattern, o.matched_path) for o in item.origins] == [
+        (".claude/rules/python.md", "**/*.py", "src/a.py"),
+        (".claude/rules/python.md", "src/**", "src/a.py"),
+        (".claude/rules/python.md", "**/*.py", "src/b.py"),
+        (".claude/rules/python.md", "src/**", "src/b.py"),
+    ]

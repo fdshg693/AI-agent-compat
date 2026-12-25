@@ -12,15 +12,24 @@ from pathlib import Path
 
 import pytest
 
-from agent_tooling.hooks.build.build import CATALOG_OUTPUT, build_all, build_entry
+from agent_tooling.hooks.build.build import (
+    CATALOG_OUTPUT,
+    SOURCEMAP_OUTPUT,
+    build_all,
+    build_entry,
+)
 from agent_tooling.hooks.build.entries import ENTRIES, Entry
 from agent_tooling.hooks.build.hook_specs import load_hook_specs
 from agent_tooling.hooks.build.inliner import (
+    BUILT,
+    FORMATTED,
     InlineError,
+    Origin,
     assert_complete_contract,
     read_script_metadata,
     render_complete,
 )
+from agent_tooling.hooks.build.sourcemap import line_segments, map_formatted
 from agent_tooling.core.bash import extract_bash_dirs
 from agent_tooling.core.discovery import ancestor_chain, find_repo_root
 from agent_tooling.hooks.scenarios.nested_agents_md.discovery import collect_nested_agents_md
@@ -376,6 +385,89 @@ def test_build_all_writes_catalog_and_seed(tmp_path: Path):
         build_all(check=True, hooks_root=root, entries=entries)
 
 
+def test_build_all_keeps_readme_and_pycache_in_generated(tmp_path: Path):
+    root, entries = _demo_package(tmp_path)
+    build_all(hooks_root=root, entries=entries)
+    generated = root / "hooks" / "generated"
+    kept = (generated / "README.md", generated / "claude" / "__pycache__" / "demo.pyc")
+    for path in kept:
+        _write(path, "keep\n")
+    build_all(check=True, hooks_root=root, entries=entries)
+    build_all(hooks_root=root, entries=entries)
+    assert [path.read_text(encoding="utf-8") for path in kept] == ["keep\n", "keep\n"]
+
+
+def test_build_all_check_reports_stale_file_and_generate_removes_it(tmp_path: Path):
+    root, entries = _demo_package(tmp_path)
+    build_all(hooks_root=root, entries=entries)
+    first = root / "hooks" / "generated" / "a_old.py"
+    second = root / "hooks" / "generated" / "claude" / "old.py"
+    _write(second, "old\n")
+    _write(first, "old\n")
+    with pytest.raises(InlineError) as excinfo:
+        build_all(check=True, hooks_root=root, entries=entries)
+    assert str(excinfo.value) == "stale generated file: hooks/generated/a_old.py"
+    assert first.is_file() and second.is_file()
+    written = build_all(hooks_root=root, entries=entries)
+    assert not first.exists() and not second.exists()
+    base = root.resolve()
+    assert [path.resolve().relative_to(base).as_posix() for path in written] == [
+        "hooks/generated/claude/demo.py",
+        "hooks/generated/kilo/demo.py",
+        "hooks/generated/kilo/demo.ts",
+        "hooks/generated/claude/seed/demo/config/demo.yaml",
+        "hooks/generated/catalog.json",
+        "hooks/generated/sourcemap.json",
+    ]
+
+
+def test_build_all_checks_contract_before_writing_output(tmp_path: Path):
+    # A single-quoted docstring is copied as is and fails the triple-quote contract.
+    body = '#!/usr/bin/env python3\n"claude demo"\n\nVALUE = 1\n'
+    root, entries = _demo_package(tmp_path, entry_body=body)
+    with pytest.raises(InlineError, match="must be followed by the entry docstring"):
+        build_all(hooks_root=root, entries=entries)
+    assert not (root / entries[0].output).exists()
+
+
+def test_build_all_checks_contract_again_after_formatting(tmp_path: Path, monkeypatch):
+    root, entries = _demo_package(tmp_path)
+
+    def breaking_formatter(argv, **kwargs):
+        for target in argv[argv.index("format") + 1 :]:
+            Path(target).write_text("VALUE = 1\n", encoding="utf-8")
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    monkeypatch.setattr(subprocess, "run", breaking_formatter)
+    with pytest.raises(InlineError) as excinfo:
+        build_all(hooks_root=root, entries=entries)
+    assert str(excinfo.value) == "complete file must start with python3 shebang"
+    assert not (root / SOURCEMAP_OUTPUT).exists()
+
+
+def test_build_all_check_reports_output_drift_and_removes_tmp_files(tmp_path: Path):
+    root, entries = _demo_package(tmp_path)
+    build_all(hooks_root=root, entries=entries)
+    output = root / entries[0].output
+    output.write_text("drift\n", encoding="utf-8")
+    with pytest.raises(InlineError) as excinfo:
+        build_all(check=True, hooks_root=root, entries=entries)
+    assert str(excinfo.value) == "complete drift: hooks/generated/claude/demo.py"
+    assert output.read_text(encoding="utf-8") == "drift\n"
+    assert list((root / "hooks" / "generated").rglob("*.checktmp")) == []
+
+
+def test_build_all_check_reports_missing_output(tmp_path: Path):
+    root, entries = _demo_package(tmp_path)
+    build_all(hooks_root=root, entries=entries)
+    output = (root / entries[0].output).resolve()
+    output.unlink()
+    with pytest.raises(InlineError) as excinfo:
+        build_all(check=True, hooks_root=root, entries=entries)
+    assert str(excinfo.value) == f"missing generated file: {output}"
+    assert not output.exists()
+
+
 def test_build_all_removes_stale_files_and_check_rejects_them(tmp_path: Path):
     root, entries = _demo_package(tmp_path)
     build_all(hooks_root=root, entries=entries)
@@ -621,3 +713,195 @@ def test_copilot_guard_works_without_os_import(tmp_path: Path, env, stdout):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout == stdout
+
+
+# --- sourcemap.json (read by skill-tools hooks upstream) ---
+
+
+def _check_sourcemap(sourcemap: dict, generated: Path, resolve) -> None:
+    """Ranges cover each file without gaps or overlap; mapped ranges copy source lines."""
+    for record in sourcemap["files"]:
+        lines = (generated / record["path"]).read_text(encoding="utf-8").splitlines()
+        expected_start = 1
+        for segment in record["segments"]:
+            assert segment["start"] == expected_start, (record["path"], segment)
+            assert segment["end"] >= segment["start"]
+            expected_start = segment["end"] + 1
+            if "sourceStart" not in segment:
+                assert segment["kind"] in {"build", "imports", "formatted"}, segment
+                continue
+            source = resolve(segment["source"])
+            assert source.is_file(), segment["source"]
+            assert segment["sourceEnd"] - segment["sourceStart"] == (
+                segment["end"] - segment["start"]
+            )
+            source_lines = source.read_text(encoding="utf-8").splitlines()
+            assert (
+                lines[segment["start"] - 1 : segment["end"]]
+                == source_lines[segment["sourceStart"] - 1 : segment["sourceEnd"]]
+            ), (record["path"], segment)
+        assert expected_start == len(lines) + 1, record["path"]
+
+
+def test_sourcemap_maps_every_generated_file_to_its_sources():
+    generated = HOOKS_ROOT / "generated"
+    sourcemap = json.loads((PACKAGE_ROOT / SOURCEMAP_OUTPUT).read_text(encoding="utf-8"))
+    assert sourcemap["schemaVersion"] == 1
+    assert (
+        sourcemap["build"] == "just --justfile agent-compat/hooks/agent-tooling/justfile generate"
+    )
+    assert sourcemap["check"].endswith("generate-check")
+    catalog = json.loads((PACKAGE_ROOT / CATALOG_OUTPUT).read_text(encoding="utf-8"))
+    listed = {
+        f["path"]
+        for hook in catalog["hooks"]
+        for record in hook["agents"].values()
+        for f in record["files"] + record["seedFiles"]
+    }
+    assert {record["path"] for record in sourcemap["files"]} == listed
+    _check_sourcemap(sourcemap, generated, REPO_ROOT.joinpath)
+    kinds = {
+        (record["path"], segment["kind"])
+        for record in sourcemap["files"]
+        for segment in record["segments"]
+    }
+    assert ("claude/agent_mailbox.py", "inlined") in kinds
+    assert ("claude/agent_mailbox.py", "adapter") in kinds
+    assert ("kilo/notify.ts", "copy") in kinds
+    assert ("claude/seed/inject_env_vars/config/inject_env_vars.yaml", "seed") in kinds
+    assert ("claude/skill_usage_tracker.py", "metadata") in kinds
+
+
+def test_build_all_writes_and_checks_sourcemap(tmp_path: Path):
+    body = (
+        "#!/usr/bin/env python3\n"
+        '"""claude demo"""\n\n'
+        "import json\n"
+        "from .common import helper\n\n"
+        "VALUE = helper(json.dumps(1))\n"
+    )
+    root, entries = _demo_package(tmp_path, entry_body=body)
+    _write(
+        root / "adapters" / "claude" / "common.py",
+        '"""helper"""\n\nimport os\n\n\ndef helper(x):\n    return os.sep + x\n',
+    )
+    build_all(hooks_root=root, entries=entries)
+    generated = root / "hooks" / "generated"
+    sourcemap = json.loads((generated / "sourcemap.json").read_text(encoding="utf-8"))
+    assert {r["path"] for r in sourcemap["files"]} == {
+        "claude/demo.py",
+        "claude/seed/demo/config/demo.yaml",
+        "kilo/demo.py",
+        "kilo/demo.ts",
+    }
+    prefix = PREFIX
+    _check_sourcemap(sourcemap, generated, lambda path: root / path.removeprefix(prefix))
+    (claude,) = [r for r in sourcemap["files"] if r["path"] == "claude/demo.py"]
+    mapped = {
+        (s["kind"], s["source"].removeprefix(prefix), s["sourceStart"], s["sourceEnd"])
+        for s in claude["segments"]
+        if "sourceStart" in s
+    }
+    assert ("inlined", "adapters/claude/common.py", 6, 7) in mapped
+    assert ("adapter", "adapters/claude/demo.py", 7, 7) in mapped
+    assert ("docstring", "adapters/claude/demo.py", 2, 2) in mapped
+    build_all(check=True, hooks_root=root, entries=entries)
+    (generated / "sourcemap.json").write_text("{}\n", encoding="utf-8")
+    with pytest.raises(InlineError, match="drift: hooks/generated/sourcemap.json"):
+        build_all(check=True, hooks_root=root, entries=entries)
+
+
+def test_map_formatted_pairs_blank_lines_and_marks_rewrites():
+    a, b = Origin("adapter", "a.py", 1), Origin("adapter", "a.py", 3)
+    blank = Origin("adapter", "a.py", 2)
+    unformatted = "x = 1\n\ny = [1,2]\n"
+    formatted = "x = 1\n\n\ny = [1, 2]\n"
+    mapped = map_formatted(unformatted, [a, blank, b], formatted)
+    assert mapped == [a, blank, BUILT, FORMATTED]
+    assert line_segments(mapped) == [
+        {
+            "start": 1,
+            "end": 2,
+            "kind": "adapter",
+            "source": f"{PREFIX}a.py",
+            "sourceStart": 1,
+            "sourceEnd": 2,
+        },
+        {"start": 3, "end": 3, "kind": "build", "source": f"{PREFIX}hooks/build/build.py"},
+        {"start": 4, "end": 4, "kind": "formatted", "source": f"{PREFIX}hooks/build/build.py"},
+    ]
+
+
+PREFIX = "agent-compat/hooks/agent-tooling/agent_tooling/"
+
+
+CONTRACT_HEAD = '#!/usr/bin/env python3\n"""Doc."""\n'
+NO_SHEBANG = "complete file must start with python3 shebang"
+UNTERMINATED = "unterminated PEP 723 block after shebang"
+NO_DOCSTRING = "shebang (then an optional PEP 723 block) must be followed by the entry docstring"
+RELATIVE_LEFT = "relative import left in complete file"
+FROM_LEFT = "agent_tooling.* import left in complete file"
+IMPORT_LEFT = "agent_tooling import left in complete file"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        CONTRACT_HEAD,
+        "#!/usr/bin/env python3\n'''Doc.'''\n",
+        '#!/usr/bin/env python3\n\n\n"""Doc."""\n',
+        '#!/usr/bin/env python3\n# /// script\n# ///\n"""Doc."""\n',
+        '#!/usr/bin/env python3\n\n# /// script\n# dependencies = []\n# ///\n\n\n"""Doc."""\n',
+        CONTRACT_HEAD + "import os\nfrom pathlib import Path\n",
+        CONTRACT_HEAD + "from hooks.core import x\nimport hooks.core\n",
+        CONTRACT_HEAD + "import agent_tooling_extra\nfrom agent_tooling_extra import x\n",
+        CONTRACT_HEAD + "import os.agent_tooling\nfrom os.agent_tooling import x\n",
+    ],
+)
+def test_complete_contract_accepts(text: str):
+    assert assert_complete_contract(text) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("", NO_SHEBANG),
+        ("#!/usr/bin/env python3", NO_SHEBANG),
+        ('#!/usr/bin/env python\n"""Doc."""\n', NO_SHEBANG),
+        ('"""Doc."""\n', NO_SHEBANG),
+        ("#!/usr/bin/env python3\n# /// script\n# dependencies = []\n", UNTERMINATED),
+        # The block is unterminated even though a docstring and broken syntax follow.
+        ('#!/usr/bin/env python3\n# /// script\n"""Doc."""\ndef (\n', UNTERMINATED),
+        ("#!/usr/bin/env python3\n", NO_DOCSTRING),
+        ("#!/usr/bin/env python3\nimport os\n", NO_DOCSTRING),
+        ('#!/usr/bin/env python3\n# comment\n"""Doc."""\n', NO_DOCSTRING),
+        ("#!/usr/bin/env python3\n# /// script\n# ///\nimport os\n", NO_DOCSTRING),
+        ("#!/usr/bin/env python3\ndef (\n", NO_DOCSTRING),
+        (CONTRACT_HEAD + "from . import x\n", RELATIVE_LEFT),
+        (CONTRACT_HEAD + "from .. import x\n", RELATIVE_LEFT),
+        (CONTRACT_HEAD + "from .agent_tooling import x\n", RELATIVE_LEFT),
+        (CONTRACT_HEAD + "from agent_tooling import x\n", FROM_LEFT),
+        (CONTRACT_HEAD + "from agent_tooling.core.bash import x\n", FROM_LEFT),
+        (CONTRACT_HEAD + "import agent_tooling\n", IMPORT_LEFT),
+        (CONTRACT_HEAD + "import os, agent_tooling.core.bash as bash\n", IMPORT_LEFT),
+        (CONTRACT_HEAD + "def f():\n    from . import x\n", RELATIVE_LEFT),
+        (CONTRACT_HEAD + "if True:\n    import agent_tooling.core\n", IMPORT_LEFT),
+        # ast.walk is breadth-first: the shallower violation is reported first.
+        (
+            CONTRACT_HEAD + "def f():\n    from . import x\nimport agent_tooling\n",
+            IMPORT_LEFT,
+        ),
+        (CONTRACT_HEAD + "from agent_tooling import x\nfrom . import y\n", FROM_LEFT),
+    ],
+)
+def test_complete_contract_rejects(text: str, message: str):
+    with pytest.raises(InlineError) as excinfo:
+        assert_complete_contract(text)
+    assert str(excinfo.value) == message
+
+
+def test_complete_contract_propagates_syntax_error_after_header_checks():
+    with pytest.raises(SyntaxError) as excinfo:
+        assert_complete_contract(CONTRACT_HEAD + "def (\n")
+    # The whole text is parsed, so the line number counts the shebang and docstring.
+    assert excinfo.value.lineno == 3

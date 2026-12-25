@@ -20,13 +20,14 @@ Each scenario definition (the Python-backed scenarios above) declares:
 - `FILE_REGEXES`: optional Python `re` expressions applied after Rule glob
   matching.
 
-Only the `scoped_rules` scenario uses the Rule fields above. Rule `paths`
-values are Claude Rule glob/file patterns and must not contain scenario-specific
-regular expressions. The builder matches each expression with `re.fullmatch`
-against a repository-relative POSIX path. Anchors are therefore optional,
-`re.search` is not used, an empty tuple disables the extra filter, and multiple
-expressions are combined with AND semantics. Invalid expressions fail
-validation.
+Among the scenarios, only `scoped_rules` uses the Rule fields above.
+`RULES_DIRECTORY` is also the Rule root for `agent-context-check`, which lists
+Rules through `scoped_rules/discovery.py::rule_paths`. Rule `paths` values are
+Claude Rule glob/file patterns and must not contain scenario-specific regular
+expressions. The builder matches each expression with `re.fullmatch` against a
+repository-relative POSIX path. Anchors are therefore optional, `re.search` is
+not used, an empty tuple disables the extra filter, and multiple expressions are
+combined with AND semantics. Invalid expressions fail validation.
 
 The scoped-rules discovery reads only concrete touched paths supplied by an
 agent target, so a matching Rule can apply to a not-yet-existing Add File path.
