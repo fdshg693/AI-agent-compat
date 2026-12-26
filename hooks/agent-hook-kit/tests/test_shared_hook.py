@@ -486,3 +486,52 @@ def test_bad_registration_is_an_error() -> None:
         Hook("")
     with pytest.raises(ValueError):
         Hook("x", on_error="block")  # type: ignore[arg-type]
+
+
+def test_a_function_is_only_called_for_its_agents(agent: Agent, tmp_path: Path) -> None:
+    hook = Hook("some")
+    called = []
+
+    @hook.stop(agents=("claude", "kilo"))
+    def some(event: Stop) -> None:
+        called.append(event.agent)
+
+    HookTester(hook, agent, cwd=tmp_path).stop()
+    assert called == ([agent.name] if agent in (CLAUDE, KILO) else [])
+
+
+def test_a_response_for_other_agents_does_not_count(tmp_path: Path) -> None:
+    # Kilo cannot ask, and context would make the function late there.
+    hook = Hook("split")
+
+    @hook.before_tool(agents=("claude",))
+    def asks(event: BeforeTool) -> tuple[Ask | AddContext, ...]:
+        return Ask("sure?"), AddContext("careful")
+
+    @hook.before_tool(agents=("kilo",))
+    def adds(event: BeforeTool) -> AddContext:
+        return AddContext("noted")
+
+    claude = HookTester(hook, CLAUDE, cwd=tmp_path)
+    result = claude.before(claude.samples.shell("ls"))
+    assert (result.ask_reason, result.context, result.error) == ("sure?", "careful", None)
+    kilo = HookTester(hook, KILO, cwd=tmp_path)
+    result = kilo.before(kilo.samples.shell("ls"))
+    assert (result.ask_reason, result.context, result.error) == (None, "noted", None)
+
+
+def test_a_denial_survives_a_bad_response_next_to_it(tmp_path: Path) -> None:
+    hook = Hook("bad")
+
+    @hook.before_tool()
+    def both(event: BeforeTool) -> tuple[Deny | Continue, ...]:  # not allowed by the types
+        return Deny("no"), Continue("x")
+
+    tester = HookTester(hook, CLAUDE, cwd=tmp_path)
+    assert tester.before(tester.samples.shell("ls")).deny_reason == "no"
+
+
+@pytest.mark.parametrize("agents", [(), ("gemini",), "claude"])
+def test_agents_must_be_known_names(agents: object) -> None:
+    with pytest.raises(ValueError, match="agents must be"):
+        Hook("x").stop(agents=agents)  # type: ignore[arg-type]

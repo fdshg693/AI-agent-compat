@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import typing
 
+AgentName = typing.Literal["claude", "codex", "cursor", "copilot", "antigravity", "kilo"]
 ToolKind = typing.Literal["read", "write", "shell", "other"]
 PathOperation = typing.Literal["read", "write", "delete"]
 # "unknown": the agent does not say. It is never folded into "no".
@@ -29,7 +30,7 @@ class TouchedPath:
 class Event:
     """Fields every event has. ``raw`` is the agent's payload, unknown keys included."""
 
-    agent: str
+    agent: AgentName
     # Codex reports the parent's ID inside a subagent; combine with subagent_id for state keys.
     session_id: str | None
     cwd: str

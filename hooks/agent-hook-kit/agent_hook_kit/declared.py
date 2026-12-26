@@ -28,10 +28,16 @@ def declared_responses(handler: _ahk_Handler) -> list[type]:
     if "return" not in hints:
         raise ValueError(f"{name}: annotate what it returns, for example -> Deny | None")
     hint = hints["return"]
-    union = typing.get_origin(hint) in (typing.Union, types.UnionType)
-    return [
-        item for item in (typing.get_args(hint) if union else (hint,)) if item is not type(None)
-    ]
+    return list(dict.fromkeys(_members(hint)))
+
+
+def _members(hint: typing.Any) -> typing.Iterator[type]:
+    """The classes in ``A | tuple[B | C, ...] | None``, without ``None``."""
+    if typing.get_origin(hint) in (typing.Union, types.UnionType, tuple):
+        for item in typing.get_args(hint):
+            yield from _members(item)
+    elif hint is not type(None) and hint is not Ellipsis:
+        yield hint
 
 
 def adds_context_before_tool(handler: _ahk_Handler) -> bool:
@@ -48,7 +54,7 @@ def late_handlers(hook: Hook, agent: Agent) -> frozenset[int]:
         return frozenset()
     late = set()
     for index, handler in enumerate(hook.handlers):
-        if handler.event_type is not BeforeTool:
+        if handler.event_type is not BeforeTool or not handler.is_for(agent.name):
             continue
         responses = declared_responses(handler)
         if Deny in responses or Ask in responses:

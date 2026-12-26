@@ -43,9 +43,10 @@ def _ahk_event_for(
     handler: _ahk_Handler, late: bool, parsed: _ahk_Parsed, agent: Agent
 ) -> Event | None:
     """The event to call the handler with, or None when it is not meant for this one."""
+    if not handler.is_for(agent.name):
+        return None
     if handler.event_type is NativeEvent:
-        ours = handler.agent == agent.name and handler.native_name == parsed.native.name
-        return parsed.native if ours else None
+        return parsed.native if handler.native_name == parsed.native.name else None
     event = parsed.late if late else parsed.event
     if type(event) is not handler.event_type:
         return None
@@ -134,7 +135,7 @@ def _ahk_deny_on_error(
         return None
     if event_name is None:
         # Unreadable input: assume the event this hook exists to deny.
-        registered = [h.event_type for h in hook.handlers]
+        registered = [h.event_type for h in hook.handlers if h.is_for(agent.name)]
         event_type = next((t for t in _ahk_DENIABLE if t in registered), None)
     else:
         event_type = next((t for t in _ahk_DENIABLE if type(event) is t), None)
@@ -216,10 +217,12 @@ def _ahk_call(
                     raise _ahk_ResponseError("two native handlers returned output for one event")
                 native = native if result is None else result
             else:
-                response = handler.function(event)
-                if handler.event_type is BeforeTool:
-                    _ahk_check_timing(response, late, agent)
-                decision = _ahk_merge(decision, response, handler.event_type, agent)
+                answer = handler.function(event)
+                # Merged one by one, so a denial survives a failure of the response after it.
+                for response in answer if isinstance(answer, tuple) else (answer,):
+                    if handler.event_type is BeforeTool:
+                        _ahk_check_timing(response, late, agent)
+                    decision = _ahk_merge(decision, response, handler.event_type, agent)
         except (Exception, SystemExit) as error:
             problems.append(f"{type(error).__name__}: {error}")
             record["traceback"] = traceback.format_exc()

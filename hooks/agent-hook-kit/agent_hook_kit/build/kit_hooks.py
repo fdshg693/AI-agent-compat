@@ -170,7 +170,7 @@ def wanted_events(
     hook: Hook, agent: Agent, warnings: list[str]
 ) -> dict[str, dict[str, None] | None]:
     """Check the hook against one agent; return its events and their tools (None: all)."""
-    handlers = [h for h in hook.handlers if h.agent in (None, agent.name)]
+    handlers = [h for h in hook.handlers if h.is_for(agent.name)]
     for handler in handlers:
         _check_responses(handler, agent, hook.id)
     events = _derive_events(hook, handlers, agent, warnings)

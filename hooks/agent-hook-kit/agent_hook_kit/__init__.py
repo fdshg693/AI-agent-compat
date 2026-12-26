@@ -2,6 +2,7 @@
 
 from .agent import Agent as Agent
 from .events import AfterTool as AfterTool
+from .events import AgentName as AgentName
 from .events import BeforeTool as BeforeTool
 from .events import Event as Event
 from .events import NativeEvent as NativeEvent

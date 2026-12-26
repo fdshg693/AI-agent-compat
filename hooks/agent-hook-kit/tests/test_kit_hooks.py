@@ -460,3 +460,38 @@ def test_check_notices_a_changed_kit(tmp_path: Path) -> None:
     result = cli("build", "--check")
     assert result.returncode == 1
     assert "differs: codex/demo.py" in result.stderr
+
+
+def test_functions_for_other_agents_are_neither_registered_nor_checked(tmp_path: Path) -> None:
+    text = body(
+        "AddContext, Ask, BeforeTool, SessionEnd, Stop",
+        # Codex cannot ask, and Kilo has no SessionEnd.
+        handler(
+            'before_tool(agents=("claude",))', "BeforeTool", "tuple[Ask | AddContext, ...]", "a"
+        )
+        + handler('session_end(agents=("claude",))', "SessionEnd", "None", "b")
+        + handler('stop(agents=("codex", "kilo"))', "Stop", "None", "c"),
+    )
+    result = build(kit_project(tmp_path, text, "{claude: {}, codex: {}, kilo: {}}"))
+    found = {agent: record["registrations"] for (_, agent), record in result.records.items()}
+    assert found == {
+        "claude": [{"event": "PreToolUse"}, {"event": "SessionEnd"}],
+        "codex": [{"event": "Stop"}],
+        "kilo": [],
+    }
+    assert result.warnings == []
+
+
+def test_a_hook_without_a_function_for_the_agent_is_an_error(tmp_path: Path) -> None:
+    text = body("Stop", handler('stop(agents=("codex",))', "Stop", "None"))
+    with pytest.raises(BuildError, match="claude would never call"):
+        build(kit_project(tmp_path, text))
+
+
+def test_a_response_inside_a_tuple_is_checked(tmp_path: Path) -> None:
+    text = body(
+        "AddContext, Ask, BeforeTool",
+        handler("before_tool()", "BeforeTool", "tuple[AddContext, Ask] | None"),
+    )
+    with pytest.raises(BuildError, match="cannot return Ask"):
+        build(kit_project(tmp_path, text, "{codex: {}}"))

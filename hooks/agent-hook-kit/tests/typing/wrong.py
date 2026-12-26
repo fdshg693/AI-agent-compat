@@ -70,3 +70,13 @@ def wrong_values(event: BeforeTool) -> Deny | None:
 @hook.stop()
 def wrong_reason(event: Stop) -> Continue | None:
     return Continue(None)  # E: arg-type
+
+
+@hook.stop(agents=("gemini",))  # E: arg-type
+def wrong_agent(event: Stop) -> None:
+    return None
+
+
+@hook.after_tool()  # E: type-var
+def wrong_in_tuple(event: AfterTool) -> tuple[AddContext, Deny]:
+    return AddContext("x"), Deny("y")

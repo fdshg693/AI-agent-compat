@@ -68,6 +68,16 @@ def notify(event: NativeEvent) -> NativeOutput | None:
     return NativeOutput({"terminalSequence": "x"})
 
 
+@hook.before_tool(agents=("claude",))
+def together(event: BeforeTool) -> tuple[Ask | AddContext, ...] | None:
+    return Ask("sure?"), AddContext("careful")
+
+
+@hook.before_tool(agents=("claude", "antigravity"))
+def pair(event: BeforeTool) -> tuple[Ask, AddContext]:
+    return Ask("sure?"), AddContext("careful")
+
+
 def call_directly(event: BeforeTool) -> str:
     # The decorator keeps the function's own type.
     response = deny_only(event)
