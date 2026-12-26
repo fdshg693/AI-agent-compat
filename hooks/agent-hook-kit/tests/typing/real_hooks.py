@@ -10,6 +10,7 @@ from agent_hook_kit import (
     AddContext,
     AfterTool,
     BeforeTool,
+    Command,
     Continue,
     Deny,
     Event,
@@ -165,6 +166,16 @@ stop_alert = Hook("stop_alert")
 @stop_alert.stop()
 def alert(event: Stop) -> None:
     use(event.session_id, event.cwd, event.subagent)
+
+
+@stop_alert.command("--sound")
+def sound(command: Command) -> int:
+    return 0 if command.agent == "kilo" else 1
+
+
+@stop_alert.command("--popup")
+def popup(command: Command) -> None:
+    use(*command.args)
 
 
 block_large_read = Hook("block_large_read")

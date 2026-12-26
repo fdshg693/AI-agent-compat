@@ -165,6 +165,21 @@ def protect(event: BeforeTool) -> Deny | None:
 - 読む関数は、別のツールの呼び出しなら `None` を返す。
 - 型の無い値が要るときは、`claude_payload(event)` などが返す生ペイロード（`TypedDict`）か、`@hook.native("claude", "Event")` を使う。Kilo Code の生ペイロードは、Kilo の形ではなくキットの橋渡しが作る形になる。
 
+### フックではないコマンド
+
+できたファイルを、人や別のプロセスが引数付きで起動するときの入口。
+
+```python
+@hook.command("--sound")
+def sound(command: Command) -> int | None:
+    print("played")  # 標準出力はそのまま出る
+    return 0  # 終了コード。None は 0
+```
+
+`python3 <できたファイル> --sound a b` で動き、`command.args` は `("a", "b")`、`command.agent` はどのツール用のファイルかを表す。例外は終了コード 1 になり、`on_error` は関係しない。登録していない引数で起動すると、フックとして動く。
+
+Claude Code 用のファイルは、Copilot CLI や Cursor の中から起動すると、コマンドでも何もしない（[ツールごとの違い](#ツールごとの違い)）。
+
 ## ビルド
 
 ### `hook.yaml`
@@ -240,7 +255,7 @@ agents:
 - 必要な項目の欠落で呼ばれなくなるのは、`before_tool` と `prompt_submit` の関数だけ。`after_tool` は、パスが読めないと `paths` が空のまま呼ばれる。
 - 知らないイベントは、`"deny"` でも素通しにする。
 - 「判断しない」は無出力。Antigravity だけは毎回 JSON を返す（`PreToolUse` は `{"decision": "allow"}`。普段の確認は残る）。
-- 終了コードは常に 0。フックの本体の `print` と子プロセスの標準出力は標準エラーへ回すので、JSON は壊れない。
+- 終了コードは常に 0（[コマンド](#フックではないコマンド)を除く）。フックの本体の `print` と子プロセスの標準出力は標準エラーへ回すので、JSON は壊れない。
 - 理由は標準エラーに 1 行で出る。環境変数 `AGENT_HOOK_KIT_LOG` にフォルダを指定すると、`<フック ID>.jsonl` に実行ごとの記録を足す。ペイロードの値は書かないが、例外の文面とスタックトレースは入る。
 
 ## テスト
@@ -259,7 +274,7 @@ def test_generated_files_are_protected(tmp_path):
     assert result.error is None
 ```
 
-`HookTester` は、ツールが実際に送る形のペイロードを作ってフックに渡し、出力の JSON から `deny_reason`・`ask_reason`・`context`・`continue_reason` を読み取る。どれも無いことは `no_opinion` で確かめる（`output is None` は Antigravity で成り立たない）。`before` は、文脈が後から届くツールでは、その段階まで続けて送る。ほかに `after`・`prompt`・`session_start`・`session_end`・`stop` と、生のペイロードを送る `send` がある。
+`HookTester` は、ツールが実際に送る形のペイロードを作ってフックに渡し、出力の JSON から `deny_reason`・`ask_reason`・`context`・`continue_reason` を読み取る。どれも無いことは `no_opinion` で確かめる（`output is None` は Antigravity で成り立たない）。`before` は、文脈が後から届くツールでは、その段階まで続けて送る。ほかに `after`・`prompt`・`session_start`・`session_end`・`stop` と、生のペイロードを送る `send`、コマンドを動かして終了コードを返す `command` がある。
 
 - 関数の中の例外はテストに届かず、`error` に入る。`on_error="deny"` のフックは、壊れていても `deny_reason` が付くので、`error` も確かめる。
 - `tester.samples` は、そのツールの名前と引数で呼び出しを作る（`read`・`write`・`edit`・`shell`）。Codex には `read` が無く、`ValueError` になる。ほかの呼び出しは `ToolCall(<ツール名>, <引数>)` で作る（`agent_hook_kit.testing` から import する）。

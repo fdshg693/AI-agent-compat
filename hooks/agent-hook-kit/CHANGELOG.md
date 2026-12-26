@@ -17,6 +17,7 @@ agent-hook-kit の利用者から見た変更の記録。新しい版を上に�
 - `Stop.last_message` を、Copilot と Antigravity でも読める。
 - ツールの名前の型 `AgentName`。`Event.agent` と `hook.native` の引数に付き、綴りの誤りが型エラーになる。
 - `module` のフックで、`hook.yaml` に宣言した外部ライブラリを使える（`runner: uv-script` と `dependencies`、または `runner: uv-project` と `project_imports`）。
+- できたファイルを、引数付きのコマンドとしても起動できる `hook.command("--name")`。テストは `HookTester.command`。
 
 ### Changed
 

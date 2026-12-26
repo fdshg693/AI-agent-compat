@@ -781,6 +781,20 @@ _ahk_FNative = typing.TypeVar(
     "_ahk_FNative", bound=typing.Callable[[NativeEvent], typing.Optional[NativeOutput]]
 )
 
+
+@dataclasses.dataclass(frozen=True)
+class Command:
+    """The hook's file started by hand or by the hook itself, not by the agent."""
+
+    # The agent the file was built for.
+    agent: AgentName
+    # What follows the command's name.
+    args: tuple[str, ...]
+
+
+_ahk_FCommand = typing.TypeVar(
+    "_ahk_FCommand", bound=typing.Callable[[Command], typing.Optional[int]]
+)
 _ahk_E = typing.TypeVar("_ahk_E", bound=AgentEvent)
 _ahk_A = typing.TypeVar("_ahk_A", bound=typing.Optional[AddContext])
 
@@ -804,7 +818,7 @@ class _ahk_Handler:
 
 
 class Hook:
-    """One hook. Every decorator takes ``agents`` to leave the other agents out.
+    """One hook. The decorators of events take ``agents`` to leave the other agents out.
 
     ``on_error="deny"`` blocks the operation when the hook itself fails.
 
@@ -820,10 +834,15 @@ class Hook:
         self.id = id
         self.on_error: OnError = on_error
         self._handlers: list[_ahk_Handler] = []
+        self._commands: dict[str, typing.Callable[[Command], int | None]] = {}
 
     @property
     def handlers(self) -> tuple[_ahk_Handler, ...]:
         return tuple(self._handlers)
+
+    @property
+    def commands(self) -> typing.Mapping[str, typing.Callable[[Command], int | None]]:
+        return self._commands
 
     def session_start(
         self, *, agents: typing.Sequence[AgentName] | None = None
@@ -948,6 +967,21 @@ class Hook:
             self._handlers.append(
                 _ahk_Handler(NativeEvent, function, agents=only, native_name=event)
             )
+            return function
+
+        return register
+
+    def command(self, name: str) -> typing.Callable[[_ahk_FCommand], _ahk_FCommand]:
+        """Run the function for ``<the hook's file> <name> ...`` instead of handling an event.
+
+        It has the normal stdout. The number it returns is the exit code; None is 0. An
+        exception ends with 1.
+        """
+        if not name.startswith("-") or name in self._commands:
+            raise ValueError(f"a command needs a name of its own that starts with '-': {name!r}")
+
+        def register(function: _ahk_FCommand) -> _ahk_FCommand:
+            self._commands[name] = function
             return function
 
         return register
@@ -1273,12 +1307,30 @@ def _ahk_take_stdout() -> typing.Callable[[str], None]:
     return write_descriptor
 
 
+def _ahk_run_command(hook: Hook, agent: Agent, argv: typing.Sequence[str]) -> int | None:
+    """The exit code of the command that ``argv`` names, or None when it names none."""
+    function = hook.commands.get(argv[0]) if argv else None
+    if function is None:
+        return None
+    name = typing.cast(AgentName, agent.name)
+    return function(Command(agent=name, args=tuple(argv[1:]))) or 0
+
+
 def run_hook(hook: Hook, agent: Agent, *, late: typing.AbstractSet[int] = frozenset()) -> int:
-    """Handle one invocation. Use as ``sys.exit(run_hook(hook, CLAUDE))``; always returns 0.
+    """Handle one invocation. Use as ``sys.exit(run_hook(hook, CLAUDE))``.
+
+    Returns 0, or the exit code of a command when the arguments name one.
 
     ``late`` holds the positions of the handlers that run at ``agent.late_events``. The build
     works them out from the return annotations, which Python 3.9 cannot evaluate.
     """
+    if hook.commands:
+        # The build's excepthook hides failures from the agent; a command must show its own.
+        guard, sys.excepthook = sys.excepthook, sys.__excepthook__
+        code = _ahk_run_command(hook, agent, sys.argv[1:])
+        if code is not None:
+            return code
+        sys.excepthook = guard
     write = _ahk_take_stdout()
     try:
         # Bytes, because Windows may decode stdin with a legacy code page.

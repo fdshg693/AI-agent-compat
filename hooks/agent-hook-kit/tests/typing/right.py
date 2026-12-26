@@ -7,6 +7,7 @@ from agent_hook_kit import (
     AfterTool,
     Ask,
     BeforeTool,
+    Command,
     Continue,
     Deny,
     Hook,
@@ -124,6 +125,16 @@ def change(event: BeforeTool) -> tuple[ClaudeAllowWithInput | TellUser, ...] | N
 def shorten(event: AfterTool) -> ClaudeReplaceResult | None:
     read = claude_read_result(event)
     return read.replaced(read.content[:10]) if read else None
+
+
+@hook.command("--again")
+def again(command: Command) -> int | None:
+    return len(command.args) if command.agent == "claude" else None
+
+
+@hook.command("--show")
+def show(command: Command) -> None:
+    print(*command.args)
 
 
 def call_directly(event: BeforeTool) -> str:

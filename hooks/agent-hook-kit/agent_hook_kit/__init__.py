@@ -19,6 +19,7 @@ from .events import ToolEvent as ToolEvent
 from .events import ToolKind as ToolKind
 from .events import ToolOutcome as ToolOutcome
 from .events import TouchedPath as TouchedPath
+from .hook import Command as Command
 from .hook import Hook as Hook
 from .hook import OnError as OnError
 from .responses import AddContext as AddContext

@@ -60,6 +60,20 @@ _ahk_FNative = typing.TypeVar(
     "_ahk_FNative", bound=typing.Callable[[NativeEvent], typing.Optional[NativeOutput]]
 )
 
+
+@dataclasses.dataclass(frozen=True)
+class Command:
+    """The hook's file started by hand or by the hook itself, not by the agent."""
+
+    # The agent the file was built for.
+    agent: AgentName
+    # What follows the command's name.
+    args: tuple[str, ...]
+
+
+_ahk_FCommand = typing.TypeVar(
+    "_ahk_FCommand", bound=typing.Callable[[Command], typing.Optional[int]]
+)
 _ahk_E = typing.TypeVar("_ahk_E", bound=AgentEvent)
 _ahk_A = typing.TypeVar("_ahk_A", bound=typing.Optional[AddContext])
 
@@ -83,7 +97,7 @@ class _ahk_Handler:
 
 
 class Hook:
-    """One hook. Every decorator takes ``agents`` to leave the other agents out.
+    """One hook. The decorators of events take ``agents`` to leave the other agents out.
 
     ``on_error="deny"`` blocks the operation when the hook itself fails.
 
@@ -99,10 +113,15 @@ class Hook:
         self.id = id
         self.on_error: OnError = on_error
         self._handlers: list[_ahk_Handler] = []
+        self._commands: dict[str, typing.Callable[[Command], int | None]] = {}
 
     @property
     def handlers(self) -> tuple[_ahk_Handler, ...]:
         return tuple(self._handlers)
+
+    @property
+    def commands(self) -> typing.Mapping[str, typing.Callable[[Command], int | None]]:
+        return self._commands
 
     def session_start(
         self, *, agents: typing.Sequence[AgentName] | None = None
@@ -227,6 +246,21 @@ class Hook:
             self._handlers.append(
                 _ahk_Handler(NativeEvent, function, agents=only, native_name=event)
             )
+            return function
+
+        return register
+
+    def command(self, name: str) -> typing.Callable[[_ahk_FCommand], _ahk_FCommand]:
+        """Run the function for ``<the hook's file> <name> ...`` instead of handling an event.
+
+        It has the normal stdout. The number it returns is the exit code; None is 0. An
+        exception ends with 1.
+        """
+        if not name.startswith("-") or name in self._commands:
+            raise ValueError(f"a command needs a name of its own that starts with '-': {name!r}")
+
+        def register(function: _ahk_FCommand) -> _ahk_FCommand:
+            self._commands[name] = function
             return function
 
         return register

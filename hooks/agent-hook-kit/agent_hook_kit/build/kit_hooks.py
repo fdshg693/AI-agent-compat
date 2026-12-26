@@ -263,6 +263,13 @@ def start_guard(hook: Hook, agent: Agent, events: list[str], min_python: tuple[i
         "def _ahk_guard_end(problem):",
         f"    _ahk_guard_sys.stderr.write({f'[{hook.id}] '!r} + problem + {f'; {result}' + chr(10)!r})",
     ]
+    if hook.commands:
+        # Started as a command: nobody sends an event, and a caller reads the exit code.
+        lines += [
+            f"    if _ahk_guard_sys.argv[1:2] and _ahk_guard_sys.argv[1] in {tuple(hook.commands)!r}:",
+            "        _ahk_guard_sys.stderr.flush()",
+            "        _ahk_guard_os._exit(1)",
+        ]
     if outputs:
         fallback = next(iter(denials), "")
         event = _GUARD_EVENT.get(agent.name, '_ahk_guard_payload["hook_event_name"]')

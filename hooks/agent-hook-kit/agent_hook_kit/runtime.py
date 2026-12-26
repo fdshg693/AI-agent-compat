@@ -1,6 +1,6 @@
 """Runs a hook for one agent: read stdin, call the handlers, write at most one JSON.
 
-The exit code is always 0. What other codes mean differs per agent: 2 lets the call through
+The exit code is always 0, except for a command (``Hook.command``). What other codes mean differs per agent: 2 lets the call through
 on Antigravity, and any other non-zero code denies it on Copilot.
 """
 
@@ -14,8 +14,8 @@ import traceback
 import typing
 
 from .agent import Agent, _ahk_Decision, _ahk_Parsed
-from .events import AgentEvent, BeforeTool, Event, NativeEvent, PromptSubmit, ToolEvent
-from .hook import Hook, _ahk_Handler
+from .events import AgentEvent, AgentName, BeforeTool, Event, NativeEvent, PromptSubmit, ToolEvent
+from .hook import Command, Hook, _ahk_Handler
 from .log import _ahk_warn, _ahk_write_log
 from .responses import AddContext, AgentResponse, Ask, Continue, Deny, NativeOutput, TellUser
 
@@ -288,12 +288,30 @@ def _ahk_take_stdout() -> typing.Callable[[str], None]:
     return write_descriptor
 
 
+def _ahk_run_command(hook: Hook, agent: Agent, argv: typing.Sequence[str]) -> int | None:
+    """The exit code of the command that ``argv`` names, or None when it names none."""
+    function = hook.commands.get(argv[0]) if argv else None
+    if function is None:
+        return None
+    name = typing.cast(AgentName, agent.name)
+    return function(Command(agent=name, args=tuple(argv[1:]))) or 0
+
+
 def run_hook(hook: Hook, agent: Agent, *, late: typing.AbstractSet[int] = frozenset()) -> int:
-    """Handle one invocation. Use as ``sys.exit(run_hook(hook, CLAUDE))``; always returns 0.
+    """Handle one invocation. Use as ``sys.exit(run_hook(hook, CLAUDE))``.
+
+    Returns 0, or the exit code of a command when the arguments name one.
 
     ``late`` holds the positions of the handlers that run at ``agent.late_events``. The build
     works them out from the return annotations, which Python 3.9 cannot evaluate.
     """
+    if hook.commands:
+        # The build's excepthook hides failures from the agent; a command must show its own.
+        guard, sys.excepthook = sys.excepthook, sys.__excepthook__
+        code = _ahk_run_command(hook, agent, sys.argv[1:])
+        if code is not None:
+            return code
+        sys.excepthook = guard
     write = _ahk_take_stdout()
     try:
         # Bytes, because Windows may decode stdin with a legacy code page.

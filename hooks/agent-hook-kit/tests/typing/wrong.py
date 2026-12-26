@@ -7,6 +7,7 @@ from agent_hook_kit import (
     AfterTool,
     Ask,
     BeforeTool,
+    Command,
     Continue,
     Deny,
     Hook,
@@ -105,6 +106,11 @@ def takes_another(event: ClaudePromptExpansion) -> None:
 
 @hook.on(ClaudeCwdChanged, ClaudePromptExpansion)  # E: arg-type
 def takes_one_of_two(event: ClaudeCwdChanged) -> None:
+    return None
+
+
+@hook.command("--x")  # E: type-var
+def answers_a_command(command: Command) -> Deny | None:
     return None
 
 
