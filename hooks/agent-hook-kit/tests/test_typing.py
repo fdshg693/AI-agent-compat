@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 HERE = Path(__file__).resolve().parent
 ERROR_RE = re.compile(r"^(?P<file>.+?):(?P<line>\d+): error: .*\[(?P<code>[a-z-]+)\]$")
 
@@ -23,8 +25,9 @@ def test_package(tmp_path: Path) -> None:
     assert mypy(HERE.parent / "agent_hook_kit", tmp_path).startswith("Success")
 
 
-def test_right_code_passes(tmp_path: Path) -> None:
-    assert mypy(HERE / "typing" / "right.py", tmp_path).startswith("Success")
+@pytest.mark.parametrize("name", ["right.py", "real_hooks.py"])
+def test_right_code_passes(name: str, tmp_path: Path) -> None:
+    assert mypy(HERE / "typing" / name, tmp_path).startswith("Success")
 
 
 def test_wrong_code_is_caught(tmp_path: Path) -> None:

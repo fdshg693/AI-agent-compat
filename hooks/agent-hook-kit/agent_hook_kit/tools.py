@@ -50,6 +50,7 @@ def _ahk_tool_fields(
     kind: ToolKind = "other"
     paths: tuple[TouchedPath, ...] = ()
     command: str | None = None
+    command_cwd: str | None = None
     if name in table.files:
         operation, keys = table.files[name]
         kind = "read" if operation == "read" else "write"
@@ -75,8 +76,8 @@ def _ahk_tool_fields(
         if isinstance(value, str):
             command = value
             folder = tool_input.get(table.shell_cwd_key) if table.shell_cwd_key else None
-            start = os.path.join(cwd, folder) if isinstance(folder, str) else cwd
-            paths = _ahk_shell_paths(command, start)
+            command_cwd = os.path.join(cwd, folder) if isinstance(folder, str) else cwd
+            paths = _ahk_shell_paths(command, command_cwd)
         else:
             problems.append(f"{name} has no {table.command_key}")
     fields = {
@@ -86,5 +87,6 @@ def _ahk_tool_fields(
         "tool_use_id": tool_use_id if isinstance(tool_use_id, str) else None,
         "paths": paths,
         "command": command,
+        "command_cwd": command_cwd,
     }
     return fields, tuple(problems)

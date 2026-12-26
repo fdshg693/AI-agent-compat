@@ -80,7 +80,7 @@ def protect(event: BeforeTool) -> Deny | None:
 | `@hook.session_start()`           | `SessionStart`      | `source`                                                                                                |
 | `@hook.session_end()`             | `SessionEnd`        | `reason`                                                                                                |
 | `@hook.prompt_submit()`           | `PromptSubmit`      | `prompt`                                                                                                |
-| `@hook.before_tool(tools=...)`    | `BeforeTool`        | `tool_name`・`kind`・`tool_input`・`tool_use_id`・`paths`・`command`                                    |
+| `@hook.before_tool(tools=...)`    | `BeforeTool`        | `tool_name`・`kind`・`tool_input`・`tool_use_id`・`paths`・`command`・`command_cwd`                     |
 | `@hook.after_tool(tools=...)`     | `AfterTool`         | 上に加えて `outcome`（`succeeded` / `failed` / `unknown`）・`result`・`error`                           |
 | `@hook.stop()`                    | `Stop`              | `continued`（前回の `Continue` で続いた応答か）・`last_message`                                         |
 | `@hook.question()`                | `Question`          | `text`。ユーザーに質問して待っている。答えの前に動く                                                    |
@@ -148,9 +148,22 @@ def protect(event: BeforeTool) -> Deny | None:
 - **成否が `unknown` になるもの。** Codex の MCP 以外と、Kilo Code のシェル。失敗したコマンドも成功と同じ形で届く。Kilo Code では、失敗したツールの `AfterTool` は動かない。
 - **`session_id` は、サブエージェントの中では Codex だけが親の ID。** Copilot・Antigravity・Kilo Code は子の ID で、Cursor は未確認。状態を保存するキーには `subagent_id` も使う。
 
-### ツール固有の値
+### ツール固有のイベント・応答・値
 
-`claude_payload(event)`（`agent_hook_kit.claude`）が、型付きの生ペイロードを返す。別のツールのイベントなら `None`。ほかのツールにも同じ形のもの（`agent_hook_kit.cursor` の `cursor_payload` など）がある。Kilo Code だけは、Kilo の形ではなくキットの橋渡しが作る形になる。
+1 つのツールにしか無いものにも型がある。そのツールのパッケージから import する。
+
+| ツール      | イベント（`@hook.on(<型>)`）                                      | 応答                                                                                | 引数と結果を読む関数                                                                                        |
+| ----------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Claude Code | `ClaudeCwdChanged`・`ClaudePromptExpansion`・`ClaudeNotification` | `ClaudeAllowWithInput`（実行前）、`ClaudeReplaceResult`・`ClaudeFeedback`（実行後） | `claude_read`・`claude_read_result`・`claude_web_fetch_result`・`claude_skill`・`claude_allow_with_command` |
+| Codex       | `CodexInterrupt`                                                  | —                                                                                   | —                                                                                                           |
+| Antigravity | `AntigravityModelCall`・`AntigravityStopped`                      | —                                                                                   | `antigravity_asks_review`                                                                                   |
+| Kilo Code   | `KiloSessionChanged`・`KiloAnswered`                              | —                                                                                   | —                                                                                                           |
+
+- `@hook.on(A, B)` のように、複数の型を 1 つの関数で受けられる。共通のイベントのデコレータと重ねるときは、`on` を一番上に書く。
+- 応答は、共通のイベントの関数から返す。ほかのツールもビルドするフックでは、その関数に `agents=("claude",)` を付ける。付けないとビルドエラーになる。
+- **`ClaudeAllowWithInput` は、ユーザーへの確認を省く。** Claude Code は、引数の書き換えを許可と一緒にしか受け取らない。確認を残すなら `Ask` と組にして返す。
+- 読む関数は、別のツールの呼び出しなら `None` を返す。
+- 型の無い値が要るときは、`claude_payload(event)` などが返す生ペイロード（`TypedDict`）か、`@hook.native("claude", "Event")` を使う。Kilo Code の生ペイロードは、Kilo の形ではなくキットの橋渡しが作る形になる。
 
 ## ビルド
 
@@ -241,7 +254,7 @@ def test_generated_files_are_protected(tmp_path):
 ## できないこと
 
 - **Cline のフック。** 標準入力の JSON を受け取るコマンドのフックが無い。
-- **操作の自動許可（`allow`）と、ツールの引数・結果の書き換えを、共通の応答で返すこと。** ツールごとに効き方が違う。1 つのツールだけでよければ、`@hook.native("claude", "PreToolUse")` のようにそのツールのイベント名で受け、`NativeOutput` で生の JSON を返す。形が合っているかは検査されない。
+- **操作の自動許可（`allow`）と、ツールの引数・結果の書き換えを、共通の応答で返すこと。** ツールごとに効き方が違う。Claude Code には[固有の応答](#ツール固有のイベント応答値)がある。ほかのツールでは `@hook.native` で受け、`NativeOutput` で生の JSON を返す（形は検査されない）。
 - **`module` のフックでの外部ライブラリの import。** 標準ライブラリだけで書く。
 - **Python 以外で書くこと。** Kilo Code の TypeScript もビルドが作る。
 - **置き場所へのコピーと、設定ファイルへの登録。** [配る](#配る)の方法を使う。

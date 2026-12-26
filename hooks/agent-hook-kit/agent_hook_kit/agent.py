@@ -9,7 +9,8 @@ from __future__ import annotations
 import dataclasses
 import typing
 
-from .events import BeforeTool, Event, NativeEvent, ToolKind
+from .events import AgentEvent, BeforeTool, Event, NativeEvent, ToolKind
+from .responses import AgentResponse
 
 
 @dataclasses.dataclass(frozen=True)
@@ -22,6 +23,8 @@ class _ahk_Decision:
     keep_going: str | None = None
     # Shown to the user.
     notices: tuple[str, ...] = ()
+    # Responses only this agent takes. Its ``render`` knows them.
+    own: tuple[AgentResponse, ...] = ()
 
     @property
     def empty(self) -> bool:
@@ -58,6 +61,10 @@ class Agent:
     parse: typing.Callable[[typing.Mapping[str, typing.Any]], _ahk_Parsed]
     # (the agent's event name, decision) -> output JSON
     render: typing.Callable[[str, _ahk_Decision], dict[str, typing.Any]]
+    # Common event -> the agent's own response classes that take effect.
+    own_responses: typing.Mapping[typing.Type[Event], tuple[type, ...]] = dataclasses.field(
+        default_factory=dict
+    )
     # Common event -> what the matcher of its registration names, when only some calls of the
     # agent's event stand for it.
     matchers: typing.Mapping[typing.Type[Event], tuple[str, ...]] = dataclasses.field(
@@ -75,3 +82,15 @@ class Agent:
     silence: typing.Mapping[str, dict[str, typing.Any]] = dataclasses.field(default_factory=dict)
     # False: the agent takes nothing back from a native handler.
     native_output: bool = True
+
+    def takes(self, event: typing.Type[Event]) -> tuple[type, ...]:
+        """Every response class that takes effect for the event."""
+        if issubclass(event, AgentEvent):
+            return event.responses if event.only_agent == self.name else ()
+        return (*self.responses.get(event, ()), *self.own_responses.get(event, ()))
+
+    def refusal(self, event: typing.Type[Event], response: type) -> str:
+        """Why the response cannot be sent, and what to do instead."""
+        if issubclass(response, AgentResponse):
+            return "another agent's response. Limit the function with agents=(...)"
+        return self.unsupported.get((event, response), "this event does not take that response")

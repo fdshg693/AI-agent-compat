@@ -21,7 +21,16 @@ from agent_hook_kit import (
     TellUser,
     run_hook,
 )
-from agent_hook_kit.claude import CLAUDE, claude_payload
+from agent_hook_kit.claude import (
+    CLAUDE,
+    ClaudeAllowWithInput,
+    ClaudeCwdChanged,
+    ClaudePromptExpansion,
+    ClaudeReplaceResult,
+    claude_allow_with_command,
+    claude_payload,
+    claude_read_result,
+)
 from agent_hook_kit.codex import CODEX, codex_payload
 
 hook = Hook("right", on_error="deny")
@@ -94,6 +103,27 @@ def asked(event: Question) -> None:
 @hook.permission_request(agents=("claude", "codex"))
 def waiting(event: PermissionRequest) -> None:
     print(event.tool_name, event.target, event.message)
+
+
+@hook.on(ClaudeCwdChanged)
+def moved(event: ClaudeCwdChanged) -> None:
+    print(event.new_cwd)
+
+
+@hook.on(ClaudePromptExpansion)
+def expanded(event: ClaudePromptExpansion) -> AddContext | None:
+    return AddContext(event.command_args)
+
+
+@hook.before_tool(agents=("claude",))
+def change(event: BeforeTool) -> tuple[ClaudeAllowWithInput | TellUser, ...] | None:
+    return claude_allow_with_command(event, "ls"), TellUser("changed")
+
+
+@hook.after_tool(agents=("claude",))
+def shorten(event: AfterTool) -> ClaudeReplaceResult | None:
+    read = claude_read_result(event)
+    return read.replaced(read.content[:10]) if read else None
 
 
 def call_directly(event: BeforeTool) -> str:

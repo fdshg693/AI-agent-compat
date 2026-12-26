@@ -7,6 +7,7 @@ import typing
 
 from .events import (
     AfterTool,
+    AgentEvent,
     AgentName,
     BeforeTool,
     Event,
@@ -20,6 +21,7 @@ from .events import (
     ToolKind,
 )
 from .responses import (
+    AddContext,
     AfterToolResponse,
     BeforeToolResponse,
     NativeOutput,
@@ -57,6 +59,9 @@ _ahk_FPermission = typing.TypeVar(
 _ahk_FNative = typing.TypeVar(
     "_ahk_FNative", bound=typing.Callable[[NativeEvent], typing.Optional[NativeOutput]]
 )
+
+_ahk_E = typing.TypeVar("_ahk_E", bound=AgentEvent)
+_ahk_A = typing.TypeVar("_ahk_A", bound=typing.Optional[AddContext])
 
 _ahk_TOOL_KINDS = ("read", "write", "shell", "other")
 _ahk_AGENT_NAMES = ("claude", "codex", "cursor", "copilot", "antigravity", "kilo")
@@ -191,6 +196,25 @@ class Hook:
 
         def register(function: _ahk_FPermission) -> _ahk_FPermission:
             self._handlers.append(_ahk_Handler(PermissionRequest, function, agents=only))
+            return function
+
+        return register
+
+    def on(
+        self, *events: typing.Type[_ahk_E]
+    ) -> typing.Callable[[typing.Callable[[_ahk_E], _ahk_A]], typing.Callable[[_ahk_E], _ahk_A]]:
+        """Take events only one agent has (``hook.on(ClaudeCwdChanged)``).
+
+        Put it above the other decorators: they keep the function's type, this one narrows it.
+        """
+        if not events:
+            raise ValueError("name at least one event")
+
+        def register(
+            function: typing.Callable[[_ahk_E], _ahk_A],
+        ) -> typing.Callable[[_ahk_E], _ahk_A]:
+            for event in events:
+                self._handlers.append(_ahk_Handler(event, function, agents=(event.only_agent,)))
             return function
 
         return register

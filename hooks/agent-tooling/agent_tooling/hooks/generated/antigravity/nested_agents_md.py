@@ -48,17 +48,17 @@ if __name__ == "__main__":
 
 import dataclasses
 import typing
-import datetime
-import json
 import os
-import re
-import sys
-import traceback
+import json
 import hashlib
 import stat
 import tempfile
 import time
 import uuid
+import re
+import datetime
+import sys
+import traceback
 from dataclasses import dataclass
 
 # --- inlined from agent_hook_kit/events.py ---
@@ -126,8 +126,9 @@ class ToolEvent(Event):
     tool_input: typing.Mapping[str, typing.Any]
     tool_use_id: str | None
     paths: tuple[TouchedPath, ...]
-    # The command line when kind is "shell".
+    # The command line when kind is "shell", and the folder it starts in.
     command: str | None
+    command_cwd: str | None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -183,70 +184,27 @@ class NativeEvent(Event):
     name: str
 
 
-# --- inlined from agent_hook_kit/agent.py ---
 @dataclasses.dataclass(frozen=True)
-class _ahk_Decision:
-    """The responses of all handlers for one event, merged."""
+class AgentEvent(Event):
+    """Base of the events only one agent has. Take them with ``hook.on(<class>)``.
 
-    deny: str | None = None
-    ask: str | None = None
-    contexts: tuple[str, ...] = ()
-    keep_going: str | None = None
-    # Shown to the user.
-    notices: tuple[str, ...] = ()
+    The classes are in the agent's own package, such as ``agent_hook_kit.claude``.
+    """
 
-    @property
-    def empty(self) -> bool:
-        return self == _ahk_Decision()
+    only_agent: typing.ClassVar[AgentName]
+    # The agent's names for it.
+    names: typing.ClassVar[tuple[str, ...]]
+    responses: typing.ClassVar[tuple[type, ...]] = ()
 
+    @classmethod
+    def _ahk_fields(cls, name: str, raw: typing.Mapping[str, typing.Any]) -> dict[str, typing.Any]:
+        """Constructor arguments for the fields the class adds. Missing values become None."""
+        raise NotImplementedError
 
-@dataclasses.dataclass(frozen=True)
-class _ahk_Parsed:
-    native: NativeEvent
-    # None: the agent's event has no common counterpart.
-    event: Event | None
-    # What a handler would need but the payload lacks. Non-empty means "cannot judge".
-    problems: tuple[str, ...] = ()
-    # On one of ``Agent.late_events``: the call that has just run, for the late handlers.
-    late: BeforeTool | None = None
-    # A second common event the same payload stands for, such as a question asked by a tool.
-    also: Event | None = None
-
-
-@dataclasses.dataclass(frozen=True)
-class Agent:
-    name: str
-    # Common event -> the agent's event names, the usual one first.
-    events: typing.Mapping[typing.Type[Event], tuple[str, ...]]
-    # Common event -> the response classes that take effect.
-    responses: typing.Mapping[typing.Type[Event], tuple[type, ...]]
-    # (event, response) that must not be sent -> why, and what to do instead.
-    unsupported: typing.Mapping[tuple[typing.Type[Event], type], str]
-    # Tool kind -> tool names. "other" is absent; an empty tuple means no such tool.
-    tool_names: typing.Mapping[ToolKind, tuple[str, ...]]
-    # Event name -> (allowed top-level keys, allowed hookSpecificOutput keys), for agents that
-    # reject a whole output over one unknown key. An event that is not listed is not checked.
-    output_keys: typing.Mapping[str, tuple[frozenset[str], frozenset[str]]]
-    parse: typing.Callable[[typing.Mapping[str, typing.Any]], _ahk_Parsed]
-    # (the agent's event name, decision) -> output JSON
-    render: typing.Callable[[str, _ahk_Decision], dict[str, typing.Any]]
-    # Common event -> what the matcher of its registration names, when only some calls of the
-    # agent's event stand for it.
-    matchers: typing.Mapping[typing.Type[Event], tuple[str, ...]] = dataclasses.field(
-        default_factory=dict
-    )
-    # Where BeforeTool handlers that only add context run, on an agent that takes no context
-    # before a tool. They miss calls that were denied or failed.
-    late_events: tuple[str, ...] = ()
-    # Events that must also be registered for a BeforeTool handler's context to arrive, and
-    # the function that keeps the context until then: (hook id, parsed, decision) -> decision.
-    relay_events: tuple[str, ...] = ()
-    relay: typing.Callable[[str, _ahk_Parsed, _ahk_Decision], _ahk_Decision] | None = None
-    # Event name -> output that says "no opinion", for agents that want one JSON every time.
-    # "" is for input whose event cannot be read.
-    silence: typing.Mapping[str, dict[str, typing.Any]] = dataclasses.field(default_factory=dict)
-    # False: the agent takes nothing back from a native handler.
-    native_output: bool = True
+    @classmethod
+    def _ahk_read(cls, native: NativeEvent) -> AgentEvent:
+        shared = {f.name: getattr(native, f.name) for f in dataclasses.fields(Event)}
+        return cls(**shared, **cls._ahk_fields(native.name, native.raw))
 
 
 # --- inlined from agent_hook_kit/responses.py ---
@@ -290,11 +248,677 @@ class TellUser:
     text: str
 
 
+class AgentResponse:
+    """Base of the responses only one agent takes. They are in the agent's own package."""
+
+
+class BeforeToolOnly(AgentResponse):
+    """Base of those a ``before_tool`` function returns."""
+
+
+class AfterToolOnly(AgentResponse):
+    """Base of those an ``after_tool`` function returns."""
+
+
 SessionStartResponse = typing.Union[AddContext, TellUser]
 PromptSubmitResponse = typing.Union[Deny, AddContext, TellUser]
-BeforeToolResponse = typing.Union[Deny, Ask, AddContext, TellUser]
-AfterToolResponse = typing.Union[AddContext, TellUser]
+BeforeToolResponse = typing.Union[Deny, Ask, AddContext, TellUser, BeforeToolOnly]
+AfterToolResponse = typing.Union[AddContext, TellUser, AfterToolOnly]
 StopResponse = typing.Union[Continue, TellUser]
+
+
+# --- inlined from agent_hook_kit/agent.py ---
+@dataclasses.dataclass(frozen=True)
+class _ahk_Decision:
+    """The responses of all handlers for one event, merged."""
+
+    deny: str | None = None
+    ask: str | None = None
+    contexts: tuple[str, ...] = ()
+    keep_going: str | None = None
+    # Shown to the user.
+    notices: tuple[str, ...] = ()
+    # Responses only this agent takes. Its ``render`` knows them.
+    own: tuple[AgentResponse, ...] = ()
+
+    @property
+    def empty(self) -> bool:
+        return self == _ahk_Decision()
+
+
+@dataclasses.dataclass(frozen=True)
+class _ahk_Parsed:
+    native: NativeEvent
+    # None: the agent's event has no common counterpart.
+    event: Event | None
+    # What a handler would need but the payload lacks. Non-empty means "cannot judge".
+    problems: tuple[str, ...] = ()
+    # On one of ``Agent.late_events``: the call that has just run, for the late handlers.
+    late: BeforeTool | None = None
+    # A second common event the same payload stands for, such as a question asked by a tool.
+    also: Event | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class Agent:
+    name: str
+    # Common event -> the agent's event names, the usual one first.
+    events: typing.Mapping[typing.Type[Event], tuple[str, ...]]
+    # Common event -> the response classes that take effect.
+    responses: typing.Mapping[typing.Type[Event], tuple[type, ...]]
+    # (event, response) that must not be sent -> why, and what to do instead.
+    unsupported: typing.Mapping[tuple[typing.Type[Event], type], str]
+    # Tool kind -> tool names. "other" is absent; an empty tuple means no such tool.
+    tool_names: typing.Mapping[ToolKind, tuple[str, ...]]
+    # Event name -> (allowed top-level keys, allowed hookSpecificOutput keys), for agents that
+    # reject a whole output over one unknown key. An event that is not listed is not checked.
+    output_keys: typing.Mapping[str, tuple[frozenset[str], frozenset[str]]]
+    parse: typing.Callable[[typing.Mapping[str, typing.Any]], _ahk_Parsed]
+    # (the agent's event name, decision) -> output JSON
+    render: typing.Callable[[str, _ahk_Decision], dict[str, typing.Any]]
+    # Common event -> the agent's own response classes that take effect.
+    own_responses: typing.Mapping[typing.Type[Event], tuple[type, ...]] = dataclasses.field(
+        default_factory=dict
+    )
+    # Common event -> what the matcher of its registration names, when only some calls of the
+    # agent's event stand for it.
+    matchers: typing.Mapping[typing.Type[Event], tuple[str, ...]] = dataclasses.field(
+        default_factory=dict
+    )
+    # Where BeforeTool handlers that only add context run, on an agent that takes no context
+    # before a tool. They miss calls that were denied or failed.
+    late_events: tuple[str, ...] = ()
+    # Events that must also be registered for a BeforeTool handler's context to arrive, and
+    # the function that keeps the context until then: (hook id, parsed, decision) -> decision.
+    relay_events: tuple[str, ...] = ()
+    relay: typing.Callable[[str, _ahk_Parsed, _ahk_Decision], _ahk_Decision] | None = None
+    # Event name -> output that says "no opinion", for agents that want one JSON every time.
+    # "" is for input whose event cannot be read.
+    silence: typing.Mapping[str, dict[str, typing.Any]] = dataclasses.field(default_factory=dict)
+    # False: the agent takes nothing back from a native handler.
+    native_output: bool = True
+
+    def takes(self, event: typing.Type[Event]) -> tuple[type, ...]:
+        """Every response class that takes effect for the event."""
+        if issubclass(event, AgentEvent):
+            return event.responses if event.only_agent == self.name else ()
+        return (*self.responses.get(event, ()), *self.own_responses.get(event, ()))
+
+    def refusal(self, event: typing.Type[Event], response: type) -> str:
+        """Why the response cannot be sent, and what to do instead."""
+        if issubclass(response, AgentResponse):
+            return "another agent's response. Limit the function with agents=(...)"
+        return self.unsupported.get((event, response), "this event does not take that response")
+
+
+# --- inlined from agent_hook_kit/payload.py ---
+_ahk_BLOCK_EVENTS = ("UserPromptSubmit", "Stop")
+
+
+def _ahk_text(raw: typing.Mapping[str, typing.Any], key: str) -> str | None:
+    value = raw.get(key)
+    return value if isinstance(value, str) else None
+
+
+def _ahk_folders(value: object) -> tuple[str, ...]:
+    items = value if isinstance(value, list) else []
+    return tuple(os.path.normpath(item) for item in items if isinstance(item, str) and item)
+
+
+def _ahk_first_question(tool_input: object, keys: tuple[str, ...]) -> str | None:
+    """The text of the first entry of ``questions``, the shape every agent uses."""
+    questions = tool_input.get("questions") if isinstance(tool_input, dict) else None
+    first = questions[0] if isinstance(questions, list) and questions else None
+    if not isinstance(first, dict):
+        return None
+    return next((text for key in keys if (text := _ahk_text(first, key))), None)
+
+
+def _ahk_base_fields(
+    agent: str, raw: typing.Mapping[str, typing.Any], without_id: SubagentState
+) -> dict[str, typing.Any]:
+    """Constructor arguments for the fields of ``Event``.
+
+    ``without_id`` is what a missing ``agent_id`` means for this payload.
+    """
+    subagent_id = _ahk_text(raw, "agent_id")
+    return {
+        "agent": agent,
+        "session_id": _ahk_text(raw, "session_id"),
+        "cwd": _ahk_text(raw, "cwd") or os.getcwd(),
+        "subagent": "yes" if subagent_id else without_id,
+        "subagent_id": subagent_id,
+        "parent_session_id": None,
+        "folders": (),
+        "transcript_path": _ahk_text(raw, "transcript_path"),
+        "raw": raw,
+    }
+
+
+def _ahk_render_shared(event_name: str, decision: _ahk_Decision) -> dict[str, typing.Any]:
+    notice = {"systemMessage": "\n".join(decision.notices)} if decision.notices else {}
+    if event_name in _ahk_BLOCK_EVENTS:
+        reason = decision.deny if decision.deny is not None else decision.keep_going
+        if reason is not None:
+            return {**notice, "decision": "block", "reason": reason}
+    specific: dict[str, typing.Any] = {"hookEventName": event_name}
+    if decision.deny is not None:
+        specific["permissionDecision"] = "deny"
+        specific["permissionDecisionReason"] = decision.deny
+    elif decision.ask is not None:
+        specific["permissionDecision"] = "ask"
+        specific["permissionDecisionReason"] = decision.ask
+    if decision.contexts:
+        specific["additionalContext"] = "\n\n".join(decision.contexts)
+    # Codex rejects a hookSpecificOutput on Stop.
+    return {**notice, "hookSpecificOutput": specific} if len(specific) > 1 else notice
+
+
+# --- inlined from agent_hook_kit/transcript.py ---
+# A long conversation makes a file of several MB, and only the last reply is wanted.
+_ahk_TAIL_BYTES = 256 * 1024
+
+
+def _ahk_records_from_end(path: str | None) -> typing.Iterator[dict[str, typing.Any]]:
+    """The JSON objects in the last part of a JSONL file, last first. Nothing if unreadable."""
+    if not path:
+        return
+    try:
+        with open(os.path.expanduser(path), "rb") as file:
+            start = max(0, file.seek(0, os.SEEK_END) - _ahk_TAIL_BYTES)
+            file.seek(start)
+            lines = file.read().decode("utf-8", errors="replace").splitlines()
+    except OSError:
+        return
+    # The first line is cut off unless the file was read from its start.
+    for line in reversed(lines[1:] if start else lines):
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict):
+            yield record
+
+
+# --- inlined from agent_hook_kit/antigravity/events.py ---
+def _ahk_antigravity_reply(transcript_path: str | None) -> str | None:
+    for record in _ahk_records_from_end(transcript_path):
+        if record.get("type") == "PLANNER_RESPONSE":
+            text = (_ahk_text(record, "content") or "").strip()
+            if text:
+                return text
+    return None
+
+
+@dataclasses.dataclass(frozen=True)
+class AntigravityModelCall(AgentEvent):
+    """The model is about to be called: once per step, so many times per prompt."""
+
+    only_agent = "antigravity"
+    names = ("PreInvocation",)
+
+    # 0 for the first call of a conversation.
+    invocation: int | None
+
+    @classmethod
+    def _ahk_fields(cls, name: str, raw: typing.Mapping[str, typing.Any]) -> dict[str, typing.Any]:
+        number = raw.get("invocationNum")
+        return {"invocation": number if isinstance(number, int) else None}
+
+
+@dataclasses.dataclass(frozen=True)
+class AntigravityStopped(AgentEvent):
+    """``Stop`` with the reason. Use ``hook.stop()`` when the reason does not matter."""
+
+    only_agent = "antigravity"
+    names = ("Stop",)
+
+    # NO_TOOL_CALL (finished), USER_CANCELED, ERROR, MAX_INVOCATIONS and others
+    reason: str | None
+    # False while work goes on in the background.
+    fully_idle: bool
+    error: str | None
+
+    @property
+    def last_message(self) -> str | None:
+        return _ahk_antigravity_reply(self.transcript_path)
+
+    @classmethod
+    def _ahk_fields(cls, name: str, raw: typing.Mapping[str, typing.Any]) -> dict[str, typing.Any]:
+        return {
+            "reason": _ahk_text(raw, "terminationReason"),
+            "fully_idle": raw.get("fullyIdle") is True,
+            "error": _ahk_text(raw, "error") or None,
+        }
+
+
+def antigravity_asks_review(event: ToolEvent) -> bool:
+    """The call writes a document, such as a plan, that the user is asked to review."""
+    metadata = event.tool_input.get("ArtifactMetadata") if event.agent == "antigravity" else None
+    return isinstance(metadata, dict) and metadata.get("RequestFeedback") is True
+
+
+# --- inlined from agent_hook_kit/antigravity/relay.py ---
+def _ahk_private_folder(name: str) -> str:
+    """A folder nobody else can write to: its files end up in front of the model."""
+    owner = os.getuid() if hasattr(os, "getuid") else None
+    suffix = "" if owner is None else f"-{owner}"
+    parent = os.path.join(tempfile.gettempdir(), f"agent-hook-kit{suffix}")
+    folder = os.path.join(parent, name)
+    for path in (parent, folder):
+        os.makedirs(path, mode=0o700, exist_ok=True)
+        if owner is not None:
+            status = os.lstat(path)
+            if not stat.S_ISDIR(status.st_mode) or status.st_uid != owner:
+                raise PermissionError(f"{path} belongs to someone else")
+            if status.st_mode & 0o022:
+                raise PermissionError(f"{path} can be written by others")
+    return folder
+
+
+def _ahk_antigravity_relay(
+    hook_id: str, parsed: _ahk_Parsed, decision: _ahk_Decision
+) -> _ahk_Decision:
+    name = parsed.native.name
+    storing = name == "PreToolUse" and bool(decision.contexts)
+    if not storing and name != "PreInvocation":
+        return decision
+    session = parsed.native.session_id
+    if session is None:
+        if storing:
+            raise ValueError("the payload has no conversationId")
+        return decision
+    key = hashlib.sha256(json.dumps([hook_id, session]).encode("utf-8")).hexdigest()[:32]
+    folder = _ahk_private_folder(key)
+    if storing:
+        final = os.path.join(folder, f"{time.time_ns():020d}-{uuid.uuid4().hex}.txt")
+        # The rename keeps a reader from seeing half a file.
+        with open(final + ".part", "w", encoding="utf-8", newline="") as file:
+            file.write("\n\n".join(decision.contexts))
+        os.replace(final + ".part", final)
+        return dataclasses.replace(decision, contexts=())
+    kept: list[str] = []
+    for entry in sorted(os.listdir(folder)):
+        if entry.endswith(".txt"):
+            path = os.path.join(folder, entry)
+            try:
+                with open(path, encoding="utf-8", newline="") as file:
+                    text = file.read()
+                os.unlink(path)
+            except FileNotFoundError:
+                # Another call has just delivered it.
+                continue
+            kept.append(text)
+    return dataclasses.replace(decision, contexts=(*decision.contexts, *kept))
+
+
+# --- inlined from agent_hook_kit/patch.py ---
+_ahk_PATCH_HEADER_RE = re.compile(r"\*\*\* (Add File|Update File|Delete File|Move to): (.+)")
+
+
+def _ahk_patch_paths(patch: str, cwd: str) -> tuple[TouchedPath, ...]:
+    """A move is reported as deleting the old path and writing the new one."""
+    found: list[TouchedPath] = []
+    # Codex accepts indented headers, except inside an update, where a leading space
+    # marks an unchanged line of the file (which may itself quote a patch).
+    in_update = False
+    previous = ""
+    for line in patch.splitlines():
+        match = _ahk_PATCH_HEADER_RE.match(line)
+        if match is None:
+            indented = _ahk_PATCH_HEADER_RE.match(line.strip())
+            move = indented is not None and indented.group(1) == "Move to"
+            if not in_update or (move and previous == "Update File"):
+                match = indented
+        previous = match.group(1) if match else ""
+        if match is None:
+            continue
+        action, raw_path = match.group(1), match.group(2).strip()
+        path = os.path.normpath(os.path.join(cwd, raw_path))
+        if action == "Move to" and found:
+            found[-1] = TouchedPath(found[-1].path, "delete", certain=True)
+        operation: PathOperation = "delete" if action == "Delete File" else "write"
+        found.append(TouchedPath(path, operation, certain=True))
+        in_update = action in ("Update File", "Move to")
+    return tuple(found)
+
+
+# --- inlined from agent_hook_kit/shell.py ---
+_ahk_TOKEN_RE = re.compile(r"""'[^']*'|"[^"]*"|\S+""")
+_ahk_REDIRECT_RE = re.compile(r"^\d*(>>?|<)(.*)$")
+_ahk_CD_COMMANDS = ("cd", "chdir", "pushd", "set-location", "sl")
+_ahk_CONTENT_FLAGS = ("-totalcount", "-tail", "-readcount", "-delimiter", "-encoding", "-stream")
+_ahk_SEARCH_FLAGS = ("-e", "-f", "-m", "-A", "-B", "-C")
+# command -> (flags that take a value, flags that replace the leading pattern argument).
+# The second item is None when the first argument is already a path.
+_ahk_READ_COMMANDS: dict[str, tuple[tuple[str, ...], tuple[str, ...] | None]] = {
+    "cat": ((), None),
+    "less": ((), None),
+    "more": ((), None),
+    "type": ((), None),
+    "head": (("-n", "-c"), None),
+    "tail": (("-n", "-c"), None),
+    "get-content": (_ahk_CONTENT_FLAGS, None),
+    "gc": (_ahk_CONTENT_FLAGS, None),
+    "sed": (("-e", "-f"), ("-e", "-f")),
+    "grep": (_ahk_SEARCH_FLAGS, ("-e", "-f")),
+    "rg": (
+        (*_ahk_SEARCH_FLAGS, "-g", "-t", "-T", "--type", "--glob", "--context"),
+        ("-e", "-f", "--files"),
+    ),
+    "findstr": ((), ()),
+    "select-string": (("-pattern", "-context", "-encoding"), ("-pattern",)),
+}
+
+
+def _ahk_split_commands(command: str) -> list[str]:
+    """Split on unquoted ``;``, ``&``, ``|`` and newlines."""
+    parts = [""]
+    quote = ""
+    for char in command:
+        if not quote and char in ";&|\n":
+            parts.append("")
+            continue
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        parts[-1] += char
+    return [part.strip() for part in parts if part.strip()]
+
+
+def _ahk_unquote(token: str) -> str:
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in "'\"":
+        return token[1:-1]
+    return token
+
+
+def _ahk_resolve(path: str, cwd: str) -> str:
+    return os.path.normpath(os.path.join(cwd, os.path.expanduser(path)))
+
+
+def _ahk_read_arguments(name: str, tokens: list[str]) -> list[str]:
+    value_flags, pattern_flags = _ahk_READ_COMMANDS[name]
+    powershell = "-" in name or name == "gc"
+    skip_first = pattern_flags is not None
+    positionals: list[str] = []
+    redirected: list[str] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        index += 1
+        redirect = _ahk_REDIRECT_RE.match(token)
+        if redirect:
+            target = redirect.group(2)
+            if not target and index < len(tokens):
+                target = tokens[index]
+                index += 1
+            if redirect.group(1) == "<" and target:
+                redirected.append(target)
+        elif token.startswith("-") and len(token) > 1:
+            flag = token.lower() if powershell else token
+            if pattern_flags is not None and flag in pattern_flags:
+                skip_first = False
+            if flag in value_flags:
+                index += 1
+        else:
+            positionals.append(token)
+    return [p for p in positionals[1 if skip_first else 0 :] if p != "-"] + redirected
+
+
+def _ahk_shell_paths(command: str, cwd: str) -> tuple[TouchedPath, ...]:
+    """Existing files and directories the command seems to read, all marked uncertain.
+
+    Follows ``cd`` inside a chain (``cd pkg && cat a.py``). Paths that do not exist are
+    dropped, which filters out most misread patterns.
+    """
+    found: dict[str, None] = {}
+    for part in _ahk_split_commands(command):
+        tokens = [_ahk_unquote(token) for token in _ahk_TOKEN_RE.findall(part)]
+        name = re.sub(r"\.(exe|ps1)$", "", os.path.basename(tokens[0]).lower())
+        if name in _ahk_CD_COMMANDS:
+            target = next((t for t in tokens[1:] if not t.startswith("-")), None)
+            if target:
+                cwd = _ahk_resolve(target, cwd)
+        elif name in _ahk_READ_COMMANDS:
+            for argument in _ahk_read_arguments(name, tokens[1:]):
+                path = _ahk_resolve(argument, cwd)
+                if os.path.exists(path):
+                    found[path] = None
+    return tuple(TouchedPath(path, "read", certain=False) for path in found)
+
+
+# --- inlined from agent_hook_kit/tools.py ---
+@dataclasses.dataclass(frozen=True)
+class _ahk_ToolTable:
+    # tool -> (what it does, keys that may hold its path)
+    files: typing.Mapping[str, tuple[PathOperation, tuple[str, ...]]]
+    shells: tuple[str, ...]
+    # Tools of ``files`` whose path is optional and defaults to the working directory.
+    searches: tuple[str, ...] = ()
+    # Tools whose argument is an ``apply_patch`` body -> its key. None: the key is not
+    # documented, so every text argument is searched.
+    patches: typing.Mapping[str, str | None] = dataclasses.field(default_factory=dict)
+    command_key: str = "command"
+    shell_cwd_key: str | None = None
+
+    def names(self) -> dict[ToolKind, tuple[str, ...]]:
+        """``Agent.tool_names``."""
+        read = tuple(name for name, (what, _) in self.files.items() if what == "read")
+        write = tuple(name for name, (what, _) in self.files.items() if what != "read")
+        return {"read": read, "write": (*write, *self.patches), "shell": self.shells}
+
+
+def _ahk_first_text(values: typing.Mapping[str, typing.Any], keys: tuple[str, ...]) -> str | None:
+    found = (values.get(key) for key in keys)
+    return next((value for value in found if isinstance(value, str) and value), None)
+
+
+def _ahk_tool_fields(
+    table: _ahk_ToolTable, name: object, tool_input: object, tool_use_id: object, cwd: str
+) -> tuple[dict[str, typing.Any], tuple[str, ...]]:
+    """Constructor arguments for the fields of ``ToolEvent``, and what is missing."""
+    problems: list[str] = []
+    if not isinstance(name, str) or not name:
+        problems.append("the payload has no tool name")
+        name = ""
+    if not isinstance(tool_input, dict):
+        problems.append("the tool's arguments are not an object")
+        tool_input = {}
+    kind: ToolKind = "other"
+    paths: tuple[TouchedPath, ...] = ()
+    command: str | None = None
+    command_cwd: str | None = None
+    if name in table.files:
+        operation, keys = table.files[name]
+        kind = "read" if operation == "read" else "write"
+        path = _ahk_first_text(tool_input, keys)
+        if path is None and name in table.searches:
+            path = cwd
+        if path is None:
+            problems.append(f"{name} has no {' or '.join(keys)}")
+        else:
+            absolute = os.path.normpath(os.path.join(cwd, path))
+            paths = (TouchedPath(absolute, operation, certain=True),)
+    elif name in table.patches:
+        kind = "write"
+        key = table.patches[name]
+        texts = tool_input.values() if key is None else [tool_input.get(key)]
+        patch = "\n".join(text for text in texts if isinstance(text, str))
+        paths = _ahk_patch_paths(patch, cwd)
+        if not paths:
+            problems.append("no file path found in the patch")
+    elif name in table.shells:
+        kind = "shell"
+        value = tool_input.get(table.command_key)
+        if isinstance(value, str):
+            command = value
+            folder = tool_input.get(table.shell_cwd_key) if table.shell_cwd_key else None
+            command_cwd = os.path.join(cwd, folder) if isinstance(folder, str) else cwd
+            paths = _ahk_shell_paths(command, command_cwd)
+        else:
+            problems.append(f"{name} has no {table.command_key}")
+    fields = {
+        "tool_name": name,
+        "kind": kind,
+        "tool_input": tool_input,
+        "tool_use_id": tool_use_id if isinstance(tool_use_id, str) else None,
+        "paths": paths,
+        "command": command,
+        "command_cwd": command_cwd,
+    }
+    return fields, tuple(problems)
+
+
+# --- inlined from agent_hook_kit/antigravity/adapter.py ---
+# The documentation lists the first name of each pair; older versions send the others.
+_ahk_ANTIGRAVITY_PATH = ("Path", "AbsolutePath", "TargetFile")
+_ahk_ANTIGRAVITY_TOOLS = _ahk_ToolTable(
+    files={
+        "read_file": ("read", _ahk_ANTIGRAVITY_PATH),
+        "view_file": ("read", _ahk_ANTIGRAVITY_PATH),
+        "write_file": ("write", _ahk_ANTIGRAVITY_PATH),
+        "write_to_file": ("write", _ahk_ANTIGRAVITY_PATH),
+        "edit_file": ("write", _ahk_ANTIGRAVITY_PATH),
+        "replace_file_content": ("write", _ahk_ANTIGRAVITY_PATH),
+        "multi_replace_file_content": ("write", _ahk_ANTIGRAVITY_PATH),
+    },
+    shells=("run_command",),
+    command_key="CommandLine",
+    shell_cwd_key="Cwd",
+)
+
+
+def _ahk_antigravity_cwd(raw: typing.Mapping[str, typing.Any]) -> str:
+    folders = raw.get("workspacePaths")
+    first = folders[0] if isinstance(folders, list) and folders else None
+    return _ahk_text(raw, "cwd") or (first if isinstance(first, str) else "") or os.getcwd()
+
+
+def _ahk_antigravity_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
+    name = _ahk_text(raw, "hookEventName")
+    if not name:
+        raise ValueError("the payload has no hookEventName")
+    session_id = _ahk_text(raw, "conversationId")
+    root_id = _ahk_text(raw, "rootConversationId")
+    subagent: SubagentState = "unknown"
+    if session_id and root_id:
+        subagent = "no" if session_id == root_id else "yes"
+    base: dict[str, typing.Any] = {
+        "agent": "antigravity",
+        "session_id": session_id,
+        "cwd": _ahk_antigravity_cwd(raw),
+        "subagent": subagent,
+        "subagent_id": session_id if subagent == "yes" else None,
+        "parent_session_id": root_id if subagent == "yes" else None,
+        "folders": _ahk_folders(raw.get("workspacePaths")),
+        "transcript_path": _ahk_text(raw, "transcriptPath"),
+        "raw": raw,
+    }
+    event: Event | None = None
+    also: Event | None = None
+    problems: tuple[str, ...] = ()
+    if name == "SessionStart":
+        event = SessionStart(**base, source=None)
+    elif name in ("PreToolUse", "PostToolUse"):
+        call = raw.get("toolCall")
+        if not isinstance(call, dict):
+            call = {}
+        fields, problems = _ahk_tool_fields(
+            _ahk_ANTIGRAVITY_TOOLS,
+            call.get("name"),
+            call.get("args"),
+            call.get("id"),
+            base["cwd"],
+        )
+        if name == "PreToolUse":
+            event = BeforeTool(**base, **fields)
+            if fields["tool_name"] == "ask_question":
+                also = Question(
+                    **base, text=_ahk_first_question(fields["tool_input"], ("question",))
+                )
+        else:
+            error = _ahk_text(raw, "error") or None
+            event = AfterTool(
+                **base,
+                **fields,
+                outcome="failed" if error else "succeeded",
+                result=raw.get("result"),
+                error=error,
+            )
+    elif name == "Stop":
+        event = Stop(
+            **base,
+            continued=raw.get("continuationActive") is True,
+            _ahk_reply=lambda: _ahk_antigravity_reply(base["transcript_path"]),
+        )
+    return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, also=also)
+
+
+def _ahk_antigravity_render(event_name: str, decision: _ahk_Decision) -> dict[str, typing.Any]:
+    if decision.deny is not None:
+        return {"decision": "deny", "reason": decision.deny}
+    if decision.ask is not None:
+        return {"decision": "ask", "reason": decision.ask}
+    if decision.keep_going is not None:
+        return {"decision": "continue", "reason": decision.keep_going}
+    # Unlike in Claude Code, a systemMessage is for the model.
+    text = "\n\n".join(decision.contexts)
+    return {"injectSteps": [{"systemMessage": {"systemMessage": text}}]}
+
+
+_ahk_ANTIGRAVITY_NO_PROMPT = (
+    "Antigravity has no event for a submitted prompt. Use SessionStart or BeforeTool"
+)
+
+ANTIGRAVITY = Agent(
+    name="antigravity",
+    events={
+        SessionStart: ("SessionStart",),
+        SessionEnd: (),
+        PromptSubmit: (),
+        BeforeTool: ("PreToolUse",),
+        AfterTool: ("PostToolUse",),
+        Stop: ("Stop",),
+        Question: ("PreToolUse",),
+        PermissionRequest: (),
+    },
+    responses={
+        SessionStart: (AddContext,),
+        SessionEnd: (),
+        PromptSubmit: (),
+        BeforeTool: (Deny, Ask, AddContext),
+        AfterTool: (),
+        Stop: (Continue,),
+    },
+    unsupported={
+        **{
+            (event, TellUser): "Antigravity's systemMessage is for the model"
+            for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)
+        },
+        (PromptSubmit, Deny): _ahk_ANTIGRAVITY_NO_PROMPT,
+        (PromptSubmit, AddContext): _ahk_ANTIGRAVITY_NO_PROMPT,
+        (AfterTool, AddContext): "Antigravity can only replace the whole result. "
+        "Add the context in a BeforeTool function",
+    },
+    tool_names=_ahk_ANTIGRAVITY_TOOLS.names(),
+    output_keys={},
+    parse=_ahk_antigravity_parse,
+    render=_ahk_antigravity_render,
+    matchers={Question: ("ask_question",)},
+    relay_events=("PreInvocation",),
+    relay=_ahk_antigravity_relay,
+    # "allow" keeps the normal permission check. Older versions require a decision.
+    silence={
+        "": {"decision": "allow"},
+        "PreToolUse": {"decision": "allow"},
+        "PostToolUse": {},
+        "SessionStart": {},
+        "PreInvocation": {},
+        "PostInvocation": {},
+        "Stop": {},
+    },
+)
 
 # --- inlined from agent_hook_kit/hook.py ---
 OnError = typing.Literal["pass", "deny"]
@@ -326,6 +950,9 @@ _ahk_FPermission = typing.TypeVar(
 _ahk_FNative = typing.TypeVar(
     "_ahk_FNative", bound=typing.Callable[[NativeEvent], typing.Optional[NativeOutput]]
 )
+
+_ahk_E = typing.TypeVar("_ahk_E", bound=AgentEvent)
+_ahk_A = typing.TypeVar("_ahk_A", bound=typing.Optional[AddContext])
 
 _ahk_TOOL_KINDS = ("read", "write", "shell", "other")
 _ahk_AGENT_NAMES = ("claude", "codex", "cursor", "copilot", "antigravity", "kilo")
@@ -464,6 +1091,25 @@ class Hook:
 
         return register
 
+    def on(
+        self, *events: typing.Type[_ahk_E]
+    ) -> typing.Callable[[typing.Callable[[_ahk_E], _ahk_A]], typing.Callable[[_ahk_E], _ahk_A]]:
+        """Take events only one agent has (``hook.on(ClaudeCwdChanged)``).
+
+        Put it above the other decorators: they keep the function's type, this one narrows it.
+        """
+        if not events:
+            raise ValueError("name at least one event")
+
+        def register(
+            function: typing.Callable[[_ahk_E], _ahk_A],
+        ) -> typing.Callable[[_ahk_E], _ahk_A]:
+            for event in events:
+                self._handlers.append(_ahk_Handler(event, function, agents=(event.only_agent,)))
+            return function
+
+        return register
+
     def native(self, agent: AgentName, event: str) -> typing.Callable[[_ahk_FNative], _ahk_FNative]:
         """Take one agent's event by its own name (``hook.native("claude", "Notification")``)."""
         only = _ahk_check_agents((agent,))
@@ -556,6 +1202,9 @@ def _ahk_event_for(
         return None
     if handler.event_type is NativeEvent:
         return parsed.native if handler.native_name == parsed.native.name else None
+    if issubclass(handler.event_type, AgentEvent):
+        ours = parsed.native.name in handler.event_type.names
+        return handler.event_type._ahk_read(parsed.native) if ours else None
     candidates = (parsed.late,) if late else (parsed.event, parsed.also)
     event = next((e for e in candidates if type(e) is handler.event_type), None)
     if event is None:
@@ -587,8 +1236,8 @@ def _ahk_merge(
     if response is None:
         return decision
     kind = type(response)
-    if kind not in agent.responses.get(event_type, ()):
-        why = agent.unsupported.get((event_type, kind), "this event does not take that response")
+    if kind not in agent.takes(event_type):
+        why = agent.refusal(event_type, kind)
         raise _ahk_ResponseError(
             f"{agent.name}: {event_type.__name__} cannot return {kind.__name__}: {why}"
         )
@@ -613,6 +1262,10 @@ def _ahk_merge(
         if not text.strip():
             return decision
         return dataclasses.replace(decision, notices=(*decision.notices, text))
+    if isinstance(response, AgentResponse):
+        if any(type(other) is kind for other in decision.own):
+            raise _ahk_ResponseError(f"two {kind.__name__} for one event")
+        return dataclasses.replace(decision, own=(*decision.own, response))
     raise _ahk_ResponseError(f"unknown response {kind.__name__}")
 
 
@@ -810,581 +1463,6 @@ def run_hook(hook: Hook, agent: Agent, *, late: typing.AbstractSet[int] = frozen
         except (OSError, ValueError) as error:
             _ahk_warn(hook.id, f"cannot write the output: {error}")
     return 0
-
-
-# --- inlined from agent_hook_kit/__init__.py ---
-
-
-# --- inlined from agent_hook_kit/antigravity/relay.py ---
-def _ahk_private_folder(name: str) -> str:
-    """A folder nobody else can write to: its files end up in front of the model."""
-    owner = os.getuid() if hasattr(os, "getuid") else None
-    suffix = "" if owner is None else f"-{owner}"
-    parent = os.path.join(tempfile.gettempdir(), f"agent-hook-kit{suffix}")
-    folder = os.path.join(parent, name)
-    for path in (parent, folder):
-        os.makedirs(path, mode=0o700, exist_ok=True)
-        if owner is not None:
-            status = os.lstat(path)
-            if not stat.S_ISDIR(status.st_mode) or status.st_uid != owner:
-                raise PermissionError(f"{path} belongs to someone else")
-            if status.st_mode & 0o022:
-                raise PermissionError(f"{path} can be written by others")
-    return folder
-
-
-def _ahk_antigravity_relay(
-    hook_id: str, parsed: _ahk_Parsed, decision: _ahk_Decision
-) -> _ahk_Decision:
-    name = parsed.native.name
-    storing = name == "PreToolUse" and bool(decision.contexts)
-    if not storing and name != "PreInvocation":
-        return decision
-    session = parsed.native.session_id
-    if session is None:
-        if storing:
-            raise ValueError("the payload has no conversationId")
-        return decision
-    key = hashlib.sha256(json.dumps([hook_id, session]).encode("utf-8")).hexdigest()[:32]
-    folder = _ahk_private_folder(key)
-    if storing:
-        final = os.path.join(folder, f"{time.time_ns():020d}-{uuid.uuid4().hex}.txt")
-        # The rename keeps a reader from seeing half a file.
-        with open(final + ".part", "w", encoding="utf-8", newline="") as file:
-            file.write("\n\n".join(decision.contexts))
-        os.replace(final + ".part", final)
-        return dataclasses.replace(decision, contexts=())
-    kept: list[str] = []
-    for entry in sorted(os.listdir(folder)):
-        if entry.endswith(".txt"):
-            path = os.path.join(folder, entry)
-            try:
-                with open(path, encoding="utf-8", newline="") as file:
-                    text = file.read()
-                os.unlink(path)
-            except FileNotFoundError:
-                # Another call has just delivered it.
-                continue
-            kept.append(text)
-    return dataclasses.replace(decision, contexts=(*decision.contexts, *kept))
-
-
-# --- inlined from agent_hook_kit/payload.py ---
-_ahk_BLOCK_EVENTS = ("UserPromptSubmit", "Stop")
-
-
-def _ahk_text(raw: typing.Mapping[str, typing.Any], key: str) -> str | None:
-    value = raw.get(key)
-    return value if isinstance(value, str) else None
-
-
-def _ahk_folders(value: object) -> tuple[str, ...]:
-    items = value if isinstance(value, list) else []
-    return tuple(os.path.normpath(item) for item in items if isinstance(item, str) and item)
-
-
-def _ahk_first_question(tool_input: object, keys: tuple[str, ...]) -> str | None:
-    """The text of the first entry of ``questions``, the shape every agent uses."""
-    questions = tool_input.get("questions") if isinstance(tool_input, dict) else None
-    first = questions[0] if isinstance(questions, list) and questions else None
-    if not isinstance(first, dict):
-        return None
-    return next((text for key in keys if (text := _ahk_text(first, key))), None)
-
-
-def _ahk_base_fields(
-    agent: str, raw: typing.Mapping[str, typing.Any], without_id: SubagentState
-) -> dict[str, typing.Any]:
-    """Constructor arguments for the fields of ``Event``.
-
-    ``without_id`` is what a missing ``agent_id`` means for this payload.
-    """
-    subagent_id = _ahk_text(raw, "agent_id")
-    return {
-        "agent": agent,
-        "session_id": _ahk_text(raw, "session_id"),
-        "cwd": _ahk_text(raw, "cwd") or os.getcwd(),
-        "subagent": "yes" if subagent_id else without_id,
-        "subagent_id": subagent_id,
-        "parent_session_id": None,
-        "folders": (),
-        "transcript_path": _ahk_text(raw, "transcript_path"),
-        "raw": raw,
-    }
-
-
-def _ahk_render_shared(event_name: str, decision: _ahk_Decision) -> dict[str, typing.Any]:
-    notice = {"systemMessage": "\n".join(decision.notices)} if decision.notices else {}
-    if event_name in _ahk_BLOCK_EVENTS:
-        reason = decision.deny if decision.deny is not None else decision.keep_going
-        if reason is not None:
-            return {**notice, "decision": "block", "reason": reason}
-    specific: dict[str, typing.Any] = {"hookEventName": event_name}
-    if decision.deny is not None:
-        specific["permissionDecision"] = "deny"
-        specific["permissionDecisionReason"] = decision.deny
-    elif decision.ask is not None:
-        specific["permissionDecision"] = "ask"
-        specific["permissionDecisionReason"] = decision.ask
-    if decision.contexts:
-        specific["additionalContext"] = "\n\n".join(decision.contexts)
-    # Codex rejects a hookSpecificOutput on Stop.
-    return {**notice, "hookSpecificOutput": specific} if len(specific) > 1 else notice
-
-
-# --- inlined from agent_hook_kit/patch.py ---
-_ahk_PATCH_HEADER_RE = re.compile(r"\*\*\* (Add File|Update File|Delete File|Move to): (.+)")
-
-
-def _ahk_patch_paths(patch: str, cwd: str) -> tuple[TouchedPath, ...]:
-    """A move is reported as deleting the old path and writing the new one."""
-    found: list[TouchedPath] = []
-    # Codex accepts indented headers, except inside an update, where a leading space
-    # marks an unchanged line of the file (which may itself quote a patch).
-    in_update = False
-    previous = ""
-    for line in patch.splitlines():
-        match = _ahk_PATCH_HEADER_RE.match(line)
-        if match is None:
-            indented = _ahk_PATCH_HEADER_RE.match(line.strip())
-            move = indented is not None and indented.group(1) == "Move to"
-            if not in_update or (move and previous == "Update File"):
-                match = indented
-        previous = match.group(1) if match else ""
-        if match is None:
-            continue
-        action, raw_path = match.group(1), match.group(2).strip()
-        path = os.path.normpath(os.path.join(cwd, raw_path))
-        if action == "Move to" and found:
-            found[-1] = TouchedPath(found[-1].path, "delete", certain=True)
-        operation: PathOperation = "delete" if action == "Delete File" else "write"
-        found.append(TouchedPath(path, operation, certain=True))
-        in_update = action in ("Update File", "Move to")
-    return tuple(found)
-
-
-# --- inlined from agent_hook_kit/shell.py ---
-_ahk_TOKEN_RE = re.compile(r"""'[^']*'|"[^"]*"|\S+""")
-_ahk_REDIRECT_RE = re.compile(r"^\d*(>>?|<)(.*)$")
-_ahk_CD_COMMANDS = ("cd", "chdir", "pushd", "set-location", "sl")
-_ahk_CONTENT_FLAGS = ("-totalcount", "-tail", "-readcount", "-delimiter", "-encoding", "-stream")
-_ahk_SEARCH_FLAGS = ("-e", "-f", "-m", "-A", "-B", "-C")
-# command -> (flags that take a value, flags that replace the leading pattern argument).
-# The second item is None when the first argument is already a path.
-_ahk_READ_COMMANDS: dict[str, tuple[tuple[str, ...], tuple[str, ...] | None]] = {
-    "cat": ((), None),
-    "less": ((), None),
-    "more": ((), None),
-    "type": ((), None),
-    "head": (("-n", "-c"), None),
-    "tail": (("-n", "-c"), None),
-    "get-content": (_ahk_CONTENT_FLAGS, None),
-    "gc": (_ahk_CONTENT_FLAGS, None),
-    "sed": (("-e", "-f"), ("-e", "-f")),
-    "grep": (_ahk_SEARCH_FLAGS, ("-e", "-f")),
-    "rg": (
-        (*_ahk_SEARCH_FLAGS, "-g", "-t", "-T", "--type", "--glob", "--context"),
-        ("-e", "-f", "--files"),
-    ),
-    "findstr": ((), ()),
-    "select-string": (("-pattern", "-context", "-encoding"), ("-pattern",)),
-}
-
-
-def _ahk_split_commands(command: str) -> list[str]:
-    """Split on unquoted ``;``, ``&``, ``|`` and newlines."""
-    parts = [""]
-    quote = ""
-    for char in command:
-        if not quote and char in ";&|\n":
-            parts.append("")
-            continue
-        if quote:
-            quote = "" if char == quote else quote
-        elif char in "'\"":
-            quote = char
-        parts[-1] += char
-    return [part.strip() for part in parts if part.strip()]
-
-
-def _ahk_unquote(token: str) -> str:
-    if len(token) >= 2 and token[0] == token[-1] and token[0] in "'\"":
-        return token[1:-1]
-    return token
-
-
-def _ahk_resolve(path: str, cwd: str) -> str:
-    return os.path.normpath(os.path.join(cwd, os.path.expanduser(path)))
-
-
-def _ahk_read_arguments(name: str, tokens: list[str]) -> list[str]:
-    value_flags, pattern_flags = _ahk_READ_COMMANDS[name]
-    powershell = "-" in name or name == "gc"
-    skip_first = pattern_flags is not None
-    positionals: list[str] = []
-    redirected: list[str] = []
-    index = 0
-    while index < len(tokens):
-        token = tokens[index]
-        index += 1
-        redirect = _ahk_REDIRECT_RE.match(token)
-        if redirect:
-            target = redirect.group(2)
-            if not target and index < len(tokens):
-                target = tokens[index]
-                index += 1
-            if redirect.group(1) == "<" and target:
-                redirected.append(target)
-        elif token.startswith("-") and len(token) > 1:
-            flag = token.lower() if powershell else token
-            if pattern_flags is not None and flag in pattern_flags:
-                skip_first = False
-            if flag in value_flags:
-                index += 1
-        else:
-            positionals.append(token)
-    return [p for p in positionals[1 if skip_first else 0 :] if p != "-"] + redirected
-
-
-def _ahk_shell_paths(command: str, cwd: str) -> tuple[TouchedPath, ...]:
-    """Existing files and directories the command seems to read, all marked uncertain.
-
-    Follows ``cd`` inside a chain (``cd pkg && cat a.py``). Paths that do not exist are
-    dropped, which filters out most misread patterns.
-    """
-    found: dict[str, None] = {}
-    for part in _ahk_split_commands(command):
-        tokens = [_ahk_unquote(token) for token in _ahk_TOKEN_RE.findall(part)]
-        name = re.sub(r"\.(exe|ps1)$", "", os.path.basename(tokens[0]).lower())
-        if name in _ahk_CD_COMMANDS:
-            target = next((t for t in tokens[1:] if not t.startswith("-")), None)
-            if target:
-                cwd = _ahk_resolve(target, cwd)
-        elif name in _ahk_READ_COMMANDS:
-            for argument in _ahk_read_arguments(name, tokens[1:]):
-                path = _ahk_resolve(argument, cwd)
-                if os.path.exists(path):
-                    found[path] = None
-    return tuple(TouchedPath(path, "read", certain=False) for path in found)
-
-
-# --- inlined from agent_hook_kit/tools.py ---
-@dataclasses.dataclass(frozen=True)
-class _ahk_ToolTable:
-    # tool -> (what it does, keys that may hold its path)
-    files: typing.Mapping[str, tuple[PathOperation, tuple[str, ...]]]
-    shells: tuple[str, ...]
-    # Tools of ``files`` whose path is optional and defaults to the working directory.
-    searches: tuple[str, ...] = ()
-    # Tools whose argument is an ``apply_patch`` body -> its key. None: the key is not
-    # documented, so every text argument is searched.
-    patches: typing.Mapping[str, str | None] = dataclasses.field(default_factory=dict)
-    command_key: str = "command"
-    shell_cwd_key: str | None = None
-
-    def names(self) -> dict[ToolKind, tuple[str, ...]]:
-        """``Agent.tool_names``."""
-        read = tuple(name for name, (what, _) in self.files.items() if what == "read")
-        write = tuple(name for name, (what, _) in self.files.items() if what != "read")
-        return {"read": read, "write": (*write, *self.patches), "shell": self.shells}
-
-
-def _ahk_first_text(values: typing.Mapping[str, typing.Any], keys: tuple[str, ...]) -> str | None:
-    found = (values.get(key) for key in keys)
-    return next((value for value in found if isinstance(value, str) and value), None)
-
-
-def _ahk_tool_fields(
-    table: _ahk_ToolTable, name: object, tool_input: object, tool_use_id: object, cwd: str
-) -> tuple[dict[str, typing.Any], tuple[str, ...]]:
-    """Constructor arguments for the fields of ``ToolEvent``, and what is missing."""
-    problems: list[str] = []
-    if not isinstance(name, str) or not name:
-        problems.append("the payload has no tool name")
-        name = ""
-    if not isinstance(tool_input, dict):
-        problems.append("the tool's arguments are not an object")
-        tool_input = {}
-    kind: ToolKind = "other"
-    paths: tuple[TouchedPath, ...] = ()
-    command: str | None = None
-    if name in table.files:
-        operation, keys = table.files[name]
-        kind = "read" if operation == "read" else "write"
-        path = _ahk_first_text(tool_input, keys)
-        if path is None and name in table.searches:
-            path = cwd
-        if path is None:
-            problems.append(f"{name} has no {' or '.join(keys)}")
-        else:
-            absolute = os.path.normpath(os.path.join(cwd, path))
-            paths = (TouchedPath(absolute, operation, certain=True),)
-    elif name in table.patches:
-        kind = "write"
-        key = table.patches[name]
-        texts = tool_input.values() if key is None else [tool_input.get(key)]
-        patch = "\n".join(text for text in texts if isinstance(text, str))
-        paths = _ahk_patch_paths(patch, cwd)
-        if not paths:
-            problems.append("no file path found in the patch")
-    elif name in table.shells:
-        kind = "shell"
-        value = tool_input.get(table.command_key)
-        if isinstance(value, str):
-            command = value
-            folder = tool_input.get(table.shell_cwd_key) if table.shell_cwd_key else None
-            start = os.path.join(cwd, folder) if isinstance(folder, str) else cwd
-            paths = _ahk_shell_paths(command, start)
-        else:
-            problems.append(f"{name} has no {table.command_key}")
-    fields = {
-        "tool_name": name,
-        "kind": kind,
-        "tool_input": tool_input,
-        "tool_use_id": tool_use_id if isinstance(tool_use_id, str) else None,
-        "paths": paths,
-        "command": command,
-    }
-    return fields, tuple(problems)
-
-
-# --- inlined from agent_hook_kit/transcript.py ---
-# A long conversation makes a file of several MB, and only the last reply is wanted.
-_ahk_TAIL_BYTES = 256 * 1024
-
-
-def _ahk_records_from_end(path: str | None) -> typing.Iterator[dict[str, typing.Any]]:
-    """The JSON objects in the last part of a JSONL file, last first. Nothing if unreadable."""
-    if not path:
-        return
-    try:
-        with open(os.path.expanduser(path), "rb") as file:
-            start = max(0, file.seek(0, os.SEEK_END) - _ahk_TAIL_BYTES)
-            file.seek(start)
-            lines = file.read().decode("utf-8", errors="replace").splitlines()
-    except OSError:
-        return
-    # The first line is cut off unless the file was read from its start.
-    for line in reversed(lines[1:] if start else lines):
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(record, dict):
-            yield record
-
-
-# --- inlined from agent_hook_kit/antigravity/adapter.py ---
-# The documentation lists the first name of each pair; older versions send the others.
-_ahk_ANTIGRAVITY_PATH = ("Path", "AbsolutePath", "TargetFile")
-_ahk_ANTIGRAVITY_TOOLS = _ahk_ToolTable(
-    files={
-        "read_file": ("read", _ahk_ANTIGRAVITY_PATH),
-        "view_file": ("read", _ahk_ANTIGRAVITY_PATH),
-        "write_file": ("write", _ahk_ANTIGRAVITY_PATH),
-        "write_to_file": ("write", _ahk_ANTIGRAVITY_PATH),
-        "edit_file": ("write", _ahk_ANTIGRAVITY_PATH),
-        "replace_file_content": ("write", _ahk_ANTIGRAVITY_PATH),
-        "multi_replace_file_content": ("write", _ahk_ANTIGRAVITY_PATH),
-    },
-    shells=("run_command",),
-    command_key="CommandLine",
-    shell_cwd_key="Cwd",
-)
-
-
-def _ahk_antigravity_cwd(raw: typing.Mapping[str, typing.Any]) -> str:
-    folders = raw.get("workspacePaths")
-    first = folders[0] if isinstance(folders, list) and folders else None
-    return _ahk_text(raw, "cwd") or (first if isinstance(first, str) else "") or os.getcwd()
-
-
-def _ahk_antigravity_reply(transcript_path: str | None) -> str | None:
-    for record in _ahk_records_from_end(transcript_path):
-        if record.get("type") == "PLANNER_RESPONSE":
-            text = (_ahk_text(record, "content") or "").strip()
-            if text:
-                return text
-    return None
-
-
-def _ahk_antigravity_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
-    name = _ahk_text(raw, "hookEventName")
-    if not name:
-        raise ValueError("the payload has no hookEventName")
-    session_id = _ahk_text(raw, "conversationId")
-    root_id = _ahk_text(raw, "rootConversationId")
-    subagent: SubagentState = "unknown"
-    if session_id and root_id:
-        subagent = "no" if session_id == root_id else "yes"
-    base: dict[str, typing.Any] = {
-        "agent": "antigravity",
-        "session_id": session_id,
-        "cwd": _ahk_antigravity_cwd(raw),
-        "subagent": subagent,
-        "subagent_id": session_id if subagent == "yes" else None,
-        "parent_session_id": root_id if subagent == "yes" else None,
-        "folders": _ahk_folders(raw.get("workspacePaths")),
-        "transcript_path": _ahk_text(raw, "transcriptPath"),
-        "raw": raw,
-    }
-    event: Event | None = None
-    also: Event | None = None
-    problems: tuple[str, ...] = ()
-    if name == "SessionStart":
-        event = SessionStart(**base, source=None)
-    elif name in ("PreToolUse", "PostToolUse"):
-        call = raw.get("toolCall")
-        if not isinstance(call, dict):
-            call = {}
-        fields, problems = _ahk_tool_fields(
-            _ahk_ANTIGRAVITY_TOOLS,
-            call.get("name"),
-            call.get("args"),
-            call.get("id"),
-            base["cwd"],
-        )
-        if name == "PreToolUse":
-            event = BeforeTool(**base, **fields)
-            if fields["tool_name"] == "ask_question":
-                also = Question(
-                    **base, text=_ahk_first_question(fields["tool_input"], ("question",))
-                )
-        else:
-            error = _ahk_text(raw, "error") or None
-            event = AfterTool(
-                **base,
-                **fields,
-                outcome="failed" if error else "succeeded",
-                result=raw.get("result"),
-                error=error,
-            )
-    elif name == "Stop":
-        event = Stop(
-            **base,
-            continued=raw.get("continuationActive") is True,
-            _ahk_reply=lambda: _ahk_antigravity_reply(base["transcript_path"]),
-        )
-    return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, also=also)
-
-
-def _ahk_antigravity_render(event_name: str, decision: _ahk_Decision) -> dict[str, typing.Any]:
-    if decision.deny is not None:
-        return {"decision": "deny", "reason": decision.deny}
-    if decision.ask is not None:
-        return {"decision": "ask", "reason": decision.ask}
-    if decision.keep_going is not None:
-        return {"decision": "continue", "reason": decision.keep_going}
-    # Unlike in Claude Code, a systemMessage is for the model.
-    text = "\n\n".join(decision.contexts)
-    return {"injectSteps": [{"systemMessage": {"systemMessage": text}}]}
-
-
-_ahk_ANTIGRAVITY_NO_PROMPT = (
-    "Antigravity has no event for a submitted prompt. Use SessionStart or BeforeTool"
-)
-
-ANTIGRAVITY = Agent(
-    name="antigravity",
-    events={
-        SessionStart: ("SessionStart",),
-        SessionEnd: (),
-        PromptSubmit: (),
-        BeforeTool: ("PreToolUse",),
-        AfterTool: ("PostToolUse",),
-        Stop: ("Stop",),
-        Question: ("PreToolUse",),
-        PermissionRequest: (),
-    },
-    responses={
-        SessionStart: (AddContext,),
-        SessionEnd: (),
-        PromptSubmit: (),
-        BeforeTool: (Deny, Ask, AddContext),
-        AfterTool: (),
-        Stop: (Continue,),
-    },
-    unsupported={
-        **{
-            (event, TellUser): "Antigravity's systemMessage is for the model"
-            for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)
-        },
-        (PromptSubmit, Deny): _ahk_ANTIGRAVITY_NO_PROMPT,
-        (PromptSubmit, AddContext): _ahk_ANTIGRAVITY_NO_PROMPT,
-        (AfterTool, AddContext): "Antigravity can only replace the whole result. "
-        "Add the context in a BeforeTool function",
-    },
-    tool_names=_ahk_ANTIGRAVITY_TOOLS.names(),
-    output_keys={},
-    parse=_ahk_antigravity_parse,
-    render=_ahk_antigravity_render,
-    matchers={Question: ("ask_question",)},
-    relay_events=("PreInvocation",),
-    relay=_ahk_antigravity_relay,
-    # "allow" keeps the normal permission check. Older versions require a decision.
-    silence={
-        "": {"decision": "allow"},
-        "PreToolUse": {"decision": "allow"},
-        "PostToolUse": {},
-        "SessionStart": {},
-        "PreInvocation": {},
-        "PostInvocation": {},
-        "Stop": {},
-    },
-)
-
-
-# --- inlined from agent_hook_kit/antigravity/payloads.py ---
-class AntigravityPayload(typing.TypedDict, total=False):
-    hookEventName: str
-    conversationId: str
-    rootConversationId: str
-    cwd: str
-    workspacePaths: list[str]
-    transcriptPath: str
-    artifactDirectoryPath: str
-    modelName: str
-    lastUserInput: str
-
-
-class AntigravityToolCall(typing.TypedDict, total=False):
-    name: str
-    args: dict[str, typing.Any]
-    id: str
-
-
-class AntigravityPreToolUse(AntigravityPayload, total=False):
-    toolCall: AntigravityToolCall
-    stepIdx: int
-
-
-class AntigravityPostToolUse(AntigravityPreToolUse, total=False):
-    result: str
-    error: str
-
-
-class AntigravityStop(AntigravityPayload, total=False):
-    terminationReason: str
-    continuationActive: bool
-    executionNum: int
-    fullyIdle: bool
-    error: str
-
-
-@typing.overload
-def antigravity_payload(event: BeforeTool) -> AntigravityPreToolUse | None: ...
-@typing.overload
-def antigravity_payload(event: AfterTool) -> AntigravityPostToolUse | None: ...
-@typing.overload
-def antigravity_payload(event: Stop) -> AntigravityStop | None: ...
-@typing.overload
-def antigravity_payload(event: Event) -> AntigravityPayload | None: ...
-def antigravity_payload(event: Event) -> object:
-    """The typed raw payload, or None when the event came from another agent."""
-    return event.raw if event.agent == "antigravity" else None
-
-
-# --- inlined from agent_hook_kit/antigravity/__init__.py ---
 
 
 # --- inlined from core/discovery.py ---

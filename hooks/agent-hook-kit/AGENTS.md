@@ -32,7 +32,13 @@
 
 ### 共通の型に足してよいもの
 
-複数のツールで**意味が揃う**ものだけ。名前が同じでも効き方が違えば足さない（例: `allow` は、Claude Code では確認を省き、Codex ではエラーになる）。揃わないものは、生ペイロードの型か `hook.native` で扱う。分からない値は「不明」を表す値にし、「いいえ」に丸めない。
+複数のツールで**意味が揃う**ものだけ。名前が同じでも効き方が違えば足さない（例: `allow` は、Claude Code では確認を省き、Codex ではエラーになる）。揃わないものは、ツール固有の型にする。
+
+- イベントは `<agent>/events.py` の `AgentEvent`、応答は `<agent>/responses.py` の `BeforeToolOnly`・`AfterToolOnly`、引数と結果の読み取りは `<agent>/tools.py`。`adapter.py` には置かない（1 つの型を import しただけで、変換がすべて成果物に入る）。
+- 2 つ目のツールでも同じ意味だと確かめられたら、共通の型へ上げる。
+- `tests/typing/real_hooks.py` は、`agent-tooling` のフックの骨格。型を変えたら、ここが通ることを確かめる。
+
+分からない値は「不明」を表す値にし、「いいえ」に丸めない。
 
 ### 変換の書き方
 
@@ -75,6 +81,7 @@
   - モジュールそのものの import（`import pkg.mod`・`from pkg import mod`）、`*`、関数やブロックの中のパッケージの import
   - 宣言していない標準以外の import（PEP 723 の `dependencies` か、`uv-project` の `project_imports` で宣言する）。入口以外の PEP 723
   - 未定義の名前と、`min_python` より新しい構文（`ruff check` で見る）
+  - キットの `__init__.py` からの import は、その名前を定義したモジュールだけをたどる。作者のパッケージは書いたとおりにたどる
   - `from .a import f as g` は、`g = f` に展開する。入口以外の `if __name__ == "__main__":` は落とす
 - **止めたつもりで止まらないフックは作らない。** ツールが出せない応答、効かない `on_error="deny"`、一度も呼ばれないフックはエラー。一度も呼ばれない関数は警告。
 - **結果を端末や置き場所で変えない。** 整形は固定した版の `ruff` を `--isolated` で動かす。印や並び順に絶対パスを使わない。

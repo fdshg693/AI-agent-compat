@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ..agent import Agent, _ahk_Decision
 from ..declared import adds_context_before_tool, declared_responses, handler_name, late_handlers
-from ..events import BeforeTool, NativeEvent, PromptSubmit
+from ..events import AgentEvent, BeforeTool, NativeEvent, PromptSubmit
 from ..hook import Hook, _ahk_Handler
 from ..responses import Deny, NativeOutput
 from .errors import BuildError
@@ -98,12 +98,10 @@ def _check_responses(handler: _ahk_Handler, agent: Agent, hook_id: str) -> None:
         if handler.event_type is NativeEvent:
             supported: tuple[type, ...] = (NativeOutput,) if agent.native_output else ()
         else:
-            supported = agent.responses.get(handler.event_type, ())
+            supported = agent.takes(handler.event_type)
         if response in supported:
             continue
-        why = agent.unsupported.get(
-            (handler.event_type, response), "this event does not take that response"
-        )
+        why = agent.refusal(handler.event_type, response)
         raise BuildError(
             f"{hook_id}: {handler_name(handler)} cannot return "
             f"{getattr(response, '__name__', response)} for {handler.event_type.__name__} "
@@ -121,6 +119,8 @@ def _derive_events(
         tools: dict[str, None] | None = None
         if handler.native_name is not None:
             names: tuple[str, ...] = (handler.native_name,)
+        elif issubclass(handler.event_type, AgentEvent):
+            names = handler.event_type.names
         else:
             names = agent.late_events if handler in late else agent.events[handler.event_type]
             if not names:

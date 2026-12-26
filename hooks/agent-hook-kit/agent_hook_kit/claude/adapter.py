@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import typing
 
-from ..agent import Agent, _ahk_Parsed
+from ..agent import Agent, _ahk_Decision, _ahk_Parsed
 from ..events import (
     AfterTool,
     BeforeTool,
@@ -20,6 +20,26 @@ from ..events import (
 from ..payload import _ahk_base_fields, _ahk_first_question, _ahk_render_shared, _ahk_text
 from ..responses import AddContext, Ask, Continue, Deny, TellUser
 from ..tools import _ahk_first_text, _ahk_tool_fields, _ahk_ToolTable
+from .responses import ClaudeAllowWithInput, ClaudeFeedback, ClaudeReplaceResult
+
+
+def _ahk_claude_render(event_name: str, decision: _ahk_Decision) -> dict[str, typing.Any]:
+    output = _ahk_render_shared(event_name, decision)
+    specific: dict[str, typing.Any] = {}
+    for response in decision.own:
+        if isinstance(response, ClaudeAllowWithInput):
+            specific["updatedInput"] = dict(response.tool_input)
+            if decision.ask is None:
+                specific["permissionDecision"] = "allow"
+        elif isinstance(response, ClaudeReplaceResult):
+            specific["updatedToolOutput"] = response.result
+        elif isinstance(response, ClaudeFeedback):
+            output.update(decision="block", reason=response.reason)
+    if specific:
+        shared = output.get("hookSpecificOutput", {"hookEventName": event_name})
+        output["hookSpecificOutput"] = {**shared, **specific}
+    return output
+
 
 _ahk_CLAUDE_TOOLS = _ahk_ToolTable(
     files={
@@ -121,5 +141,9 @@ CLAUDE = Agent(
     output_keys={},
     matchers={Question: ("AskUserQuestion",)},
     parse=_ahk_claude_parse,
-    render=_ahk_render_shared,
+    render=_ahk_claude_render,
+    own_responses={
+        BeforeTool: (ClaudeAllowWithInput,),
+        AfterTool: (ClaudeReplaceResult, ClaudeFeedback),
+    },
 )

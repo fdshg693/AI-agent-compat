@@ -292,6 +292,31 @@ def _add_package_import(
     return target
 
 
+def _defining_modules(node: ast.ImportFrom, target: Path, packages: Packages) -> set[Path]:
+    """Where the imported names are defined, seen through the kit's ``__init__.py`` files.
+
+    One type of another agent would otherwise bring in all of that agent's conversions. The
+    author's own package is read as written: importing a submodule there may have an effect.
+    """
+    if target.name != "__init__.py" or packages.own.root.resolve() in target.parents:
+        return {target}
+    sources = {
+        alias.name: item
+        for item in ast.parse(target.read_text(encoding="utf-8")).body
+        if isinstance(item, ast.ImportFrom) and _is_package_import(item, packages)
+        for alias in item.names
+    }
+    if not all(alias.name in sources for alias in node.names):
+        return {target}
+    found: set[Path] = set()
+    for alias in node.names:
+        item = sources[alias.name]
+        module = _module_file(_import_base(item, target, packages))
+        assert module is not None
+        found.add(packages.check_inlinable(module))
+    return found
+
+
 def _check_imports(module: _Module, packages: Packages, allowed: frozenset[str]) -> None:
     """Only top-level imports are flattened; one inside a function would fail at run time."""
     top_level = {id(node) for node in module.tree.body}
@@ -339,8 +364,9 @@ def _collect(entry: Entry, packages: Packages, allowed: frozenset[str]) -> list[
         for node in module.tree.body:
             if isinstance(node, ast.ImportFrom) and _is_package_import(node, packages):
                 target = _add_package_import(node, module, packages, bound)
-                module.targets.add(target)
-                visit(target)
+                for source in _defining_modules(node, target, packages):
+                    module.targets.add(source)
+                    visit(source)
 
     visit(entry_path)
     visiting: set[Path] = set()

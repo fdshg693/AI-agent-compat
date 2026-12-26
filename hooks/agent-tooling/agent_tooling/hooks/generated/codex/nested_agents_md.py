@@ -29,10 +29,10 @@ if __name__ == "__main__":
 
 import dataclasses
 import typing
-import datetime
-import json
 import os
 import re
+import datetime
+import json
 import sys
 import traceback
 import hashlib
@@ -104,8 +104,9 @@ class ToolEvent(Event):
     tool_input: typing.Mapping[str, typing.Any]
     tool_use_id: str | None
     paths: tuple[TouchedPath, ...]
-    # The command line when kind is "shell".
+    # The command line when kind is "shell", and the folder it starts in.
     command: str | None
+    command_cwd: str | None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -161,70 +162,27 @@ class NativeEvent(Event):
     name: str
 
 
-# --- inlined from agent_hook_kit/agent.py ---
 @dataclasses.dataclass(frozen=True)
-class _ahk_Decision:
-    """The responses of all handlers for one event, merged."""
+class AgentEvent(Event):
+    """Base of the events only one agent has. Take them with ``hook.on(<class>)``.
 
-    deny: str | None = None
-    ask: str | None = None
-    contexts: tuple[str, ...] = ()
-    keep_going: str | None = None
-    # Shown to the user.
-    notices: tuple[str, ...] = ()
+    The classes are in the agent's own package, such as ``agent_hook_kit.claude``.
+    """
 
-    @property
-    def empty(self) -> bool:
-        return self == _ahk_Decision()
+    only_agent: typing.ClassVar[AgentName]
+    # The agent's names for it.
+    names: typing.ClassVar[tuple[str, ...]]
+    responses: typing.ClassVar[tuple[type, ...]] = ()
 
+    @classmethod
+    def _ahk_fields(cls, name: str, raw: typing.Mapping[str, typing.Any]) -> dict[str, typing.Any]:
+        """Constructor arguments for the fields the class adds. Missing values become None."""
+        raise NotImplementedError
 
-@dataclasses.dataclass(frozen=True)
-class _ahk_Parsed:
-    native: NativeEvent
-    # None: the agent's event has no common counterpart.
-    event: Event | None
-    # What a handler would need but the payload lacks. Non-empty means "cannot judge".
-    problems: tuple[str, ...] = ()
-    # On one of ``Agent.late_events``: the call that has just run, for the late handlers.
-    late: BeforeTool | None = None
-    # A second common event the same payload stands for, such as a question asked by a tool.
-    also: Event | None = None
-
-
-@dataclasses.dataclass(frozen=True)
-class Agent:
-    name: str
-    # Common event -> the agent's event names, the usual one first.
-    events: typing.Mapping[typing.Type[Event], tuple[str, ...]]
-    # Common event -> the response classes that take effect.
-    responses: typing.Mapping[typing.Type[Event], tuple[type, ...]]
-    # (event, response) that must not be sent -> why, and what to do instead.
-    unsupported: typing.Mapping[tuple[typing.Type[Event], type], str]
-    # Tool kind -> tool names. "other" is absent; an empty tuple means no such tool.
-    tool_names: typing.Mapping[ToolKind, tuple[str, ...]]
-    # Event name -> (allowed top-level keys, allowed hookSpecificOutput keys), for agents that
-    # reject a whole output over one unknown key. An event that is not listed is not checked.
-    output_keys: typing.Mapping[str, tuple[frozenset[str], frozenset[str]]]
-    parse: typing.Callable[[typing.Mapping[str, typing.Any]], _ahk_Parsed]
-    # (the agent's event name, decision) -> output JSON
-    render: typing.Callable[[str, _ahk_Decision], dict[str, typing.Any]]
-    # Common event -> what the matcher of its registration names, when only some calls of the
-    # agent's event stand for it.
-    matchers: typing.Mapping[typing.Type[Event], tuple[str, ...]] = dataclasses.field(
-        default_factory=dict
-    )
-    # Where BeforeTool handlers that only add context run, on an agent that takes no context
-    # before a tool. They miss calls that were denied or failed.
-    late_events: tuple[str, ...] = ()
-    # Events that must also be registered for a BeforeTool handler's context to arrive, and
-    # the function that keeps the context until then: (hook id, parsed, decision) -> decision.
-    relay_events: tuple[str, ...] = ()
-    relay: typing.Callable[[str, _ahk_Parsed, _ahk_Decision], _ahk_Decision] | None = None
-    # Event name -> output that says "no opinion", for agents that want one JSON every time.
-    # "" is for input whose event cannot be read.
-    silence: typing.Mapping[str, dict[str, typing.Any]] = dataclasses.field(default_factory=dict)
-    # False: the agent takes nothing back from a native handler.
-    native_output: bool = True
+    @classmethod
+    def _ahk_read(cls, native: NativeEvent) -> AgentEvent:
+        shared = {f.name: getattr(native, f.name) for f in dataclasses.fields(Event)}
+        return cls(**shared, **cls._ahk_fields(native.name, native.raw))
 
 
 # --- inlined from agent_hook_kit/responses.py ---
@@ -268,529 +226,108 @@ class TellUser:
     text: str
 
 
+class AgentResponse:
+    """Base of the responses only one agent takes. They are in the agent's own package."""
+
+
+class BeforeToolOnly(AgentResponse):
+    """Base of those a ``before_tool`` function returns."""
+
+
+class AfterToolOnly(AgentResponse):
+    """Base of those an ``after_tool`` function returns."""
+
+
 SessionStartResponse = typing.Union[AddContext, TellUser]
 PromptSubmitResponse = typing.Union[Deny, AddContext, TellUser]
-BeforeToolResponse = typing.Union[Deny, Ask, AddContext, TellUser]
-AfterToolResponse = typing.Union[AddContext, TellUser]
+BeforeToolResponse = typing.Union[Deny, Ask, AddContext, TellUser, BeforeToolOnly]
+AfterToolResponse = typing.Union[AddContext, TellUser, AfterToolOnly]
 StopResponse = typing.Union[Continue, TellUser]
 
-# --- inlined from agent_hook_kit/hook.py ---
-OnError = typing.Literal["pass", "deny"]
 
-_ahk_R = typing.TypeVar("_ahk_R")
-# What a function may return: nothing, one response, or a tuple of responses to send together.
-_ahk_Answer = typing.Union[_ahk_R, typing.Tuple[_ahk_R, ...], None]
+# --- inlined from agent_hook_kit/agent.py ---
+@dataclasses.dataclass(frozen=True)
+class _ahk_Decision:
+    """The responses of all handlers for one event, merged."""
 
-# One type variable per event: a function with the wrong event or response is a type error.
-_ahk_FSessionStart = typing.TypeVar(
-    "_ahk_FSessionStart", bound=typing.Callable[[SessionStart], _ahk_Answer[SessionStartResponse]]
-)
-_ahk_FSessionEnd = typing.TypeVar("_ahk_FSessionEnd", bound=typing.Callable[[SessionEnd], None])
-_ahk_FPromptSubmit = typing.TypeVar(
-    "_ahk_FPromptSubmit",
-    bound=typing.Callable[[PromptSubmit], _ahk_Answer[PromptSubmitResponse]],
-)
-_ahk_FBeforeTool = typing.TypeVar(
-    "_ahk_FBeforeTool", bound=typing.Callable[[BeforeTool], _ahk_Answer[BeforeToolResponse]]
-)
-_ahk_FAfterTool = typing.TypeVar(
-    "_ahk_FAfterTool", bound=typing.Callable[[AfterTool], _ahk_Answer[AfterToolResponse]]
-)
-_ahk_FStop = typing.TypeVar("_ahk_FStop", bound=typing.Callable[[Stop], _ahk_Answer[StopResponse]])
-_ahk_FQuestion = typing.TypeVar("_ahk_FQuestion", bound=typing.Callable[[Question], None])
-_ahk_FPermission = typing.TypeVar(
-    "_ahk_FPermission", bound=typing.Callable[[PermissionRequest], None]
-)
-_ahk_FNative = typing.TypeVar(
-    "_ahk_FNative", bound=typing.Callable[[NativeEvent], typing.Optional[NativeOutput]]
-)
+    deny: str | None = None
+    ask: str | None = None
+    contexts: tuple[str, ...] = ()
+    keep_going: str | None = None
+    # Shown to the user.
+    notices: tuple[str, ...] = ()
+    # Responses only this agent takes. Its ``render`` knows them.
+    own: tuple[AgentResponse, ...] = ()
 
-_ahk_TOOL_KINDS = ("read", "write", "shell", "other")
-_ahk_AGENT_NAMES = ("claude", "codex", "cursor", "copilot", "antigravity", "kilo")
+    @property
+    def empty(self) -> bool:
+        return self == _ahk_Decision()
 
 
 @dataclasses.dataclass(frozen=True)
-class _ahk_Handler:
-    event_type: typing.Type[Event]
-    function: typing.Callable[[typing.Any], object]
-    # None: every tool. Only set for the tool events.
-    tools: tuple[ToolKind, ...] | None = None
-    # None: every agent. Elsewhere the function does not exist: it is not registered or checked.
-    agents: tuple[AgentName, ...] | None = None
-    # Only set for native handlers.
-    native_name: str | None = None
+class _ahk_Parsed:
+    native: NativeEvent
+    # None: the agent's event has no common counterpart.
+    event: Event | None
+    # What a handler would need but the payload lacks. Non-empty means "cannot judge".
+    problems: tuple[str, ...] = ()
+    # On one of ``Agent.late_events``: the call that has just run, for the late handlers.
+    late: BeforeTool | None = None
+    # A second common event the same payload stands for, such as a question asked by a tool.
+    also: Event | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class Agent:
+    name: str
+    # Common event -> the agent's event names, the usual one first.
+    events: typing.Mapping[typing.Type[Event], tuple[str, ...]]
+    # Common event -> the response classes that take effect.
+    responses: typing.Mapping[typing.Type[Event], tuple[type, ...]]
+    # (event, response) that must not be sent -> why, and what to do instead.
+    unsupported: typing.Mapping[tuple[typing.Type[Event], type], str]
+    # Tool kind -> tool names. "other" is absent; an empty tuple means no such tool.
+    tool_names: typing.Mapping[ToolKind, tuple[str, ...]]
+    # Event name -> (allowed top-level keys, allowed hookSpecificOutput keys), for agents that
+    # reject a whole output over one unknown key. An event that is not listed is not checked.
+    output_keys: typing.Mapping[str, tuple[frozenset[str], frozenset[str]]]
+    parse: typing.Callable[[typing.Mapping[str, typing.Any]], _ahk_Parsed]
+    # (the agent's event name, decision) -> output JSON
+    render: typing.Callable[[str, _ahk_Decision], dict[str, typing.Any]]
+    # Common event -> the agent's own response classes that take effect.
+    own_responses: typing.Mapping[typing.Type[Event], tuple[type, ...]] = dataclasses.field(
+        default_factory=dict
+    )
+    # Common event -> what the matcher of its registration names, when only some calls of the
+    # agent's event stand for it.
+    matchers: typing.Mapping[typing.Type[Event], tuple[str, ...]] = dataclasses.field(
+        default_factory=dict
+    )
+    # Where BeforeTool handlers that only add context run, on an agent that takes no context
+    # before a tool. They miss calls that were denied or failed.
+    late_events: tuple[str, ...] = ()
+    # Events that must also be registered for a BeforeTool handler's context to arrive, and
+    # the function that keeps the context until then: (hook id, parsed, decision) -> decision.
+    relay_events: tuple[str, ...] = ()
+    relay: typing.Callable[[str, _ahk_Parsed, _ahk_Decision], _ahk_Decision] | None = None
+    # Event name -> output that says "no opinion", for agents that want one JSON every time.
+    # "" is for input whose event cannot be read.
+    silence: typing.Mapping[str, dict[str, typing.Any]] = dataclasses.field(default_factory=dict)
+    # False: the agent takes nothing back from a native handler.
+    native_output: bool = True
+
+    def takes(self, event: typing.Type[Event]) -> tuple[type, ...]:
+        """Every response class that takes effect for the event."""
+        if issubclass(event, AgentEvent):
+            return event.responses if event.only_agent == self.name else ()
+        return (*self.responses.get(event, ()), *self.own_responses.get(event, ()))
+
+    def refusal(self, event: typing.Type[Event], response: type) -> str:
+        """Why the response cannot be sent, and what to do instead."""
+        if issubclass(response, AgentResponse):
+            return "another agent's response. Limit the function with agents=(...)"
+        return self.unsupported.get((event, response), "this event does not take that response")
 
-    def is_for(self, agent: str) -> bool:
-        return self.agents is None or agent in self.agents
-
-
-class Hook:
-    """One hook. Every decorator takes ``agents`` to leave the other agents out.
-
-    ``on_error="deny"`` blocks the operation when the hook itself fails.
-
-    It covers exceptions and unreadable input, on events that can be denied. It cannot
-    cover a timeout, or a failure before Python starts.
-    """
-
-    def __init__(self, id: str, *, on_error: OnError = "pass") -> None:
-        if not id:
-            raise ValueError("hook id must not be empty")
-        if on_error not in ("pass", "deny"):
-            raise ValueError(f"on_error must be 'pass' or 'deny', not {on_error!r}")
-        self.id = id
-        self.on_error: OnError = on_error
-        self._handlers: list[_ahk_Handler] = []
-
-    @property
-    def handlers(self) -> tuple[_ahk_Handler, ...]:
-        return tuple(self._handlers)
-
-    def session_start(
-        self, *, agents: typing.Sequence[AgentName] | None = None
-    ) -> typing.Callable[[_ahk_FSessionStart], _ahk_FSessionStart]:
-        only = _ahk_check_agents(agents)
-
-        def register(function: _ahk_FSessionStart) -> _ahk_FSessionStart:
-            self._handlers.append(_ahk_Handler(SessionStart, function, agents=only))
-            return function
-
-        return register
-
-    def session_end(
-        self, *, agents: typing.Sequence[AgentName] | None = None
-    ) -> typing.Callable[[_ahk_FSessionEnd], _ahk_FSessionEnd]:
-        only = _ahk_check_agents(agents)
-
-        def register(function: _ahk_FSessionEnd) -> _ahk_FSessionEnd:
-            self._handlers.append(_ahk_Handler(SessionEnd, function, agents=only))
-            return function
-
-        return register
-
-    def prompt_submit(
-        self, *, agents: typing.Sequence[AgentName] | None = None
-    ) -> typing.Callable[[_ahk_FPromptSubmit], _ahk_FPromptSubmit]:
-        only = _ahk_check_agents(agents)
-
-        def register(function: _ahk_FPromptSubmit) -> _ahk_FPromptSubmit:
-            self._handlers.append(_ahk_Handler(PromptSubmit, function, agents=only))
-            return function
-
-        return register
-
-    def before_tool(
-        self,
-        *,
-        tools: typing.Sequence[ToolKind] | None = None,
-        agents: typing.Sequence[AgentName] | None = None,
-    ) -> typing.Callable[[_ahk_FBeforeTool], _ahk_FBeforeTool]:
-        kinds = _ahk_check_tools(tools)
-        only = _ahk_check_agents(agents)
-
-        def register(function: _ahk_FBeforeTool) -> _ahk_FBeforeTool:
-            self._handlers.append(_ahk_Handler(BeforeTool, function, tools=kinds, agents=only))
-            return function
-
-        return register
-
-    def after_tool(
-        self,
-        *,
-        tools: typing.Sequence[ToolKind] | None = None,
-        agents: typing.Sequence[AgentName] | None = None,
-    ) -> typing.Callable[[_ahk_FAfterTool], _ahk_FAfterTool]:
-        kinds = _ahk_check_tools(tools)
-        only = _ahk_check_agents(agents)
-
-        def register(function: _ahk_FAfterTool) -> _ahk_FAfterTool:
-            self._handlers.append(_ahk_Handler(AfterTool, function, tools=kinds, agents=only))
-            return function
-
-        return register
-
-    def stop(
-        self, *, agents: typing.Sequence[AgentName] | None = None
-    ) -> typing.Callable[[_ahk_FStop], _ahk_FStop]:
-        only = _ahk_check_agents(agents)
-
-        def register(function: _ahk_FStop) -> _ahk_FStop:
-            self._handlers.append(_ahk_Handler(Stop, function, agents=only))
-            return function
-
-        return register
-
-    def question(
-        self, *, agents: typing.Sequence[AgentName] | None = None
-    ) -> typing.Callable[[_ahk_FQuestion], _ahk_FQuestion]:
-        only = _ahk_check_agents(agents)
-
-        def register(function: _ahk_FQuestion) -> _ahk_FQuestion:
-            self._handlers.append(_ahk_Handler(Question, function, agents=only))
-            return function
-
-        return register
-
-    def permission_request(
-        self, *, agents: typing.Sequence[AgentName] | None = None
-    ) -> typing.Callable[[_ahk_FPermission], _ahk_FPermission]:
-        only = _ahk_check_agents(agents)
-
-        def register(function: _ahk_FPermission) -> _ahk_FPermission:
-            self._handlers.append(_ahk_Handler(PermissionRequest, function, agents=only))
-            return function
-
-        return register
-
-    def native(self, agent: AgentName, event: str) -> typing.Callable[[_ahk_FNative], _ahk_FNative]:
-        """Take one agent's event by its own name (``hook.native("claude", "Notification")``)."""
-        only = _ahk_check_agents((agent,))
-
-        def register(function: _ahk_FNative) -> _ahk_FNative:
-            self._handlers.append(
-                _ahk_Handler(NativeEvent, function, agents=only, native_name=event)
-            )
-            return function
-
-        return register
-
-
-def _ahk_check_tools(
-    tools: typing.Sequence[ToolKind] | None,
-) -> tuple[ToolKind, ...] | None:
-    if tools is None:
-        return None
-    if isinstance(tools, str) or not tools or any(t not in _ahk_TOOL_KINDS for t in tools):
-        raise ValueError(f"tools must be a non-empty tuple of {_ahk_TOOL_KINDS}, not {tools!r}")
-    return tuple(tools)
-
-
-def _ahk_check_agents(
-    agents: typing.Sequence[AgentName] | None,
-) -> tuple[AgentName, ...] | None:
-    if agents is None:
-        return None
-    if isinstance(agents, str) or not agents or any(a not in _ahk_AGENT_NAMES for a in agents):
-        raise ValueError(f"agents must be a non-empty tuple of {_ahk_AGENT_NAMES}, not {agents!r}")
-    return tuple(agents)
-
-
-# --- inlined from agent_hook_kit/log.py ---
-_ahk_LOG_VARIABLE = "AGENT_HOOK_KIT_LOG"
-
-
-def _ahk_warn(hook_id: str, message: str) -> None:
-    try:
-        print(f"[{hook_id}] {message}", file=sys.stderr)
-    except Exception:
-        pass
-
-
-def _ahk_write_log(hook_id: str, record: typing.Mapping[str, object]) -> None:
-    """Append one JSON line to ``$AGENT_HOOK_KIT_LOG/<hook id>.jsonl``, if the variable is set.
-
-    Callers leave payload values out: they can hold prompts and secrets.
-    """
-    directory = os.environ.get(_ahk_LOG_VARIABLE)
-    if not directory:
-        return
-    try:
-        os.makedirs(directory, exist_ok=True)
-        name = re.sub(r"[^A-Za-z0-9._-]", "_", hook_id)
-        time = datetime.datetime.now().astimezone().isoformat()
-        line = json.dumps({"time": time, "hook": hook_id, **record}, default=str)
-        with open(os.path.join(directory, f"{name}.jsonl"), "a", encoding="utf-8") as file:
-            file.write(line + "\n")
-    except Exception:
-        pass
-
-
-# --- inlined from agent_hook_kit/runtime.py ---
-# Codex ignores a denial without a reason.
-_ahk_DEFAULT_REASON = "Blocked by a hook that gave no reason."
-_ahk_DEFAULT_ASK = "A hook asks for confirmation."
-_ahk_DEFAULT_CONTINUE = "A hook asked to continue. Check whether any work is left."
-_ahk_DENIABLE: tuple[typing.Type[Event], ...] = (BeforeTool, PromptSubmit)
-
-
-# handler, whether it is a late one, the event to call it with
-_ahk_Call = typing.Tuple[_ahk_Handler, bool, Event]
-
-
-class _ahk_ResponseError(Exception):
-    """A handler returned something this event or agent cannot carry out."""
-
-
-def _ahk_dump(output: typing.Mapping[str, typing.Any]) -> str:
-    # ASCII only, so the console encoding cannot break it.
-    return json.dumps(output)
-
-
-def _ahk_event_for(
-    handler: _ahk_Handler, late: bool, parsed: _ahk_Parsed, agent: Agent
-) -> Event | None:
-    """The event to call the handler with, or None when it is not meant for this one."""
-    if not handler.is_for(agent.name):
-        return None
-    if handler.event_type is NativeEvent:
-        return parsed.native if handler.native_name == parsed.native.name else None
-    candidates = (parsed.late,) if late else (parsed.event, parsed.also)
-    event = next((e for e in candidates if type(e) is handler.event_type), None)
-    if event is None:
-        return None
-    # Without a tool name the kind is unknown; treat it as ours so on_error applies.
-    if handler.tools is None or not isinstance(event, ToolEvent) or not event.tool_name:
-        return event
-    return event if event.kind in handler.tools else None
-
-
-def _ahk_check_timing(response: object, late: bool, agent: Agent) -> None:
-    """A BeforeTool response that does not fit the moment the handler was given."""
-    if late and isinstance(response, (Deny, Ask)):
-        raise _ahk_ResponseError(
-            f"{agent.name}: the tool has already run, because the function's annotation "
-            f"does not say that it returns {type(response).__name__}"
-        )
-    if not late and agent.late_events and isinstance(response, AddContext):
-        raise _ahk_ResponseError(
-            f"{agent.name} takes no context before a tool runs; use a separate function "
-            "whose annotation is AddContext | None"
-        )
-
-
-def _ahk_merge(
-    decision: _ahk_Decision, response: object, event_type: typing.Type[Event], agent: Agent
-) -> _ahk_Decision:
-    """Add one handler's response. Raises instead of dropping what cannot be sent."""
-    if response is None:
-        return decision
-    kind = type(response)
-    if kind not in agent.responses.get(event_type, ()):
-        why = agent.unsupported.get((event_type, kind), "this event does not take that response")
-        raise _ahk_ResponseError(
-            f"{agent.name}: {event_type.__name__} cannot return {kind.__name__}: {why}"
-        )
-    if isinstance(response, Deny):
-        reason = str(response.reason).strip() or _ahk_DEFAULT_REASON
-        return dataclasses.replace(decision, deny=reason)
-    if isinstance(response, Ask):
-        reason = str(response.reason).strip() or _ahk_DEFAULT_ASK
-        joined = f"{decision.ask}\n{reason}" if decision.ask else reason
-        return dataclasses.replace(decision, ask=joined)
-    if isinstance(response, Continue):
-        reason = str(response.reason).strip() or _ahk_DEFAULT_CONTINUE
-        joined = f"{decision.keep_going}\n{reason}" if decision.keep_going else reason
-        return dataclasses.replace(decision, keep_going=joined)
-    if isinstance(response, AddContext):
-        text = str(response.text)
-        if not text.strip():
-            return decision
-        return dataclasses.replace(decision, contexts=(*decision.contexts, text))
-    if isinstance(response, TellUser):
-        text = str(response.text)
-        if not text.strip():
-            return decision
-        return dataclasses.replace(decision, notices=(*decision.notices, text))
-    raise _ahk_ResponseError(f"unknown response {kind.__name__}")
-
-
-def _ahk_check_native(
-    response: object, event_name: str, agent: Agent
-) -> dict[str, typing.Any] | None:
-    if response is None:
-        return None
-    if not isinstance(response, NativeOutput):
-        raise _ahk_ResponseError(
-            f"a native handler must return NativeOutput or None, not {type(response).__name__}"
-        )
-    if not agent.native_output:
-        raise _ahk_ResponseError(f"{agent.name} takes no output from a native handler")
-    output = dict(response.data)
-    if event_name in agent.output_keys:
-        top, specific = agent.output_keys[event_name]
-        inner = output.get("hookSpecificOutput")
-        unknown = set(output) - top
-        if isinstance(inner, typing.Mapping):
-            unknown |= {f"hookSpecificOutput.{key}" for key in set(inner) - specific}
-        if unknown:
-            raise _ahk_ResponseError(
-                f"{agent.name} would discard the whole {event_name} output "
-                f"because of these keys: {', '.join(sorted(unknown))}"
-            )
-    return output or None
-
-
-def _ahk_deny_on_error(
-    hook: Hook, agent: Agent, event: Event | None, event_name: str | None, problem: str
-) -> str | None:
-    """The denial to send when the hook could not judge, or None to let the call through."""
-    if hook.on_error != "deny":
-        return None
-    if event_name is None:
-        # Unreadable input: assume the event this hook exists to deny.
-        registered = [h.event_type for h in hook.handlers if h.is_for(agent.name)]
-        event_type = next((t for t in _ahk_DENIABLE if t in registered), None)
-    else:
-        event_type = next((t for t in _ahk_DENIABLE if type(event) is t), None)
-    if event_type is None or Deny not in agent.responses.get(event_type, ()):
-        return None
-    name = event_name or agent.events[event_type][0]
-    reason = f"Blocked because the hook '{hook.id}' failed: {problem}"
-    return _ahk_dump(agent.render(name, _ahk_Decision(deny=reason)))
-
-
-def _ahk_process(
-    hook: Hook,
-    agent: Agent,
-    text: str,
-    late: typing.AbstractSet[int] = frozenset(),
-    problems: list[str] | None = None,
-) -> str | None:
-    """Payload text in, output JSON (or None for no output) out. Never raises.
-
-    What went wrong is added to ``problems``, for the test helper.
-    """
-    record: dict[str, object] = {"agent": agent.name}
-    event: Event | None = None
-    name: str | None = None
-    problems = [] if problems is None else problems
-    output: str | None = None
-    try:
-        raw = json.loads(text)
-        if not isinstance(raw, dict):
-            raise ValueError("the payload is not a JSON object")
-        parsed = agent.parse(raw)
-        event, name = parsed.event, parsed.native.name
-        record["event"] = name
-        if isinstance(event, ToolEvent):
-            record["tool"] = event.tool_name
-        calls: list[_ahk_Call] = []
-        for index, handler in enumerate(hook.handlers):
-            target = _ahk_event_for(handler, index in late, parsed, agent)
-            if target is not None:
-                calls.append((handler, index in late, target))
-        record["handlers"] = len(calls)
-        output = _ahk_call(hook.id, calls, parsed, agent, problems, record)
-    except Exception as error:
-        problems.append(f"{type(error).__name__}: {error}")
-        record["traceback"] = traceback.format_exc()
-    if problems:
-        record["problems"] = problems
-        for problem in problems:
-            _ahk_warn(hook.id, problem)
-        # A denial a handler did reach wins over the failure of another one.
-        if not record.get("denied"):
-            output = _ahk_deny_on_error(hook, agent, event, name, "; ".join(problems)) or output
-    record["output"] = output is not None
-    _ahk_write_log(hook.id, record)
-    if output is None and (name or "") in agent.silence:
-        return _ahk_dump(agent.silence[name or ""])
-    return output
-
-
-def _ahk_call(
-    hook_id: str,
-    calls: list[_ahk_Call],
-    parsed: _ahk_Parsed,
-    agent: Agent,
-    problems: list[str],
-    record: dict[str, object],
-) -> str | None:
-    decision = _ahk_Decision()
-    native: dict[str, typing.Any] | None = None
-    if parsed.problems:
-        # Something a judgement needs is missing, so these handlers could only guess. The
-        # others still run: a hook that counts or records calls must not miss any.
-        blocked = [call for call in calls if call[0].event_type in _ahk_DENIABLE]
-        if blocked:
-            problems.extend(parsed.problems)
-            calls = [call for call in calls if call not in blocked]
-    for handler, late, event in calls:
-        try:
-            if handler.event_type is NativeEvent:
-                result = _ahk_check_native(handler.function(event), parsed.native.name, agent)
-                if result is not None and native is not None:
-                    raise _ahk_ResponseError("two native handlers returned output for one event")
-                native = native if result is None else result
-            else:
-                answer = handler.function(event)
-                # Merged one by one, so a denial survives a failure of the response after it.
-                for response in answer if isinstance(answer, tuple) else (answer,):
-                    if handler.event_type is BeforeTool:
-                        _ahk_check_timing(response, late, agent)
-                    decision = _ahk_merge(decision, response, handler.event_type, agent)
-        except (Exception, SystemExit) as error:
-            problems.append(f"{type(error).__name__}: {error}")
-            record["traceback"] = traceback.format_exc()
-        if decision.deny is not None:
-            # Nothing a later handler says can change a denial.
-            record["denied"] = True
-            break
-    if decision.deny is not None:
-        decision = _ahk_Decision(deny=decision.deny)
-    if agent.relay is not None:
-        try:
-            decision = agent.relay(hook_id, parsed, decision)
-        except (OSError, ValueError) as error:
-            problems.append(f"the context was lost: {type(error).__name__}: {error}")
-            decision = dataclasses.replace(decision, contexts=())
-    if native is not None:
-        if decision.empty:
-            return _ahk_dump(native)
-        problems.append("a native output was dropped: another handler answered the same event")
-    return None if decision.empty else _ahk_dump(agent.render(parsed.native.name, decision))
-
-
-def _ahk_take_stdout() -> typing.Callable[[str], None]:
-    """Point stdout at stderr for good; return a function that writes to the real one.
-
-    One stray ``print`` (or a child process's output) next to the JSON breaks it. This works
-    on the file descriptor so that child processes are covered too.
-    """
-    original = sys.stdout
-    try:
-        original.flush()
-        real = os.dup(1)
-        os.dup2(2, 1)
-    except (OSError, ValueError, AttributeError):
-        sys.stdout = sys.stderr
-
-        def write_text(text: str) -> None:
-            original.write(text)
-            original.flush()
-
-        return write_text
-
-    def write_descriptor(text: str) -> None:
-        with os.fdopen(real, "w", encoding="utf-8", newline="") as file:
-            file.write(text)
-
-    return write_descriptor
-
-
-def run_hook(hook: Hook, agent: Agent, *, late: typing.AbstractSet[int] = frozenset()) -> int:
-    """Handle one invocation. Use as ``sys.exit(run_hook(hook, CLAUDE))``; always returns 0.
-
-    ``late`` holds the positions of the handlers that run at ``agent.late_events``. The build
-    works them out from the return annotations, which Python 3.9 cannot evaluate.
-    """
-    write = _ahk_take_stdout()
-    try:
-        # Bytes, because Windows may decode stdin with a legacy code page.
-        text = sys.stdin.buffer.read().decode("utf-8-sig")
-    except Exception as error:
-        _ahk_warn(hook.id, f"cannot read stdin: {error}")
-        text = ""
-    output = _ahk_process(hook, agent, text, late)
-    if output is not None:
-        try:
-            write(output)
-        except (OSError, ValueError) as error:
-            _ahk_warn(hook.id, f"cannot write the output: {error}")
-    return 0
-
-
-# --- inlined from agent_hook_kit/__init__.py ---
 
 # --- inlined from agent_hook_kit/payload.py ---
 _ahk_BLOCK_EVENTS = ("UserPromptSubmit", "Stop")
@@ -1031,6 +568,7 @@ def _ahk_tool_fields(
     kind: ToolKind = "other"
     paths: tuple[TouchedPath, ...] = ()
     command: str | None = None
+    command_cwd: str | None = None
     if name in table.files:
         operation, keys = table.files[name]
         kind = "read" if operation == "read" else "write"
@@ -1056,8 +594,8 @@ def _ahk_tool_fields(
         if isinstance(value, str):
             command = value
             folder = tool_input.get(table.shell_cwd_key) if table.shell_cwd_key else None
-            start = os.path.join(cwd, folder) if isinstance(folder, str) else cwd
-            paths = _ahk_shell_paths(command, start)
+            command_cwd = os.path.join(cwd, folder) if isinstance(folder, str) else cwd
+            paths = _ahk_shell_paths(command, command_cwd)
         else:
             problems.append(f"{name} has no {table.command_key}")
     fields = {
@@ -1067,6 +605,7 @@ def _ahk_tool_fields(
         "tool_use_id": tool_use_id if isinstance(tool_use_id, str) else None,
         "paths": paths,
         "command": command,
+        "command_cwd": command_cwd,
     }
     return fields, tuple(problems)
 
@@ -1209,69 +748,549 @@ CODEX = Agent(
     render=_ahk_render_shared,
 )
 
+# --- inlined from agent_hook_kit/hook.py ---
+OnError = typing.Literal["pass", "deny"]
 
-# --- inlined from agent_hook_kit/codex/payloads.py ---
-class CodexPayload(typing.TypedDict, total=False):
-    session_id: str
-    turn_id: str
-    transcript_path: str | None
-    cwd: str
-    model: str
-    permission_mode: str
-    hook_event_name: str
-    agent_id: str
-    agent_type: str
+_ahk_R = typing.TypeVar("_ahk_R")
+# What a function may return: nothing, one response, or a tuple of responses to send together.
+_ahk_Answer = typing.Union[_ahk_R, typing.Tuple[_ahk_R, ...], None]
 
+# One type variable per event: a function with the wrong event or response is a type error.
+_ahk_FSessionStart = typing.TypeVar(
+    "_ahk_FSessionStart", bound=typing.Callable[[SessionStart], _ahk_Answer[SessionStartResponse]]
+)
+_ahk_FSessionEnd = typing.TypeVar("_ahk_FSessionEnd", bound=typing.Callable[[SessionEnd], None])
+_ahk_FPromptSubmit = typing.TypeVar(
+    "_ahk_FPromptSubmit",
+    bound=typing.Callable[[PromptSubmit], _ahk_Answer[PromptSubmitResponse]],
+)
+_ahk_FBeforeTool = typing.TypeVar(
+    "_ahk_FBeforeTool", bound=typing.Callable[[BeforeTool], _ahk_Answer[BeforeToolResponse]]
+)
+_ahk_FAfterTool = typing.TypeVar(
+    "_ahk_FAfterTool", bound=typing.Callable[[AfterTool], _ahk_Answer[AfterToolResponse]]
+)
+_ahk_FStop = typing.TypeVar("_ahk_FStop", bound=typing.Callable[[Stop], _ahk_Answer[StopResponse]])
+_ahk_FQuestion = typing.TypeVar("_ahk_FQuestion", bound=typing.Callable[[Question], None])
+_ahk_FPermission = typing.TypeVar(
+    "_ahk_FPermission", bound=typing.Callable[[PermissionRequest], None]
+)
+_ahk_FNative = typing.TypeVar(
+    "_ahk_FNative", bound=typing.Callable[[NativeEvent], typing.Optional[NativeOutput]]
+)
 
-class CodexSessionStart(CodexPayload, total=False):
-    source: str
+_ahk_E = typing.TypeVar("_ahk_E", bound=AgentEvent)
+_ahk_A = typing.TypeVar("_ahk_A", bound=typing.Optional[AddContext])
 
-
-class CodexSessionEnd(CodexPayload, total=False):
-    reason: str
-
-
-class CodexUserPromptSubmit(CodexPayload, total=False):
-    prompt: str
-
-
-class CodexPreToolUse(CodexPayload, total=False):
-    tool_name: str
-    tool_input: dict[str, typing.Any]
-    tool_use_id: str
-
-
-class CodexPostToolUse(CodexPreToolUse, total=False):
-    """``tool_response`` is a string for Bash and apply_patch, an object for MCP tools."""
-
-    tool_response: object
-
-
-class CodexStop(CodexPayload, total=False):
-    stop_hook_active: bool
-    last_assistant_message: str | None
+_ahk_TOOL_KINDS = ("read", "write", "shell", "other")
+_ahk_AGENT_NAMES = ("claude", "codex", "cursor", "copilot", "antigravity", "kilo")
 
 
-@typing.overload
-def codex_payload(event: SessionStart) -> CodexSessionStart | None: ...
-@typing.overload
-def codex_payload(event: SessionEnd) -> CodexSessionEnd | None: ...
-@typing.overload
-def codex_payload(event: PromptSubmit) -> CodexUserPromptSubmit | None: ...
-@typing.overload
-def codex_payload(event: BeforeTool) -> CodexPreToolUse | None: ...
-@typing.overload
-def codex_payload(event: AfterTool) -> CodexPostToolUse | None: ...
-@typing.overload
-def codex_payload(event: Stop) -> CodexStop | None: ...
-@typing.overload
-def codex_payload(event: Event) -> CodexPayload | None: ...
-def codex_payload(event: Event) -> object:
-    """The typed raw payload, or None when the event came from another agent."""
-    return event.raw if event.agent == "codex" else None
+@dataclasses.dataclass(frozen=True)
+class _ahk_Handler:
+    event_type: typing.Type[Event]
+    function: typing.Callable[[typing.Any], object]
+    # None: every tool. Only set for the tool events.
+    tools: tuple[ToolKind, ...] | None = None
+    # None: every agent. Elsewhere the function does not exist: it is not registered or checked.
+    agents: tuple[AgentName, ...] | None = None
+    # Only set for native handlers.
+    native_name: str | None = None
+
+    def is_for(self, agent: str) -> bool:
+        return self.agents is None or agent in self.agents
 
 
-# --- inlined from agent_hook_kit/codex/__init__.py ---
+class Hook:
+    """One hook. Every decorator takes ``agents`` to leave the other agents out.
+
+    ``on_error="deny"`` blocks the operation when the hook itself fails.
+
+    It covers exceptions and unreadable input, on events that can be denied. It cannot
+    cover a timeout, or a failure before Python starts.
+    """
+
+    def __init__(self, id: str, *, on_error: OnError = "pass") -> None:
+        if not id:
+            raise ValueError("hook id must not be empty")
+        if on_error not in ("pass", "deny"):
+            raise ValueError(f"on_error must be 'pass' or 'deny', not {on_error!r}")
+        self.id = id
+        self.on_error: OnError = on_error
+        self._handlers: list[_ahk_Handler] = []
+
+    @property
+    def handlers(self) -> tuple[_ahk_Handler, ...]:
+        return tuple(self._handlers)
+
+    def session_start(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FSessionStart], _ahk_FSessionStart]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FSessionStart) -> _ahk_FSessionStart:
+            self._handlers.append(_ahk_Handler(SessionStart, function, agents=only))
+            return function
+
+        return register
+
+    def session_end(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FSessionEnd], _ahk_FSessionEnd]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FSessionEnd) -> _ahk_FSessionEnd:
+            self._handlers.append(_ahk_Handler(SessionEnd, function, agents=only))
+            return function
+
+        return register
+
+    def prompt_submit(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FPromptSubmit], _ahk_FPromptSubmit]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FPromptSubmit) -> _ahk_FPromptSubmit:
+            self._handlers.append(_ahk_Handler(PromptSubmit, function, agents=only))
+            return function
+
+        return register
+
+    def before_tool(
+        self,
+        *,
+        tools: typing.Sequence[ToolKind] | None = None,
+        agents: typing.Sequence[AgentName] | None = None,
+    ) -> typing.Callable[[_ahk_FBeforeTool], _ahk_FBeforeTool]:
+        kinds = _ahk_check_tools(tools)
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FBeforeTool) -> _ahk_FBeforeTool:
+            self._handlers.append(_ahk_Handler(BeforeTool, function, tools=kinds, agents=only))
+            return function
+
+        return register
+
+    def after_tool(
+        self,
+        *,
+        tools: typing.Sequence[ToolKind] | None = None,
+        agents: typing.Sequence[AgentName] | None = None,
+    ) -> typing.Callable[[_ahk_FAfterTool], _ahk_FAfterTool]:
+        kinds = _ahk_check_tools(tools)
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FAfterTool) -> _ahk_FAfterTool:
+            self._handlers.append(_ahk_Handler(AfterTool, function, tools=kinds, agents=only))
+            return function
+
+        return register
+
+    def stop(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FStop], _ahk_FStop]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FStop) -> _ahk_FStop:
+            self._handlers.append(_ahk_Handler(Stop, function, agents=only))
+            return function
+
+        return register
+
+    def question(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FQuestion], _ahk_FQuestion]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FQuestion) -> _ahk_FQuestion:
+            self._handlers.append(_ahk_Handler(Question, function, agents=only))
+            return function
+
+        return register
+
+    def permission_request(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FPermission], _ahk_FPermission]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FPermission) -> _ahk_FPermission:
+            self._handlers.append(_ahk_Handler(PermissionRequest, function, agents=only))
+            return function
+
+        return register
+
+    def on(
+        self, *events: typing.Type[_ahk_E]
+    ) -> typing.Callable[[typing.Callable[[_ahk_E], _ahk_A]], typing.Callable[[_ahk_E], _ahk_A]]:
+        """Take events only one agent has (``hook.on(ClaudeCwdChanged)``).
+
+        Put it above the other decorators: they keep the function's type, this one narrows it.
+        """
+        if not events:
+            raise ValueError("name at least one event")
+
+        def register(
+            function: typing.Callable[[_ahk_E], _ahk_A],
+        ) -> typing.Callable[[_ahk_E], _ahk_A]:
+            for event in events:
+                self._handlers.append(_ahk_Handler(event, function, agents=(event.only_agent,)))
+            return function
+
+        return register
+
+    def native(self, agent: AgentName, event: str) -> typing.Callable[[_ahk_FNative], _ahk_FNative]:
+        """Take one agent's event by its own name (``hook.native("claude", "Notification")``)."""
+        only = _ahk_check_agents((agent,))
+
+        def register(function: _ahk_FNative) -> _ahk_FNative:
+            self._handlers.append(
+                _ahk_Handler(NativeEvent, function, agents=only, native_name=event)
+            )
+            return function
+
+        return register
+
+
+def _ahk_check_tools(
+    tools: typing.Sequence[ToolKind] | None,
+) -> tuple[ToolKind, ...] | None:
+    if tools is None:
+        return None
+    if isinstance(tools, str) or not tools or any(t not in _ahk_TOOL_KINDS for t in tools):
+        raise ValueError(f"tools must be a non-empty tuple of {_ahk_TOOL_KINDS}, not {tools!r}")
+    return tuple(tools)
+
+
+def _ahk_check_agents(
+    agents: typing.Sequence[AgentName] | None,
+) -> tuple[AgentName, ...] | None:
+    if agents is None:
+        return None
+    if isinstance(agents, str) or not agents or any(a not in _ahk_AGENT_NAMES for a in agents):
+        raise ValueError(f"agents must be a non-empty tuple of {_ahk_AGENT_NAMES}, not {agents!r}")
+    return tuple(agents)
+
+
+# --- inlined from agent_hook_kit/log.py ---
+_ahk_LOG_VARIABLE = "AGENT_HOOK_KIT_LOG"
+
+
+def _ahk_warn(hook_id: str, message: str) -> None:
+    try:
+        print(f"[{hook_id}] {message}", file=sys.stderr)
+    except Exception:
+        pass
+
+
+def _ahk_write_log(hook_id: str, record: typing.Mapping[str, object]) -> None:
+    """Append one JSON line to ``$AGENT_HOOK_KIT_LOG/<hook id>.jsonl``, if the variable is set.
+
+    Callers leave payload values out: they can hold prompts and secrets.
+    """
+    directory = os.environ.get(_ahk_LOG_VARIABLE)
+    if not directory:
+        return
+    try:
+        os.makedirs(directory, exist_ok=True)
+        name = re.sub(r"[^A-Za-z0-9._-]", "_", hook_id)
+        time = datetime.datetime.now().astimezone().isoformat()
+        line = json.dumps({"time": time, "hook": hook_id, **record}, default=str)
+        with open(os.path.join(directory, f"{name}.jsonl"), "a", encoding="utf-8") as file:
+            file.write(line + "\n")
+    except Exception:
+        pass
+
+
+# --- inlined from agent_hook_kit/runtime.py ---
+# Codex ignores a denial without a reason.
+_ahk_DEFAULT_REASON = "Blocked by a hook that gave no reason."
+_ahk_DEFAULT_ASK = "A hook asks for confirmation."
+_ahk_DEFAULT_CONTINUE = "A hook asked to continue. Check whether any work is left."
+_ahk_DENIABLE: tuple[typing.Type[Event], ...] = (BeforeTool, PromptSubmit)
+
+
+# handler, whether it is a late one, the event to call it with
+_ahk_Call = typing.Tuple[_ahk_Handler, bool, Event]
+
+
+class _ahk_ResponseError(Exception):
+    """A handler returned something this event or agent cannot carry out."""
+
+
+def _ahk_dump(output: typing.Mapping[str, typing.Any]) -> str:
+    # ASCII only, so the console encoding cannot break it.
+    return json.dumps(output)
+
+
+def _ahk_event_for(
+    handler: _ahk_Handler, late: bool, parsed: _ahk_Parsed, agent: Agent
+) -> Event | None:
+    """The event to call the handler with, or None when it is not meant for this one."""
+    if not handler.is_for(agent.name):
+        return None
+    if handler.event_type is NativeEvent:
+        return parsed.native if handler.native_name == parsed.native.name else None
+    if issubclass(handler.event_type, AgentEvent):
+        ours = parsed.native.name in handler.event_type.names
+        return handler.event_type._ahk_read(parsed.native) if ours else None
+    candidates = (parsed.late,) if late else (parsed.event, parsed.also)
+    event = next((e for e in candidates if type(e) is handler.event_type), None)
+    if event is None:
+        return None
+    # Without a tool name the kind is unknown; treat it as ours so on_error applies.
+    if handler.tools is None or not isinstance(event, ToolEvent) or not event.tool_name:
+        return event
+    return event if event.kind in handler.tools else None
+
+
+def _ahk_check_timing(response: object, late: bool, agent: Agent) -> None:
+    """A BeforeTool response that does not fit the moment the handler was given."""
+    if late and isinstance(response, (Deny, Ask)):
+        raise _ahk_ResponseError(
+            f"{agent.name}: the tool has already run, because the function's annotation "
+            f"does not say that it returns {type(response).__name__}"
+        )
+    if not late and agent.late_events and isinstance(response, AddContext):
+        raise _ahk_ResponseError(
+            f"{agent.name} takes no context before a tool runs; use a separate function "
+            "whose annotation is AddContext | None"
+        )
+
+
+def _ahk_merge(
+    decision: _ahk_Decision, response: object, event_type: typing.Type[Event], agent: Agent
+) -> _ahk_Decision:
+    """Add one handler's response. Raises instead of dropping what cannot be sent."""
+    if response is None:
+        return decision
+    kind = type(response)
+    if kind not in agent.takes(event_type):
+        why = agent.refusal(event_type, kind)
+        raise _ahk_ResponseError(
+            f"{agent.name}: {event_type.__name__} cannot return {kind.__name__}: {why}"
+        )
+    if isinstance(response, Deny):
+        reason = str(response.reason).strip() or _ahk_DEFAULT_REASON
+        return dataclasses.replace(decision, deny=reason)
+    if isinstance(response, Ask):
+        reason = str(response.reason).strip() or _ahk_DEFAULT_ASK
+        joined = f"{decision.ask}\n{reason}" if decision.ask else reason
+        return dataclasses.replace(decision, ask=joined)
+    if isinstance(response, Continue):
+        reason = str(response.reason).strip() or _ahk_DEFAULT_CONTINUE
+        joined = f"{decision.keep_going}\n{reason}" if decision.keep_going else reason
+        return dataclasses.replace(decision, keep_going=joined)
+    if isinstance(response, AddContext):
+        text = str(response.text)
+        if not text.strip():
+            return decision
+        return dataclasses.replace(decision, contexts=(*decision.contexts, text))
+    if isinstance(response, TellUser):
+        text = str(response.text)
+        if not text.strip():
+            return decision
+        return dataclasses.replace(decision, notices=(*decision.notices, text))
+    if isinstance(response, AgentResponse):
+        if any(type(other) is kind for other in decision.own):
+            raise _ahk_ResponseError(f"two {kind.__name__} for one event")
+        return dataclasses.replace(decision, own=(*decision.own, response))
+    raise _ahk_ResponseError(f"unknown response {kind.__name__}")
+
+
+def _ahk_check_native(
+    response: object, event_name: str, agent: Agent
+) -> dict[str, typing.Any] | None:
+    if response is None:
+        return None
+    if not isinstance(response, NativeOutput):
+        raise _ahk_ResponseError(
+            f"a native handler must return NativeOutput or None, not {type(response).__name__}"
+        )
+    if not agent.native_output:
+        raise _ahk_ResponseError(f"{agent.name} takes no output from a native handler")
+    output = dict(response.data)
+    if event_name in agent.output_keys:
+        top, specific = agent.output_keys[event_name]
+        inner = output.get("hookSpecificOutput")
+        unknown = set(output) - top
+        if isinstance(inner, typing.Mapping):
+            unknown |= {f"hookSpecificOutput.{key}" for key in set(inner) - specific}
+        if unknown:
+            raise _ahk_ResponseError(
+                f"{agent.name} would discard the whole {event_name} output "
+                f"because of these keys: {', '.join(sorted(unknown))}"
+            )
+    return output or None
+
+
+def _ahk_deny_on_error(
+    hook: Hook, agent: Agent, event: Event | None, event_name: str | None, problem: str
+) -> str | None:
+    """The denial to send when the hook could not judge, or None to let the call through."""
+    if hook.on_error != "deny":
+        return None
+    if event_name is None:
+        # Unreadable input: assume the event this hook exists to deny.
+        registered = [h.event_type for h in hook.handlers if h.is_for(agent.name)]
+        event_type = next((t for t in _ahk_DENIABLE if t in registered), None)
+    else:
+        event_type = next((t for t in _ahk_DENIABLE if type(event) is t), None)
+    if event_type is None or Deny not in agent.responses.get(event_type, ()):
+        return None
+    name = event_name or agent.events[event_type][0]
+    reason = f"Blocked because the hook '{hook.id}' failed: {problem}"
+    return _ahk_dump(agent.render(name, _ahk_Decision(deny=reason)))
+
+
+def _ahk_process(
+    hook: Hook,
+    agent: Agent,
+    text: str,
+    late: typing.AbstractSet[int] = frozenset(),
+    problems: list[str] | None = None,
+) -> str | None:
+    """Payload text in, output JSON (or None for no output) out. Never raises.
+
+    What went wrong is added to ``problems``, for the test helper.
+    """
+    record: dict[str, object] = {"agent": agent.name}
+    event: Event | None = None
+    name: str | None = None
+    problems = [] if problems is None else problems
+    output: str | None = None
+    try:
+        raw = json.loads(text)
+        if not isinstance(raw, dict):
+            raise ValueError("the payload is not a JSON object")
+        parsed = agent.parse(raw)
+        event, name = parsed.event, parsed.native.name
+        record["event"] = name
+        if isinstance(event, ToolEvent):
+            record["tool"] = event.tool_name
+        calls: list[_ahk_Call] = []
+        for index, handler in enumerate(hook.handlers):
+            target = _ahk_event_for(handler, index in late, parsed, agent)
+            if target is not None:
+                calls.append((handler, index in late, target))
+        record["handlers"] = len(calls)
+        output = _ahk_call(hook.id, calls, parsed, agent, problems, record)
+    except Exception as error:
+        problems.append(f"{type(error).__name__}: {error}")
+        record["traceback"] = traceback.format_exc()
+    if problems:
+        record["problems"] = problems
+        for problem in problems:
+            _ahk_warn(hook.id, problem)
+        # A denial a handler did reach wins over the failure of another one.
+        if not record.get("denied"):
+            output = _ahk_deny_on_error(hook, agent, event, name, "; ".join(problems)) or output
+    record["output"] = output is not None
+    _ahk_write_log(hook.id, record)
+    if output is None and (name or "") in agent.silence:
+        return _ahk_dump(agent.silence[name or ""])
+    return output
+
+
+def _ahk_call(
+    hook_id: str,
+    calls: list[_ahk_Call],
+    parsed: _ahk_Parsed,
+    agent: Agent,
+    problems: list[str],
+    record: dict[str, object],
+) -> str | None:
+    decision = _ahk_Decision()
+    native: dict[str, typing.Any] | None = None
+    if parsed.problems:
+        # Something a judgement needs is missing, so these handlers could only guess. The
+        # others still run: a hook that counts or records calls must not miss any.
+        blocked = [call for call in calls if call[0].event_type in _ahk_DENIABLE]
+        if blocked:
+            problems.extend(parsed.problems)
+            calls = [call for call in calls if call not in blocked]
+    for handler, late, event in calls:
+        try:
+            if handler.event_type is NativeEvent:
+                result = _ahk_check_native(handler.function(event), parsed.native.name, agent)
+                if result is not None and native is not None:
+                    raise _ahk_ResponseError("two native handlers returned output for one event")
+                native = native if result is None else result
+            else:
+                answer = handler.function(event)
+                # Merged one by one, so a denial survives a failure of the response after it.
+                for response in answer if isinstance(answer, tuple) else (answer,):
+                    if handler.event_type is BeforeTool:
+                        _ahk_check_timing(response, late, agent)
+                    decision = _ahk_merge(decision, response, handler.event_type, agent)
+        except (Exception, SystemExit) as error:
+            problems.append(f"{type(error).__name__}: {error}")
+            record["traceback"] = traceback.format_exc()
+        if decision.deny is not None:
+            # Nothing a later handler says can change a denial.
+            record["denied"] = True
+            break
+    if decision.deny is not None:
+        decision = _ahk_Decision(deny=decision.deny)
+    if agent.relay is not None:
+        try:
+            decision = agent.relay(hook_id, parsed, decision)
+        except (OSError, ValueError) as error:
+            problems.append(f"the context was lost: {type(error).__name__}: {error}")
+            decision = dataclasses.replace(decision, contexts=())
+    if native is not None:
+        if decision.empty:
+            return _ahk_dump(native)
+        problems.append("a native output was dropped: another handler answered the same event")
+    return None if decision.empty else _ahk_dump(agent.render(parsed.native.name, decision))
+
+
+def _ahk_take_stdout() -> typing.Callable[[str], None]:
+    """Point stdout at stderr for good; return a function that writes to the real one.
+
+    One stray ``print`` (or a child process's output) next to the JSON breaks it. This works
+    on the file descriptor so that child processes are covered too.
+    """
+    original = sys.stdout
+    try:
+        original.flush()
+        real = os.dup(1)
+        os.dup2(2, 1)
+    except (OSError, ValueError, AttributeError):
+        sys.stdout = sys.stderr
+
+        def write_text(text: str) -> None:
+            original.write(text)
+            original.flush()
+
+        return write_text
+
+    def write_descriptor(text: str) -> None:
+        with os.fdopen(real, "w", encoding="utf-8", newline="") as file:
+            file.write(text)
+
+    return write_descriptor
+
+
+def run_hook(hook: Hook, agent: Agent, *, late: typing.AbstractSet[int] = frozenset()) -> int:
+    """Handle one invocation. Use as ``sys.exit(run_hook(hook, CLAUDE))``; always returns 0.
+
+    ``late`` holds the positions of the handlers that run at ``agent.late_events``. The build
+    works them out from the return annotations, which Python 3.9 cannot evaluate.
+    """
+    write = _ahk_take_stdout()
+    try:
+        # Bytes, because Windows may decode stdin with a legacy code page.
+        text = sys.stdin.buffer.read().decode("utf-8-sig")
+    except Exception as error:
+        _ahk_warn(hook.id, f"cannot read stdin: {error}")
+        text = ""
+    output = _ahk_process(hook, agent, text, late)
+    if output is not None:
+        try:
+            write(output)
+        except (OSError, ValueError) as error:
+            _ahk_warn(hook.id, f"cannot write the output: {error}")
+    return 0
 
 
 # --- inlined from core/discovery.py ---

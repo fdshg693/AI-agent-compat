@@ -15,7 +15,12 @@ from agent_hook_kit import (
     SessionStart,
     Stop,
 )
-from agent_hook_kit.claude import claude_payload
+from agent_hook_kit.claude import (
+    ClaudeAllowWithInput,
+    ClaudeCwdChanged,
+    ClaudePromptExpansion,
+    claude_payload,
+)
 
 hook = Hook("wrong", on_error="block")  # E: arg-type
 
@@ -86,3 +91,23 @@ def wrong_in_tuple(event: AfterTool) -> tuple[AddContext, Deny]:
 @hook.question()  # E: type-var
 def answers(event: Question) -> Deny | None:
     return None
+
+
+@hook.after_tool()  # E: type-var
+def changes_afterwards(event: AfterTool) -> ClaudeAllowWithInput | None:
+    return None
+
+
+@hook.on(ClaudeCwdChanged)  # E: arg-type
+def takes_another(event: ClaudePromptExpansion) -> None:
+    print(event.command_args)
+
+
+@hook.on(ClaudeCwdChanged, ClaudePromptExpansion)  # E: arg-type
+def takes_one_of_two(event: ClaudeCwdChanged) -> None:
+    return None
+
+
+@hook.on(ClaudeCwdChanged)
+def misreads(event: ClaudeCwdChanged) -> None:
+    print(event.cwd_new)  # E: attr-defined

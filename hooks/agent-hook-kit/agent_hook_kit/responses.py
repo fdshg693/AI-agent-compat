@@ -46,8 +46,20 @@ class TellUser:
     text: str
 
 
+class AgentResponse:
+    """Base of the responses only one agent takes. They are in the agent's own package."""
+
+
+class BeforeToolOnly(AgentResponse):
+    """Base of those a ``before_tool`` function returns."""
+
+
+class AfterToolOnly(AgentResponse):
+    """Base of those an ``after_tool`` function returns."""
+
+
 SessionStartResponse = typing.Union[AddContext, TellUser]
 PromptSubmitResponse = typing.Union[Deny, AddContext, TellUser]
-BeforeToolResponse = typing.Union[Deny, Ask, AddContext, TellUser]
-AfterToolResponse = typing.Union[AddContext, TellUser]
+BeforeToolResponse = typing.Union[Deny, Ask, AddContext, TellUser, BeforeToolOnly]
+AfterToolResponse = typing.Union[AddContext, TellUser, AfterToolOnly]
 StopResponse = typing.Union[Continue, TellUser]

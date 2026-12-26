@@ -22,7 +22,7 @@ from ..events import (
 from ..payload import _ahk_first_question, _ahk_folders, _ahk_text
 from ..responses import AddContext, Ask, Continue, Deny, TellUser
 from ..tools import _ahk_tool_fields, _ahk_ToolTable
-from ..transcript import _ahk_records_from_end
+from .events import _ahk_antigravity_reply
 from .relay import _ahk_antigravity_relay
 
 # The documentation lists the first name of each pair; older versions send the others.
@@ -47,15 +47,6 @@ def _ahk_antigravity_cwd(raw: typing.Mapping[str, typing.Any]) -> str:
     folders = raw.get("workspacePaths")
     first = folders[0] if isinstance(folders, list) and folders else None
     return _ahk_text(raw, "cwd") or (first if isinstance(first, str) else "") or os.getcwd()
-
-
-def _ahk_antigravity_reply(transcript_path: str | None) -> str | None:
-    for record in _ahk_records_from_end(transcript_path):
-        if record.get("type") == "PLANNER_RESPONSE":
-            text = (_ahk_text(record, "content") or "").strip()
-            if text:
-                return text
-    return None
 
 
 def _ahk_antigravity_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:

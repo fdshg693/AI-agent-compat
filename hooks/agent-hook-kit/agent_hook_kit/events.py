@@ -69,8 +69,9 @@ class ToolEvent(Event):
     tool_input: typing.Mapping[str, typing.Any]
     tool_use_id: str | None
     paths: tuple[TouchedPath, ...]
-    # The command line when kind is "shell".
+    # The command line when kind is "shell", and the folder it starts in.
     command: str | None
+    command_cwd: str | None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -124,3 +125,26 @@ class NativeEvent(Event):
     """An event taken by the agent's own name, for what the common events leave out."""
 
     name: str
+
+
+@dataclasses.dataclass(frozen=True)
+class AgentEvent(Event):
+    """Base of the events only one agent has. Take them with ``hook.on(<class>)``.
+
+    The classes are in the agent's own package, such as ``agent_hook_kit.claude``.
+    """
+
+    only_agent: typing.ClassVar[AgentName]
+    # The agent's names for it.
+    names: typing.ClassVar[tuple[str, ...]]
+    responses: typing.ClassVar[tuple[type, ...]] = ()
+
+    @classmethod
+    def _ahk_fields(cls, name: str, raw: typing.Mapping[str, typing.Any]) -> dict[str, typing.Any]:
+        """Constructor arguments for the fields the class adds. Missing values become None."""
+        raise NotImplementedError
+
+    @classmethod
+    def _ahk_read(cls, native: NativeEvent) -> AgentEvent:
+        shared = {f.name: getattr(native, f.name) for f in dataclasses.fields(Event)}
+        return cls(**shared, **cls._ahk_fields(native.name, native.raw))

@@ -14,10 +14,10 @@ import traceback
 import typing
 
 from .agent import Agent, _ahk_Decision, _ahk_Parsed
-from .events import BeforeTool, Event, NativeEvent, PromptSubmit, ToolEvent
+from .events import AgentEvent, BeforeTool, Event, NativeEvent, PromptSubmit, ToolEvent
 from .hook import Hook, _ahk_Handler
 from .log import _ahk_warn, _ahk_write_log
-from .responses import AddContext, Ask, Continue, Deny, NativeOutput, TellUser
+from .responses import AddContext, AgentResponse, Ask, Continue, Deny, NativeOutput, TellUser
 
 # Codex ignores a denial without a reason.
 _ahk_DEFAULT_REASON = "Blocked by a hook that gave no reason."
@@ -47,6 +47,9 @@ def _ahk_event_for(
         return None
     if handler.event_type is NativeEvent:
         return parsed.native if handler.native_name == parsed.native.name else None
+    if issubclass(handler.event_type, AgentEvent):
+        ours = parsed.native.name in handler.event_type.names
+        return handler.event_type._ahk_read(parsed.native) if ours else None
     candidates = (parsed.late,) if late else (parsed.event, parsed.also)
     event = next((e for e in candidates if type(e) is handler.event_type), None)
     if event is None:
@@ -78,8 +81,8 @@ def _ahk_merge(
     if response is None:
         return decision
     kind = type(response)
-    if kind not in agent.responses.get(event_type, ()):
-        why = agent.unsupported.get((event_type, kind), "this event does not take that response")
+    if kind not in agent.takes(event_type):
+        why = agent.refusal(event_type, kind)
         raise _ahk_ResponseError(
             f"{agent.name}: {event_type.__name__} cannot return {kind.__name__}: {why}"
         )
@@ -104,6 +107,10 @@ def _ahk_merge(
         if not text.strip():
             return decision
         return dataclasses.replace(decision, notices=(*decision.notices, text))
+    if isinstance(response, AgentResponse):
+        if any(type(other) is kind for other in decision.own):
+            raise _ahk_ResponseError(f"two {kind.__name__} for one event")
+        return dataclasses.replace(decision, own=(*decision.own, response))
     raise _ahk_ResponseError(f"unknown response {kind.__name__}")
 
 
