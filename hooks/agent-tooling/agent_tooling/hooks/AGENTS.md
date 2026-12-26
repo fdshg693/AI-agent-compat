@@ -30,17 +30,17 @@
 
 ### Claude 専用フック
 
-旧 `.claude/hooks/*.py` の12本（`block_large_read` / `inject_env_vars` / `long_run_collector` / `long_run_statement_collector` / `stop_alert` / `task_tracker_session` / `summarize_read` / `summarize_webfetch` / `translate_prompt` / `recommend_skills` / `skill_usage_tracker` / `skill_enquete_stop`）も scenario として扱う。
+旧 `.claude/hooks/*.py` の11本（`block_large_read` / `inject_env_vars` / `long_run_collector` / `long_run_statement_collector` / `task_tracker_session` / `summarize_read` / `summarize_webfetch` / `translate_prompt` / `recommend_skills` / `skill_usage_tracker` / `skill_enquete_stop`）も scenario として扱う。
 
 - `scenarios/<id>/` には `hook.yaml`（`agents` は `claude` のみ）と seed テンプレートだけを置く。本体は `../adapters/claude/<id>.py`、共通処理は `../adapters/claude/common/`（旧 `_lib/`）
 - `common/` は関数 import（`from .common.runtime import init_hook_context`）で使う。`runtime.foo()` のようなモジュール名前空間アクセスはインライン化後に残らない
-- パスは `common/paths.py` に従う。フック自身の `config/<id>.yaml`・`.env`・`state/`・`logs/`・`alert.wav` は `hook_dir()`（配置されたファイルの隣。`.claude/hooks/` に置けば従来と同じ場所）、プロジェクト側（`.claude/tasks/`、スキルの roots）は `resolve_project_dir(payload)`（`CLAUDE_PROJECT_DIR` → stdin `cwd` → git top level → cwd）
-- `stop_alert` の音・視覚通知の実装は `../notify/`（OS ごとのバックエンド。Windows はポップアップ、macOS は通知センター、それ以外は何もしない）。`stop_alert.py` は `STOP_ALERT_*`・`.env`・`alert.wav` の場所・通知ヘルパーの場所・Windows の通知状態のディレクトリ（`STOP_ALERT_STATE_DIR` → `%LOCALAPPDATA%\agent-tooling\notify`）を解決して引数で渡すだけ。音・窓を出す前に `notify_suppression()` でポップアップのボタンで選んだスヌーズ（音も窓も止める）・消音（音だけ止める）を判定し、`enabled` に合成してログに `suppressed` を残すのもアダプタ（Claude 版・Kilo 版とも）。macOS で同じセッションの通知を置き換えるには `ClaudeNotify.app` のビルドが要る（[../notify/AGENTS.md](../notify/AGENTS.md)）
-- 子プロセスで自分を再実行するもの（`stop_alert` のポップアップ）は `__file__` ではなく `sys.argv[0]` とエントリ側の argv 分岐（`--popup`。`stop_alert.py` に置く）を使う。インライン先の `if __name__ == "__main__":` は消えるため。`--popup` の argv は `text seconds project session_id state_dir`（後ろから省略可、空文字は未指定）
+- パスは `hooks/common/paths.py` に従う。フック自身の `config/<id>.yaml`・`.env`・`state/`・`logs/`・`alert.wav` は `hook_dir()`（配置されたファイルの隣。`.claude/hooks/` に置けば従来と同じ場所）、プロジェクト側（`.claude/tasks/`、スキルの roots）は `resolve_project_dir(cwd)`（`CLAUDE_PROJECT_DIR` → イベントの `cwd` → git top level → cwd）
+- `stop_alert` の音・視覚通知の実装は `../notify/`（OS ごとのバックエンド。Windows はポップアップ、macOS は通知センター、それ以外は何もしない）。`stop_alert` の本体（`scenarios/stop_alert/body.py`）は `STOP_ALERT_*`・`.env`・`alert.wav` の場所・通知ヘルパーの場所・Windows の通知状態のディレクトリ（`STOP_ALERT_STATE_DIR` → `%LOCALAPPDATA%\agent-tooling\notify`）を解決して引数で渡すだけ。音・窓を出す前に `notify_suppression()` でポップアップのボタンで選んだスヌーズ（音も窓も止める）・消音（音だけ止める）を判定し、`enabled` に合成してログに `suppressed` を残すのも本体。macOS で同じセッションの通知を置き換えるには `ClaudeNotify.app` のビルドが要る（[../notify/AGENTS.md](../notify/AGENTS.md)）
+- 子プロセスで自分を再実行するもの（`stop_alert` のポップアップ）は `__file__` ではなく `sys.argv[0]` を使い、受ける側はキットの `@hook.command("--popup")` で書く。インライン先の `if __name__ == "__main__":` は消えるため。`--popup` の引数は `text seconds project session_id state_dir`（後ろから省略可、空文字は未指定）
 - リポジトリ構造前提のもの（`recommend_skills` / `skill_usage_tracker` / `skill_enquete_stop`）は `distributable: false`。非stdlib依存は PEP 723（`skill_usage_tracker`）か `runner: uv-project` + `project_imports`（`recommend_skills`）で宣言する
 - 生成物には Copilot CLI の判定が入る（「ビルド契約」）。Claude 専用フックだけでなく、共通 5 本（`nested_agents_md`・`scoped_rules`・`agent_sessions`・`notify`・`agent_mailbox`）の Claude 版にも入る。`kilo:stop_alert` は Kilo 用なので入らない
 - テストは `../../tests/claude_hooks/`。振る舞いは生成物を一時 `<project>/.claude/hooks/` にコピーして stdin JSON で流す
-- `stop_alert` だけは Kilo 版もある（`hook.yaml` の `agents` が `claude` + `kilo`）。`../adapters/kilo/stop_alert.ts` が `session.idle`（`parentID` を持つサブエージェントのセッションは除く）で隣の `stop_alert.py` を待たずに spawn し、Python 側は Claude 版と同じ `../notify/` の音・視覚通知を使い、ログ・`.env` は `../adapters/claude/common/` を `agent_tooling.adapters.claude.common.*` の絶対 import で再利用する。Kilo の `notify` と重なるので、どちらか一方だけ入れる。`alert.wav`・`.env`・`logs/` は `.kilo/plugin/` に置く
+- `stop_alert` は Kilo でも動く。本体は Claude Code と同じ `scenarios/stop_alert/body.py`。Kilo の `notify` と重なるので、どちらか一方だけ入れる。`alert.wav`・`.env`・`logs/` は `.kilo/plugin/` に置く
 
 ### `hook.yaml`
 
@@ -99,7 +99,7 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 - Claude Code: `permissionDecision` を返すのは、拒否する `protect_generated` だけ。`CwdChanged` は matcher 非対応なので `hook.yaml` に書かない
 - Cursor: `postToolUse` の matcher は `Shell|Read|Write|Grep|Delete`（Shell だけに落とさない）。command はプロジェクトルート相対
 - Antigravity: 同じスクリプトを `PreToolUse`（必ず `decision` を返す）と `PreInvocation`（文脈を渡す）の両方に登録する。渡し方は、`nested_agents_md` が `injectSteps[].systemMessage.systemMessage`、旧来の `scoped_rules` が非推奨の `injectSteps[].ephemeralMessage`
-- GitHub Copilot: 登録は camelCase のイベント名（`sessionStart` など）。camelCase 名のペイロードには**イベント名が入らない**ので、アダプタはフィールドの形で判別する（`../adapters/copilot/payload.py`。PascalCase 名で登録された Claude 互換のペイロードも受ける）。サブエージェント内のイベントには `agentId`・`parentAgentId` が付き、`sessionId` はサブエージェントの ID になる。`preToolUse` は非 0 終了・クラッシュで呼び出しを拒否する（fail-closed）ので、拒否が目的の `protect_generated` だけが登録する。ほかのフックは無出力で常に exit 0。Copilot はリポジトリの `.claude/settings.json` の `hooks` も読むので、Claude 用フックを文字列の `command` で登録すると Copilot でも（`agent: claude` として、PascalCase のペイロードで）走る。いまのアンブレラの `command` + `args` 形式は Copilot が `args` を捨てるので走らない（失敗がログに残るだけ）。文字列の `command` で登録されて起動しても、生成物の Copilot CLI の判定で何もせずに終わる（「ビルド契約」）
+- GitHub Copilot: 登録は camelCase のイベント名（`sessionStart` など）。camelCase 名のペイロードには**イベント名が入らない**ので、キットがフィールドの形で判別する。PascalCase 名で登録したときの Claude 互換のペイロードは受けない。サブエージェント内のイベントには `agentId`・`parentAgentId` が付き、`sessionId` はサブエージェントの ID になる。`preToolUse` は非 0 終了・クラッシュで呼び出しを拒否する（fail-closed）ので、拒否が目的の `protect_generated` だけが登録する。ほかのフックは無出力で常に exit 0。Copilot はリポジトリの `.claude/settings.json` の `hooks` も読むので、Claude 用フックを文字列の `command` で登録すると Copilot でも（`agent: claude` として、PascalCase のペイロードで）走る。いまのアンブレラの `command` + `args` 形式は Copilot が `args` を捨てるので走らない（失敗がログに残るだけ）。文字列の `command` で登録されて起動しても、生成物の Copilot CLI の判定で何もせずに終わる（「ビルド契約」）
 - Kilo（旧来のフック）: TS は `@kilocode/*` 以外の npm 依存を持たない単一ファイル。`tool.execute.after` で Python を spawn し、戻り `additionalContext` を `output.output` 末尾へ載せる。`args` は書き換えない。throw しない
 
 #### protect_generated（生成物への直接編集の拒否）
@@ -165,6 +165,6 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 - `catalog.json` が `hook.yaml` に一致し、参照ファイルが実在すること、生成物が最新であること（`test_builder.py`）。`hook.yaml` の検証・seed コピー・PEP 723・インライナーの拒否条件は、ビルダーのある `agent-hook-kit` のテストで固定する
 - `nested_agents_md`・`protect_generated` は、`HookTester` で本体を、stdin JSON で生成物を試す（`test_adapters.py`・`test_codex_parity.py`・`test_protect_generated.py`）。Kilo の TS は node で本物の Python とつなぐ（`tests/kilo/nested_agents_md.test.mjs`）
 - 旧来の各アダプタは、stdin JSON → stdout のキーを検証する
-- `notify` はアダプタが import した `notify_post`／`notify_remove` を差し替え、イベントごとの「出す／消す／何もしない」と通知の内容を検証する。生成物の実行は通知を出さないイベントだけ（`test_notify_adapters.py`）。Antigravity は stdout も検証する（PreToolUse は `{"decision":"allow"}`、それ以外は `{}`）。Copilot はフィールドの形からのイベント判別も固定する
-- `agent_sessions` は `AGENT_SESSIONS_DIR` を一時ディレクトリへ差し替え、6ツール分の start/cwd/end でファイル作成・更新・削除と `pid_source` を検証する（`test_agent_session_adapters.py`。レジストリ本体は `test_sessions_registry.py`）
-- `agent_mailbox` は生成物を一時フォルダに写して読み込み、手元の模擬サーバーにつないで 4 ツール分の出力を検証する（`test_agent_mailbox.py`。Kilo の TS は `tests/kilo/agent_mailbox.test.mjs`）
+- `notify`・`stop_alert` は、本体が import した `../notify/` の関数を差し替え、`HookTester` でイベントごとの呼び出しと内容を検証する（`test_notify_adapters.py`・`claude_hooks/test_claude_only_hooks.py`）。Kilo の `notify` は node で本物の Python とつなぐ（`tests/kilo/notify.test.mjs`）
+- `agent_sessions` は `AGENT_SESSIONS_DIR` を一時ディレクトリへ差し替え、6ツール分の start/cwd/end でファイル作成・更新・削除と `pid_source` を検証する（`test_agent_session_adapters.py`。Kilo の TS は `tests/kilo/agent_sessions.test.mjs`、レジストリ本体は `test_sessions_registry.py`）
+- `agent_mailbox` は`HookTester` の本体を手元の模擬サーバーにつないで 4 ツール分の出力を検証する（`test_agent_mailbox.py`。Kilo の TS は `tests/kilo/agent_mailbox.test.mjs`）

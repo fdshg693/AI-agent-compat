@@ -9,14 +9,14 @@ injects nothing.
 
 Every scenario also has a `hook.yaml` (distribution and registration
 metadata, see `../AGENTS.md`). Claude-only hooks such as `block_large_read`
-or `stop_alert` are scenarios too, but their directory holds only
+are scenarios too, but their directory holds only
 `hook.yaml` and optional seed templates (e.g. `inject_env_vars.yaml`): the
 behavior lives entirely in `adapters/claude/<id>.py`.
 
 A scenario whose `hook.yaml` has a `module` is written with `agent-hook-kit`: its
 `body.py` is the whole hook for every agent, and `adapters/` has nothing for it.
-`nested_agents_md/` (what each agent loads by itself is in `SETTINGS`) and
-`protect_generated/` are written this way.
+Every scenario for more than one agent is written this way; what differs per agent
+is in the `SETTINGS` of its body.
 
 Each `definition.py` declares:
 

@@ -1,6 +1,6 @@
 """端末種別ごとの通知（音・視覚通知）。フック本体ではない。
 
-各エージェントのアダプタ（例: `adapters/claude/stop_alert.py`）から呼ぶ共通処理。
+フックの本体（`hooks/scenarios/stop_alert/body.py` など）から呼ぶ共通処理。
 `_platform_key()`（`sys.platform`。interop が有効な WSL だけ `wsl`）で下の表から
 バックエンドを選び、表に無い OS では
 `{"ok": False, "mode": "unsupported"}` を返すだけにする。

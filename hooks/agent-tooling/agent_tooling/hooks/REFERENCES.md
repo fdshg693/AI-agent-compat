@@ -57,7 +57,7 @@ stdin JSON の command hook 契約は無い（このディレクトリの `gener
 
 ## GitHub Copilot
 
-アダプタは `agent_sessions` と `notify`（`../adapters/copilot/`）。
+対応するフックは `agent_sessions`・`notify`・`protect_generated`。
 
 - [copilot-hooks](../../../../../skills/plugins/ai-tools-knowledge/skills/copilot-hooks/SKILL.md) — Copilot CLI・VS Code の Copilot ハーネス・cloud agent の hooks。読み込み元（`.github/hooks/*.json`・`~/.copilot/hooks/*.json`・リポジトリの `.claude/settings.json`）、イベント、camelCase と PascalCase のペイロード、終了コード（`preToolUse` は fail-closed）。同梱 [references/hooks.md](../../../../../skills/plugins/ai-tools-knowledge/skills/copilot-hooks/references/hooks.md) が詳細。
 - [writing-plugins](../../../../../skills/plugins/ai-tools-knowledge/skills/copilot-writing-plugins/SKILL.md) — agent plugin に同梱する hooks。コンポーネント設計は同梱 [references/components.md](../../../../../skills/plugins/ai-tools-knowledge/skills/copilot-writing-plugins/references/components.md)。

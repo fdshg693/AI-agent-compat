@@ -39,7 +39,7 @@ CLAUDE_ONLY_HOOKS = (
     "skill_usage_tracker",
     "skill_enquete_stop",
 )
-# Claude-only hooks that also got a Kilo port (adapters/kilo/<id>.py + .ts).
+# Of these, the ones that also run on Kilo.
 KILO_PORTED_HOOKS = frozenset({"stop_alert"})
 
 

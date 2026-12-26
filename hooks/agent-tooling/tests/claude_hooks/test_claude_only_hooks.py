@@ -9,11 +9,14 @@ from pathlib import Path
 
 import pytest
 
+from agent_hook_kit.claude import CLAUDE
+from agent_hook_kit.kilo import KILO
+from agent_hook_kit.testing import HookTester
 from agent_tooling import notify
-from agent_tooling.adapters.claude import stop_alert
 from agent_tooling.hooks.common import paths
 from agent_tooling.adapters.claude.common.aim_client import run_aim
 from agent_tooling.adapters.claude.common.long_run_state import load_state, session_paths
+from agent_tooling.hooks.scenarios.stop_alert import body as stop_alert
 from agent_tooling.notify import windows as notify_windows
 
 # ---------------------------------------------------------------------------
@@ -238,21 +241,39 @@ def test_run_aim_passes_stripped_model(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_stop_alert_skips_when_stop_hook_active(install_hook):
-    hook_ = install_hook("stop_alert")
-    result = hook_.run({"stop_hook_active": True}, env={"HOOK_LOG": "true"})
-    assert result.returncode == 0
-    (log,) = (hook_.hooks_dir / "logs" / "stop_alert").glob("*.log")
-    assert json.loads(log.read_text(encoding="utf-8"))["reason"] == "stop_hook_active, skipped"
+@pytest.fixture(params=[CLAUDE, KILO], ids=["claude", "kilo"])
+def alerting(request, tmp_path, monkeypatch, clean_hook_env):
+    return HookTester(stop_alert.hook, request.param, cwd=tmp_path)
+
+
+@pytest.fixture
+def backends(monkeypatch):
+    """What reaches agent_tooling.notify: ("sound" | "popup", arguments, options)."""
+    calls = []
+    for name in ("sound", "popup"):
+
+        def record(*args, _name=name, **options):
+            calls.append((_name, args, options))
+            return {"ok": True, "mode": "fake"}
+
+        monkeypatch.setattr(stop_alert, f"notify_{name}", record)
+    return calls
+
+
+def test_stop_alert_skips_when_stop_hook_active(tmp_path, backends, clean_hook_env):
+    tester = HookTester(stop_alert.hook, CLAUDE, cwd=tmp_path)
+    assert tester.stop(continued=True).no_opinion
+    assert backends == []
+    assert tester.stop().no_opinion
+    assert [name for name, _, _ in backends] == ["sound", "popup"]
 
 
 def test_stop_alert_does_nothing_when_disabled(install_hook):
     hook_ = install_hook("stop_alert")
     env = {"HOOK_LOG": "true", "STOP_ALERT_SOUND_ENABLED": "false", "STOP_ALERT_POPUP": "false"}
-    assert hook_.run({}, env=env).returncode == 0
+    assert hook_.run({"hook_event_name": "Stop"}, env=env).returncode == 0
     (log,) = (hook_.hooks_dir / "logs" / "stop_alert").glob("*.log")
     record = json.loads(log.read_text(encoding="utf-8"))
-    assert record["reason"] == "played"
     # 対応 OS では disabled、未対応 OS では unsupported（OS の判定が先）
     expected = "disabled" if notify._platform_key() in notify._SOUND_BACKENDS else "unsupported"
     assert record["sound"]["mode"] == expected
@@ -260,18 +281,23 @@ def test_stop_alert_does_nothing_when_disabled(install_hook):
     assert record["popup"]["mode"] == expected
 
 
-def test_stop_alert_disabled_flags_win_over_supported_platform(monkeypatch, clean_hook_env):
-    monkeypatch.setattr(notify.sys, "platform", "win32")
+def test_stop_alert_disabled_flags(alerting, backends, monkeypatch):
     monkeypatch.setenv("STOP_ALERT_SOUND_ENABLED", "false")
     monkeypatch.setenv("STOP_ALERT_POPUP", "false")
-    assert stop_alert.play_alert() == {"ok": False, "mode": "disabled"}
-    assert stop_alert.show_popup() == {"ok": False, "mode": "disabled"}
+    alerting.stop()
+    assert [options["enabled"] for _, _, options in backends] == [False, False]
 
 
-def test_stop_alert_suppressed_disables_backends(monkeypatch, clean_hook_env):
-    monkeypatch.setattr(notify.sys, "platform", "win32")
-    assert stop_alert.play_alert(suppressed=True) == {"ok": False, "mode": "disabled"}
-    assert stop_alert.show_popup(suppressed=True) == {"ok": False, "mode": "disabled"}
+@pytest.mark.parametrize(
+    ("chosen", "expected"),
+    [(None, [True, True]), ("mute", [False, True]), ("snooze", [False, False])],
+)
+def test_stop_alert_suppressed_disables_backends(alerting, backends, monkeypatch, chosen, expected):
+    entry = {"scope": "session", "until": 0}
+    state = {kind: entry if kind == chosen else None for kind in ("snooze", "mute")}
+    monkeypatch.setattr(stop_alert, "notify_suppression", lambda state_dir, session_id: state)
+    alerting.stop()
+    assert [options["enabled"] for _, _, options in backends] == expected
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="抑止の判定は Windows だけ")
@@ -286,7 +312,7 @@ def test_stop_alert_honors_suppression_state(install_hook, tmp_path, kind):
     state._state_set(state_dir, kind, "session", time.time() + 600, session_id="sid")
     hook_ = install_hook("stop_alert")
     env = {"HOOK_LOG": "true", "STOP_ALERT_STATE_DIR": str(state_dir), "STOP_ALERT_POPUP": "false"}
-    assert hook_.run({"session_id": "sid"}, env=env).returncode == 0
+    assert hook_.run({"hook_event_name": "Stop", "session_id": "sid"}, env=env).returncode == 0
     (log,) = (hook_.hooks_dir / "logs" / "stop_alert").glob("*.log")
     record = json.loads(log.read_text(encoding="utf-8"))
     assert record["suppressed"] == f"{kind}:session"
@@ -295,21 +321,26 @@ def test_stop_alert_honors_suppression_state(install_hook, tmp_path, kind):
     assert record["popup"]["mode"] == "disabled"
 
 
-def test_resolve_sound_path_prefers_env_then_hook_dir(tmp_path, monkeypatch):
-    wav = tmp_path / "custom.wav"
-    wav.write_bytes(b"RIFF")
-    monkeypatch.setenv("STOP_ALERT_SOUND", str(wav))
-    assert stop_alert.resolve_sound_path() == wav
-
-    monkeypatch.delenv("STOP_ALERT_SOUND")
+def test_sound_file_prefers_env_then_hook_dir(tmp_path, alerting, backends, monkeypatch):
     monkeypatch.setattr(stop_alert, "hook_dir", lambda: tmp_path)
-    assert stop_alert.resolve_sound_path() is None
+
+    def played():
+        backends.clear()
+        alerting.stop()
+        return backends[0][1][0]
+
+    assert played() is None
     (tmp_path / "alert.wav").write_bytes(b"RIFF")
-    assert stop_alert.resolve_sound_path() == tmp_path / "alert.wav"
+    assert played() == tmp_path / "alert.wav"
+    wav = tmp_path / "custom.wav"
+    monkeypatch.setenv("STOP_ALERT_SOUND", str(wav))
+    assert played() == tmp_path / "alert.wav"
+    wav.write_bytes(b"RIFF")
+    assert played() == wav
 
 
-def test_show_popup_respawns_running_hook_with_popup_flag(monkeypatch, clean_hook_env):
-    """After inlining, show_popup's own module file no longer exists: it must
+def test_popup_respawns_running_hook_with_popup_flag(tmp_path, monkeypatch, clean_hook_env):
+    """After inlining, the body's own module file no longer exists: it must
     re-run the entry script (sys.argv[0]) with --popup, not ``__file__``."""
     spawned = []
     monkeypatch.setattr(notify.sys, "platform", "win32")
@@ -320,31 +351,31 @@ def test_show_popup_respawns_running_hook_with_popup_flag(monkeypatch, clean_hoo
         notify_windows.subprocess, "Popen", lambda argv, **kwargs: spawned.append(argv)
     )
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", "/work/my-project")
-    monkeypatch.setenv("STOP_ALERT_STATE_DIR", "C:/state")
+    monkeypatch.setenv("STOP_ALERT_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("STOP_ALERT_SOUND_ENABLED", "false")
+    monkeypatch.setenv("STOP_ALERT_POPUP_TEXT", "hi")
+    monkeypatch.setenv("STOP_ALERT_POPUP_SECONDS", "5")
 
-    result = stop_alert.show_popup(text="hi", seconds=5, session_id="sid")
-    assert result["ok"] is True
+    tester = HookTester(stop_alert.hook, CLAUDE, cwd=tmp_path)
+    assert tester.stop(session_id="sid").error is None
     (argv,) = spawned
     assert argv[0] == sys.executable
     assert Path(argv[1]) == Path("C:/hooks/stop_alert.py").resolve()
-    assert argv[2:] == [
-        stop_alert.POPUP_FLAG,
-        "hi",
-        "5",
-        "my-project",
-        "sid",
-        str(Path("C:/state")),
-    ]
+    assert argv[2:] == ["--popup", "hi", "5.0", "my-project", "sid", str(tmp_path / "state")]
 
 
-def test_resolve_state_dir_prefers_env_then_localappdata(monkeypatch, clean_hook_env, tmp_path):
-    monkeypatch.setenv("STOP_ALERT_STATE_DIR", str(tmp_path / "s"))
-    assert stop_alert.resolve_state_dir() == tmp_path / "s"
-    monkeypatch.delenv("STOP_ALERT_STATE_DIR")
+def test_state_dir_prefers_env_then_localappdata(alerting, backends, monkeypatch, tmp_path):
+    def used():
+        backends.clear()
+        alerting.stop()
+        return backends[1][2]["state_dir"]
+
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    assert used() is None
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    assert stop_alert.resolve_state_dir() == tmp_path / "agent-tooling" / "notify"
-    monkeypatch.delenv("LOCALAPPDATA")
-    assert stop_alert.resolve_state_dir() is None
+    assert used() == tmp_path / "agent-tooling" / "notify"
+    monkeypatch.setenv("STOP_ALERT_STATE_DIR", str(tmp_path / "s"))
+    assert used() == tmp_path / "s"
 
 
 @pytest.mark.parametrize(
@@ -355,21 +386,44 @@ def test_resolve_state_dir_prefers_env_then_localappdata(monkeypatch, clean_hook
         (["hi", "5", "p", "sid", "C:/state"], "sid", Path("C:/state")),
     ],
 )
-def test_run_popup_window_parses_argv(monkeypatch, argv, session_id, state_dir):
+def test_popup_command_reads_its_arguments(alerting, monkeypatch, argv, session_id, state_dir):
     calls = []
     monkeypatch.setattr(
         stop_alert, "run_notify_popup", lambda *args, **kwargs: calls.append((args, kwargs))
     )
-    stop_alert.run_popup_window(argv)
+    assert alerting.command("--popup", *argv) == 0
+    app = stop_alert.SETTINGS[alerting.agent.name].app
     assert calls == [
-        (
-            ("hi", 5.0, "p", stop_alert.APP_NAME),
-            {"session_id": session_id, "state_dir": state_dir},
-        )
+        (("hi", 5.0, "p", app), {"session_id": session_id, "state_dir": state_dir}),
     ]
 
 
-def test_show_popup_on_macos_posts_keyed_by_session(monkeypatch, clean_hook_env, tmp_path):
+def test_popup_command_without_arguments(alerting, monkeypatch):
+    calls = []
+    monkeypatch.setattr(stop_alert, "run_notify_popup", lambda *args, **kwargs: calls.append(args))
+    assert alerting.command("--popup") == 0
+    app = stop_alert.SETTINGS[alerting.agent.name].app
+    assert calls[0][:2] == (f"{app}の応答が完了しました", 300.0) and calls[0][3] == app
+
+
+@pytest.mark.parametrize("ok", [True, False])
+def test_sound_command_reports_the_result(alerting, monkeypatch, capsys, ok):
+    monkeypatch.setattr(stop_alert, "notify_sound", lambda path, *, enabled: {"ok": ok})
+    assert alerting.command("--sound") == (0 if ok else 1)
+    assert str({"ok": ok}) in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("agent", "text", "project", "helper"),
+    [
+        (CLAUDE, "Claude Codeの応答が完了しました", "my-project", "ClaudeNotify"),
+        (KILO, "Kilo Codeの応答が完了しました", "w", "KiloNotify"),
+    ],
+    ids=["claude", "kilo"],
+)
+def test_popup_on_macos_posts_keyed_by_session(
+    monkeypatch, clean_hook_env, tmp_path, agent, text, project, helper
+):
     """macOS: no child process; the notification is keyed by session_id and
     shows the cwd (home shortened) as its subtitle."""
     calls = []
@@ -380,18 +434,19 @@ def test_show_popup_on_macos_posts_keyed_by_session(monkeypatch, clean_hook_env,
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Windows の expanduser は USERPROFILE を見る
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", "/work/my-project")
+    monkeypatch.setenv("STOP_ALERT_SOUND_ENABLED", "false")
 
-    stop_alert.show_popup(session_id="sid", cwd=str(tmp_path / "w"))
+    HookTester(stop_alert.hook, agent, cwd=tmp_path / "w").stop(session_id="sid")
     ((args, kwargs),) = calls
-    assert args[0] == stop_alert.DEFAULT_POPUP_TEXT
-    assert args[2] == "my-project"
+    assert args[0] == text
+    assert args[2] == project
     assert kwargs["subtitle"] == "~/w"
     assert kwargs["notification_id"] == "sid"
-    assert kwargs["helper_app"].name == f"{stop_alert.MAC_HELPER_NAME}.app"
+    assert kwargs["helper_app"].name == f"{helper}.app"
 
 
 # ---------------------------------------------------------------------------
-# kilo:stop_alert (same helpers, spawned by the Kilo TS plugin on session.idle)
+# kilo:stop_alert (the same body, started by the bridge when a session goes idle)
 # ---------------------------------------------------------------------------
 
 GENERATED_KILO = (
@@ -413,7 +468,12 @@ def test_kilo_stop_alert_logs_and_exits_zero(tmp_path, clean_hook_env):
     result = subprocess.run(
         [sys.executable, str(script)],
         input=json.dumps(
-            {"session_id": "s1", "cwd": str(tmp_path / "proj"), "event": "session.idle"}
+            {
+                "hook_event_name": "session.status.idle",
+                "session_id": "s1",
+                "cwd": str(tmp_path / "proj"),
+                "parent_id": None,
+            }
         ),
         capture_output=True,
         text=True,
@@ -425,17 +485,20 @@ def test_kilo_stop_alert_logs_and_exits_zero(tmp_path, clean_hook_env):
     assert result.stdout == ""
     (log,) = (plugin_dir / "logs" / "stop_alert").glob("*.log")
     record = json.loads(log.read_text(encoding="utf-8"))
-    assert record["reason"] == "played"
     assert record["session_id"] == "s1"
     assert record["sound"]["mode"] in {"disabled", "unsupported"}
     assert record["popup"]["mode"] in {"disabled", "unsupported"}
 
 
-def test_kilo_stop_alert_ts_contract():
+def test_kilo_stop_alert_skips_subagents(tmp_path, backends, clean_hook_env):
+    tester = HookTester(stop_alert.hook, KILO, cwd=tmp_path)
+    tester.stop(parent_id="ses_root")
+    assert backends == []
+    tester.stop()
+    assert len(backends) == 2
+
+
+def test_kilo_does_not_wait_for_the_alert():
+    """The sound may play to its end in Python, so the bridge must not hold up Kilo."""
     text = (GENERATED_KILO / "stop_alert.ts").read_text(encoding="utf-8")
-    assert "session.idle" in text
-    assert "parentID" in text
-    assert "stop_alert.py" in text
-    assert "spawnSync" not in text  # sound is synchronous in Python: do not block Kilo
-    assert "throw" not in text
-    assert "python3" in text
+    assert '"session.status.idle"' in text and "spawnSync" not in text
