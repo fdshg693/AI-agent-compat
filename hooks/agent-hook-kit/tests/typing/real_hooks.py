@@ -42,7 +42,13 @@ from agent_hook_kit.claude import (
     claude_web_fetch_result,
 )
 from agent_hook_kit.codex import CodexInterrupt
-from agent_hook_kit.kilo import KiloAnswered, KiloSessionChanged
+from agent_hook_kit.kilo import (
+    KiloAnswered,
+    KiloSessionChanged,
+    kilo_headless,
+    kilo_needs,
+    kilo_root_session,
+)
 
 
 def use(*values: object) -> str:
@@ -69,7 +75,7 @@ def tell_both(event: SessionStart) -> tuple[TellUser | AddContext, ...] | None:
 
 @agent_mailbox.session_start(agents=("antigravity", "kilo"))
 def tell_model(event: SessionStart) -> AddContext | None:
-    return None if event.subagent == "yes" else AddContext("arrived")
+    return None if event.subagent == "yes" or kilo_headless(event) else AddContext("arrived")
 
 
 agent_sessions = Hook("agent_sessions")
@@ -107,22 +113,25 @@ def idle(event: AntigravityStopped) -> None:
 
 @agent_sessions.on(KiloSessionChanged)
 def changed(event: KiloSessionChanged) -> None:
-    use(event.change, event.directory)
+    use(event.change, event.directory, event.pid)
 
 
 notify = Hook("notify")
 
 
 def identifier(event: Event) -> str | None:
-    return event.parent_session_id or event.session_id
+    root = kilo_root_session(event)
+    return root.id if root else event.parent_session_id or event.session_id
 
 
 @notify.question()
+@kilo_needs("root_session")
 def question(event: Question) -> None:
     use(identifier(event), event.text)
 
 
 @notify.permission_request(agents=("claude", "codex", "copilot", "kilo"))
+@kilo_needs("root_session")
 def permission(event: PermissionRequest) -> None:
     use(identifier(event), event.message, event.tool_name, event.target)
 
@@ -143,6 +152,7 @@ def dialog(event: ClaudeNotification) -> None:
 
 
 @notify.stop(agents=("claude", "codex", "copilot", "kilo"))
+@kilo_needs("root_session", "last_message")
 def done(event: Stop) -> None:
     use(event.last_message, event.subagent)
 
@@ -156,6 +166,7 @@ def stopped(event: AntigravityStopped) -> None:
 @notify.prompt_submit(agents=("claude", "codex", "copilot", "kilo"))
 @notify.after_tool(agents=("claude", "codex", "copilot", "antigravity"))
 @notify.session_end(agents=("claude", "codex", "copilot"))
+@kilo_needs("root_session")
 def remove(event: Event) -> None:
     use(identifier(event))
 

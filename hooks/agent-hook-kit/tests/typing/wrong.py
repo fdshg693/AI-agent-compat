@@ -16,6 +16,7 @@ from agent_hook_kit import (
     SessionStart,
     Stop,
 )
+from agent_hook_kit.kilo import kilo_needs
 from agent_hook_kit.claude import (
     ClaudeAllowWithInput,
     ClaudeCwdChanged,
@@ -111,6 +112,11 @@ def takes_one_of_two(event: ClaudeCwdChanged) -> None:
 
 @hook.command("--x")  # E: type-var
 def answers_a_command(command: Command) -> Deny | None:
+    return None
+
+
+@kilo_needs("root")  # E: arg-type
+def needs_something_else(event: Stop) -> None:
     return None
 
 

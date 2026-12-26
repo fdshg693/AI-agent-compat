@@ -70,13 +70,69 @@ def asked(event: NativeEvent) -> None:
     note(event)
 """
 
+# Functions that only watch, one of them with everything it can ask the bridge for.
+WATCH = """
+from __future__ import annotations
+
+import json
+import os
+import time
+
+from agent_hook_kit import Event, Hook, PermissionRequest, PromptSubmit, Stop
+from agent_hook_kit.kilo import (
+    KiloAnswered, KiloSessionChanged, kilo_headless, kilo_needs, kilo_root_session
+)
+
+hook = Hook("demo")
+
+
+def note(event: Event, *more: object) -> None:
+    root = kilo_root_session(event)
+    line = [event.raw["hook_event_name"], root and [root.id, root.cwd], event.subagent, *more]
+    with open(os.environ["RESULT"], "a", encoding="utf-8") as file:
+        file.write(json.dumps(line) + "\\n")
+
+
+@hook.permission_request()
+@kilo_needs("root_session")
+def asked(event: PermissionRequest) -> None:
+    time.sleep(0.3)
+    note(event)
+
+
+@hook.on(KiloAnswered)
+@hook.prompt_submit()
+@kilo_needs("root_session")
+def answered(event: Event) -> None:
+    note(event, kilo_headless(event))
+
+
+@hook.on(KiloSessionChanged)
+@kilo_needs("root_session")
+def changed(event: KiloSessionChanged) -> None:
+    note(event, event.cwd, event.pid)
+
+
+@kilo_needs("last_message", "root_session")
+@hook.stop()
+def stop(event: Stop) -> None:
+    if event.session_id == "slow":
+        time.sleep(1.5)
+    note(event, event.last_message)
+"""
+
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 def test_bridge(tmp_path: Path) -> None:
     environment = {**os.environ, "RESULT": str(tmp_path / "result")}
-    for name, options in (("OPEN", ""), ("CLOSED", ', on_error="deny"')):
+    open_body = BODY.replace('"demo_hook"', '"demo"')
+    bodies = {
+        "OPEN": open_body.replace("OPTIONS", ""),
+        "CLOSED": open_body.replace("OPTIONS", ', on_error="deny"'),
+        "WATCH": WATCH,
+    }
+    for name, body in bodies.items():
         root = tmp_path / name
-        body = BODY.replace("OPTIONS", options).replace('"demo_hook"', '"demo"')
         files = build(kit_project(root, body, "{kilo: {}}")).files
         folder = root / "plugin"
         folder.mkdir()

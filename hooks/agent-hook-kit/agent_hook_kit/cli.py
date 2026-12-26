@@ -146,7 +146,7 @@ def _payloads(args: argparse.Namespace, hook: Hook) -> list[str]:
         if not args.after:
             return [json.dumps(step.payload) for step in tester.before_steps(call)]
         payload = samples.after(call, "sample result", False)
-    return [json.dumps({**samples.base(tester.session_id, tester.cwd), **payload})]
+    return [json.dumps(tester.full(payload))]
 
 
 def _run_once(args: argparse.Namespace, script: Path, payload: str) -> tuple[int, str]:

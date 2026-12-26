@@ -133,7 +133,7 @@ def protect(event: BeforeTool) -> Deny | None:
 - **Copilot の `preToolUse` は、フックの起動に失敗しただけで操作を止める**（`python3` が無いなど）。`Deny` か `Ask` を注釈に書いた関数か、`on_error="deny"` があるときだけ登録される。
 - **Copilot の `Ask` は、cloud agent と autopilot では拒否になる。**
 - **`Question` と `PermissionRequest` の元のイベントは、ツールで違う。** Copilot はどちらも `notification` から作るので、分かるのは文面だけ。Claude Code は、質問とプランの承認でも `PermissionRequest` を出す（`tool_name` で見分ける）。
-- **`Stop.last_message` は、Copilot と Antigravity では transcript の末尾から読む。** 参照したときに初めて読む。Cursor と Kilo Code では `None`。
+- **`Stop.last_message` は、Copilot と Antigravity では transcript の末尾から読む。** 参照したときに初めて読む。Kilo Code では[宣言](#kilo-code-に問い合わせる値)が要る。Cursor では `None`。
 - **`Continue` には上限がある。** Cursor は既定で 5 回、Copilot は連続 8 回。Antigravity の `Stop` は裏の処理が残っていても動く（`fullyIdle` で見分ける）。
 - **Cursor の `SessionStart` は待たれない。** 最初の応答に文脈が間に合うとは限らない。サブエージェントかどうかも分からない（`unknown`）。
 - **Cursor は `.cursor/hooks.json` を Agents Window で使う場合だけに対応する。** 端末版は同じファイルを読むが、入力の形と失敗時の扱いが違う。
@@ -141,6 +141,7 @@ def protect(event: BeforeTool) -> Deny | None:
 - **Copilot のペイロードにはイベント名が無い。** キーの形から推定する。登録は camelCase のイベント名だけに対応する。
 - **Copilot の `view`・検索・`apply_patch` と、Cursor の `Grep`・`StrReplace`・`ApplyPatch` の引数名は、公式文書に無い。** パスが読めなければ「判断できない」として `on_error` に従う。検索だけは、読めないと `cwd` 全体とみなす。
 - **Kilo Code の `SessionStart` は、そのセッションの最初の発言で動く。** Kilo を起動し直すと、続きのセッションでも動く。`Stop` は、中断やエラーの後と、サブエージェントの終わりにも動く。
+- **Kilo Code では、何も返さない関数を待たない。** 対象は発言とバスのイベントで、届いた順に 1 つずつ動く。15 秒で次へ進むが、フックは止めない（10 分で止める）。ツールの前後の関数と、文脈を返す関数は待ち、15 秒で打ち切る。
 - **Kilo Code の `native` は、バスのイベント（`permission.asked` など）を受けるだけ。** 応答は返せない。
 - **Codex には読み取り専用のツールが無い。** `tools=("read",)` だけでは一度も呼ばれない。`("read", "shell")` にして、`paths` の推定を使う。
 - **`paths` の `certain` が `False` のものは、シェルのコマンドからの推定。** 拾うのは `cat`・`grep` などの読み取りだけで、漏れがある。シェルからの書き込みは拾わない。拒否の根拠にすると抜け道になる。
@@ -157,13 +158,29 @@ def protect(event: BeforeTool) -> Deny | None:
 | Claude Code | `ClaudeCwdChanged`・`ClaudePromptExpansion`・`ClaudeNotification` | `ClaudeAllowWithInput`（実行前）、`ClaudeReplaceResult`・`ClaudeFeedback`（実行後） | `claude_read`・`claude_read_result`・`claude_web_fetch_result`・`claude_skill`・`claude_allow_with_command` |
 | Codex       | `CodexInterrupt`                                                  | —                                                                                   | —                                                                                                           |
 | Antigravity | `AntigravityModelCall`・`AntigravityStopped`                      | —                                                                                   | `antigravity_asks_review`                                                                                   |
-| Kilo Code   | `KiloSessionChanged`・`KiloAnswered`                              | —                                                                                   | —                                                                                                           |
+| Kilo Code   | `KiloSessionChanged`・`KiloAnswered`                              | —                                                                                   | `kilo_root_session`・`kilo_headless`                                                                        |
 
 - `@hook.on(A, B)` のように、複数の型を 1 つの関数で受けられる。共通のイベントのデコレータと重ねるときは、`on` を一番上に書く。
 - 応答は、共通のイベントの関数から返す。ほかのツールもビルドするフックでは、その関数に `agents=("claude",)` を付ける。付けないとビルドエラーになる。
 - **`ClaudeAllowWithInput` は、ユーザーへの確認を省く。** Claude Code は、引数の書き換えを許可と一緒にしか受け取らない。確認を残すなら `Ask` と組にして返す。
 - 読む関数は、別のツールの呼び出しなら `None` を返す。
+- `KiloSessionChanged.pid` は Kilo 本体の PID。フックの親プロセスをたどらなくてよい。
+- `kilo_headless(event)` は、`kilo run` のように人に聞けない実行なら `True`、分からなければ `None`。
 - 型の無い値が要るときは、`claude_payload(event)` などが返す生ペイロード（`TypedDict`）か、`@hook.native("claude", "Event")` を使う。Kilo Code の生ペイロードは、Kilo の形ではなくキットの橋渡しが作る形になる。
+
+### Kilo Code に問い合わせる値
+
+次の 2 つは、Kilo への問い合わせが増えるので、使う関数に `@kilo_needs(...)` を付ける。付けた関数が動くイベントでだけ問い合わせる。
+
+```python
+@hook.stop()
+@kilo_needs("root_session", "last_message")
+def done(event: Stop) -> None:
+    root = kilo_root_session(event)  # 一番上の親の id と cwd。自分が一番上なら自分
+    print(root.id if root else event.session_id, event.last_message)
+```
+
+付けずに読むと例外になり、テストでも `error` で分かる。Kilo が答えなければ `None`。ほかのツールでは宣言は無視され、`kilo_root_session` は `None` を返す。
 
 ### フックではないコマンド
 

@@ -26,6 +26,7 @@ from ..events import (
 from ..payload import _ahk_first_question, _ahk_text
 from ..responses import AddContext, Ask, Continue, Deny, TellUser
 from ..tools import _ahk_tool_fields, _ahk_ToolTable
+from .session import _ahk_kilo_needed
 
 _ahk_KILO_TOOLS = _ahk_ToolTable(
     files={
@@ -93,7 +94,14 @@ def _ahk_kilo_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
                 error=None,
             )
     elif name == "session.status.idle":
-        event = Stop(**base, continued=False, _ahk_reply=None)
+        # Read late: only a function that uses it has to declare it.
+        event = Stop(
+            **base,
+            continued=False,
+            _ahk_reply=lambda: (
+                _ahk_text({"text": _ahk_kilo_needed(raw, "last_message")}, "text") or None
+            ),
+        )
     elif name == "question.asked":
         text = _ahk_first_question(raw.get("properties"), ("question", "header"))
         event = Question(**base, text=text)

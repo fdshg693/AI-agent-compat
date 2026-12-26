@@ -23,6 +23,11 @@ class KiloPayload(typing.TypedDict, total=False):
     session_id: str
     cwd: str
     parent_id: str | None
+    headless: bool
+    pid: int
+    # Only when a function declares them with ``kilo_needs``.
+    root_session: dict[str, str] | None
+    last_message: str | None
     properties: dict[str, typing.Any]
 
 

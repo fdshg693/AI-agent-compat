@@ -16,6 +16,8 @@ from agent_hook_kit import (
     Deny,
     Event,
     Hook,
+    PromptSubmit,
+    Stop,
     TellUser,
 )
 from agent_hook_kit.antigravity import (
@@ -40,7 +42,15 @@ from agent_hook_kit.claude import (
     claude_web_fetch_result,
 )
 from agent_hook_kit.codex import CODEX, CodexInterrupt
-from agent_hook_kit.kilo import KILO, KiloAnswered, KiloSessionChanged
+from agent_hook_kit.kilo import (
+    KILO,
+    KiloAnswered,
+    KiloSession,
+    KiloSessionChanged,
+    kilo_headless,
+    kilo_needs,
+    kilo_root_session,
+)
 from agent_hook_kit.testing import HookTester, ToolCall
 from helpers import kit_project
 
@@ -92,8 +102,12 @@ from helpers import kit_project
         (
             KILO,
             KiloSessionChanged,
-            {"hook_event_name": "session.deleted", "properties": {"info": {"directory": "/d"}}},
-            {"change": "deleted", "directory": "/d"},
+            {
+                "hook_event_name": "session.deleted",
+                "properties": {"info": {"directory": "/d"}},
+                "pid": 7,
+            },
+            {"change": "deleted", "directory": "/d", "pid": 7},
         ),
         (KILO, KiloAnswered, {"hook_event_name": "question.rejected"}, {}),
     ],
@@ -288,3 +302,73 @@ def test_one_function_for_several_events(tmp_path: Path) -> None:
     kilo.send({"hook_event_name": "permission.replied"})
     kilo.stop()
     assert seen == ["CodexInterrupt", "KiloAnswered", "Stop"]
+
+
+def test_what_kilo_is_asked_for_must_be_declared(tmp_path: Path) -> None:
+    plain, declared = Hook("plain"), Hook("declared")
+    seen: list[object] = []
+
+    @plain.stop()
+    def message(event: Stop) -> None:
+        seen.append(event.last_message)
+
+    @plain.prompt_submit()
+    def root(event: PromptSubmit) -> None:
+        seen.append(kilo_root_session(event))
+
+    @declared.prompt_submit()
+    @declared.stop()
+    @kilo_needs("last_message")
+    @kilo_needs("root_session")
+    def both(event: Event) -> None:
+        seen.append(kilo_root_session(event))
+        if isinstance(event, Stop):
+            seen.append(event.last_message)
+
+    tester = HookTester(plain, KILO, cwd=tmp_path)
+    assert "@kilo_needs('last_message')" in (tester.stop().error or "")
+    assert "@kilo_needs('root_session')" in (tester.prompt("x").error or "")
+    with pytest.raises(ValueError, match="only to a function with @kilo_needs"):
+        tester.stop(last_message="done")
+    assert seen == []
+
+    # Another agent has the message anyway, and no root to give.
+    claude = HookTester(plain, CLAUDE, cwd=tmp_path)
+    assert claude.stop(last_assistant_message="done").error is None
+    assert claude.prompt("x").error is None
+    assert seen == ["done", None]
+    seen.clear()
+
+    tester = HookTester(declared, KILO, cwd=tmp_path)
+    own = KiloSession(tester.session_id, str(tmp_path))
+    for result in (
+        tester.stop(),
+        tester.stop(last_message="done", parent_id="top"),
+        tester.prompt("x", root_session=None),
+    ):
+        assert result.error is None
+    assert seen == [own, None, KiloSession("top", str(tmp_path)), "done", None]
+    with pytest.raises(ValueError, match="only to a function"):
+        tester.prompt("x", last_message="done")
+
+
+def test_kilo_headless(tmp_path: Path) -> None:
+    hook = Hook("headless")
+    seen: list[object] = []
+
+    @hook.prompt_submit()
+    def take(event: PromptSubmit) -> None:
+        seen.append(kilo_headless(event))
+
+    kilo = HookTester(hook, KILO, cwd=tmp_path)
+    kilo.prompt("x")
+    kilo.prompt("x", headless=True)
+    kilo.prompt("x", headless=None)
+    HookTester(hook, CLAUDE, cwd=tmp_path).prompt("x", headless=True)
+    assert seen == [False, True, None, None]
+
+
+def test_kilo_needs_names() -> None:
+    for names in ((), ("root",)):
+        with pytest.raises(ValueError, match="name one or more"):
+            kilo_needs(*names)

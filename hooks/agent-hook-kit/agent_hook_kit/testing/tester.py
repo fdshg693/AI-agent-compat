@@ -66,20 +66,20 @@ class HookTester:
         )
         steps = []
         if early or not late:
-            steps.append(Step(self._full({**self.samples.before(call), **extra}), early))
+            steps.append(Step(self.full({**self.samples.before(call), **extra}), early))
         if late:
             payload = self.samples.after(call, "", failed=False)
-            steps.append(Step(self._full({**payload, **extra}), late))
+            steps.append(Step(self.full({**payload, **extra}), late))
         relayed = self.samples.relayed()
         if relayed is not None:
-            steps.append(Step(self._full(relayed), frozenset()))
+            steps.append(Step(self.full(relayed), frozenset()))
         return steps
 
     def after(
         self, call: ToolCall, result: object = "", *, failed: bool = False, **extra: object
     ) -> HookResult:
         """What the ``after_tool`` functions do. ``before`` covers the ``before_tool`` ones."""
-        payload = self._full({**self.samples.after(call, result, failed), **extra})
+        payload = self.full({**self.samples.after(call, result, failed), **extra})
         handlers = self._all - late_handlers(self.hook, self.agent)
         return self._run(json.dumps(payload), handlers, stop=False)
 
@@ -93,7 +93,7 @@ class HookTester:
         return self.send({**self.samples.prompt(text), **extra})
 
     def stop(self, *, continued: bool = False, **extra: object) -> HookResult:
-        payload = self._full({**self.samples.stop(continued), **extra})
+        payload = self.full({**self.samples.stop(continued), **extra})
         return self._run(json.dumps(payload), self._all, stop=True)
 
     def command(self, name: str, *args: str) -> int:
@@ -106,7 +106,7 @@ class HookTester:
     def send(self, payload: typing.Mapping[str, object]) -> HookResult:
         """Send a payload; the session and the folder are filled in when missing."""
         stop = payload.get("hook_event_name") in self.agent.events[Stop]
-        return self._run(json.dumps(self._full(payload)), self._all, stop)
+        return self._run(json.dumps(self.full(payload)), self._all, stop)
 
     def send_text(self, text: str) -> HookResult:
         """Send stdin as is, to test unreadable input."""
@@ -116,8 +116,10 @@ class HookTester:
     def _all(self) -> frozenset[int]:
         return frozenset(range(len(self.hook.handlers)))
 
-    def _full(self, payload: typing.Mapping[str, object]) -> Payload:
-        return {**self.samples.base(self.session_id, self.cwd), **payload}
+    def full(self, payload: typing.Mapping[str, object]) -> Payload:
+        """The payload with the fields the agent adds to every event."""
+        whole = {**self.samples.base(self.session_id, self.cwd), **payload}
+        return {**self.samples.declared(self.hook, whole), **whole}
 
     def _run(self, text: str, handlers: frozenset[int], stop: bool) -> HookResult:
         """Run only ``handlers``, so that a test sees one kind of function at a time."""

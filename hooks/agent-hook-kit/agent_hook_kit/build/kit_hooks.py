@@ -9,7 +9,13 @@ import typing
 from pathlib import Path
 
 from ..agent import Agent, _ahk_Decision
-from ..declared import adds_context_before_tool, declared_responses, handler_name, late_handlers
+from ..declared import (
+    adds_context_before_tool,
+    declared_responses,
+    event_names,
+    handler_name,
+    late_handlers,
+)
 from ..events import AgentEvent, BeforeTool, NativeEvent, PromptSubmit
 from ..hook import Hook, _ahk_Handler
 from ..responses import Deny, NativeOutput
@@ -117,12 +123,8 @@ def _derive_events(
     events: dict[str, dict[str, None] | None] = {}
     for handler in handlers:
         tools: dict[str, None] | None = None
-        if handler.native_name is not None:
-            names: tuple[str, ...] = (handler.native_name,)
-        elif issubclass(handler.event_type, AgentEvent):
-            names = handler.event_type.names
-        else:
-            names = agent.late_events if handler in late else agent.events[handler.event_type]
+        names = event_names(handler, handler in late, agent)
+        if handler.native_name is None and not issubclass(handler.event_type, AgentEvent):
             if not names:
                 warnings.append(
                     f"{hook.id}: {agent.name} never calls {handler_name(handler)}: "

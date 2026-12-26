@@ -14,13 +14,16 @@ agent-hook-kit の利用者から見た変更の記録。新しい版を上に�
 - Claude Code 固有の応答 `ClaudeAllowWithInput`・`ClaudeReplaceResult`・`ClaudeFeedback` と、`Read`・`WebFetch`・`Skill` の引数と結果を型で読む関数。
 - シェルのコマンドが始まるフォルダ `command_cwd`。
 - 共通の項目 `parent_session_id`・`folders`・`transcript_path`。
-- `Stop.last_message` を、Copilot と Antigravity でも読める。
+- `Stop.last_message` を、Copilot・Antigravity・Kilo Code でも読める。Kilo Code では `@kilo_needs("last_message")` が要り、付けずに読むと例外になる（0.1.0 では `None`）。
 - ツールの名前の型 `AgentName`。`Event.agent` と `hook.native` の引数に付き、綴りの誤りが型エラーになる。
 - `module` のフックで、`hook.yaml` に宣言した外部ライブラリを使える（`runner: uv-script` と `dependencies`、または `runner: uv-project` と `project_imports`）。
 - できたファイルを、引数付きのコマンドとしても起動できる `hook.command("--name")`。テストは `HookTester.command`。
+- Kilo Code の、一番上の親のセッション（`kilo_root_session`）、人に聞けない実行か（`kilo_headless`）、本体の PID（`KiloSessionChanged.pid`）。
 
 ### Changed
 
+- Kilo Code で、何も返さない発言の関数を待たない。何も返さない関数は、15 秒を過ぎても止めない。
+- Kilo Code の `session.created`・`updated`・`deleted` の `cwd` と親を、イベントの中身から決める。削除されたセッションでも分かる。
 - 引数からパスなどを読めなくても、`after_tool` の関数を呼ぶ。0.1.0 では呼ばれず、呼び出しを数えるフックが取りこぼした。
 - 使わないツールの変換を、できたフックに入れない。
 

@@ -7,7 +7,9 @@ import json
 import typing
 
 from ..agent import Agent
+from ..declared import kilo_needs_by_event
 from ..events import BeforeTool, PromptSubmit, SessionEnd, SessionStart, Stop
+from ..hook import Hook
 
 
 @dataclasses.dataclass(frozen=True)
@@ -85,6 +87,10 @@ class Samples:
     def base(self, session_id: str, cwd: str) -> Payload:
         """The fields every payload has."""
         return {"session_id": session_id, "cwd": cwd}
+
+    def declared(self, hook: Hook, payload: Payload) -> Payload:
+        """Fields the agent sends only because a function of the hook declares them."""
+        return {}
 
     def event(self, event_type: type) -> Payload:
         names = self.agent.events[event_type]
@@ -318,7 +324,22 @@ class KiloSamples(Samples):
     shell_tool = ("bash", "command")
 
     def base(self, session_id: str, cwd: str) -> Payload:
-        return {"session_id": session_id, "cwd": cwd, "parent_id": None}
+        return {
+            "session_id": session_id,
+            "cwd": cwd,
+            "parent_id": None,
+            "headless": False,
+            "pid": 1,
+        }
+
+    def declared(self, hook: Hook, payload: Payload) -> Payload:
+        needs = kilo_needs_by_event(hook, self.agent).get(payload.get("hook_event_name", ""), [])
+        for key in ("root_session", "last_message"):
+            if key in payload and key not in needs:
+                raise ValueError(f"Kilo sends {key} only to a function with @kilo_needs({key!r})")
+        root = {"id": payload["parent_id"] or payload["session_id"], "cwd": payload["cwd"]}
+        values = {"root_session": root, "last_message": None}
+        return {need: values[need] for need in needs}
 
     def after(self, call: ToolCall, result: object, failed: bool) -> Payload:
         if failed and call.name != "bash":

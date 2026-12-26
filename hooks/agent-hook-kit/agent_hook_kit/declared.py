@@ -9,8 +9,9 @@ import types
 import typing
 
 from .agent import Agent
-from .events import BeforeTool
+from .events import AgentEvent, BeforeTool, Stop
 from .hook import Hook, _ahk_Handler
+from .kilo.session import KiloNeed, _ahk_kilo_declared
 from .responses import AddContext, Ask, Deny
 
 
@@ -67,3 +68,38 @@ def late_handlers(hook: Hook, agent: Agent) -> frozenset[int]:
         elif AddContext in responses or hook.on_error != "deny":
             late.add(index)
     return frozenset(late)
+
+
+def event_names(handler: _ahk_Handler, late: bool, agent: Agent) -> tuple[str, ...]:
+    """The agent's events that call the handler."""
+    if handler.native_name is not None:
+        return (handler.native_name,)
+    if issubclass(handler.event_type, AgentEvent):
+        return handler.event_type.names
+    return agent.late_events if late else agent.events[handler.event_type]
+
+
+def handlers_by_event(hook: Hook, agent: Agent) -> dict[str, list[_ahk_Handler]]:
+    late = late_handlers(hook, agent)
+    found: dict[str, list[_ahk_Handler]] = {}
+    for index, handler in enumerate(hook.handlers):
+        if handler.is_for(agent.name):
+            for name in event_names(handler, index in late, agent):
+                found.setdefault(name, []).append(handler)
+    return found
+
+
+def kilo_needs_by_event(hook: Hook, agent: Agent) -> dict[str, list[KiloNeed]]:
+    """Event -> what the bridge has to ask Kilo for before it calls the hook."""
+    return {
+        name: sorted(
+            {
+                need
+                for handler in handlers
+                for need in _ahk_kilo_declared(handler.function)
+                # One function may take several events; only Stop has a last message.
+                if need != "last_message" or name in agent.events[Stop]
+            }
+        )
+        for name, handlers in handlers_by_event(hook, agent).items()
+    }
