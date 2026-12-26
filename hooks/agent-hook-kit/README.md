@@ -2,21 +2,47 @@
 
 AI コーディングツールのフックを、型付きの Python で 1 回書いて複数のツールで動かすための道具。ツールごとの JSON の読み書き、失敗時の扱い、1 ファイルへのビルドと登録の生成を引き受ける。できたフックの依存は標準ライブラリだけで、使う側にこのパッケージは要らない。
 
-**開発中（0.1）。** 対応は Claude Code・Codex・Cursor・GitHub Copilot・Antigravity・Kilo Code。実機で確かめたのは、`BeforeTool` の `Deny`（Claude Code・Copilot CLI）と `AddContext`（Claude Code）だけ。
+**0.x の間は、版の間の互換性を約束しない。** 版を固定して使う（[入れ方](#入れ方)）。変更は [CHANGELOG.md](CHANGELOG.md)。
+
+対応は Claude Code・Codex・Cursor・GitHub Copilot・Antigravity・Kilo Code。実機で確かめたのは、`BeforeTool` の `Deny`（Claude Code・Copilot CLI）と `AddContext`（Claude Code）だけ。
+
+## 入れ方
+
+要るのはフックを書く側だけで、Python 3.11 以上と [uv](https://docs.astral.sh/uv/) を使う（`pip` でも、下の `"agent-hook-kit[build] @ ..."` をそのまま渡せば入る）。PyPI には無く、このリポジトリのタグ `agent-hook-kit-v<版>` から入れる。タグの無い版もあるので、[タグの一覧](https://github.com/fdshg693/AI-agent-compat/tags)から選ぶ。
+
+**Python のプロジェクトでなければ、`uvx` で動かす。** 環境は汚れない。
+
+```sh
+KIT="git+https://github.com/fdshg693/AI-agent-compat@agent-hook-kit-v0.1.0#subdirectory=hooks/agent-hook-kit"
+uvx --from "agent-hook-kit[build] @ $KIT" agent-hook-kit --version
+uv run --no-project --with "agent-hook-kit @ $KIT" --with pytest python -m pytest tests   # フックのテスト
+```
+
+**`pyproject.toml` があれば、開発用の依存にする。** 以後は `uv run agent-hook-kit ...` と `uv run python -m pytest` で動く。
+
+```sh
+uv add --dev "agent-hook-kit[build] @ $KIT" pytest
+```
+
+`build` の extra は `ruff` の版を 1 つに固定している（整形の結果を揃えるため）。プロジェクトの `ruff` と版が合わずに解決できないときは、ビルドだけ `uvx` にし、開発用の依存は extra 無しの `agent-hook-kit` にする。型検査とテストはそれで足りる。
 
 ## 始め方
 
-Python 3.11 以上の環境に `agent-hook-kit[build]` を入れ、フックを置くリポジトリの直下で実行する。
+以下の `agent-hook-kit` は、上のどちらかの形で呼ぶ。フックを置くリポジトリの直下で実行する。
 
 ```sh
 agent-hook-kit init    # ひな形を書く。既にあるファイルは上書きしない
-agent-hook-kit build   # agent_hooks/generated/ に、ツールごとの 1 ファイルとカタログを作る
+agent-hook-kit build   # agent_hooks/generated/ に、ツールごとの 1 ファイルとカタログを作る（成功すると何も表示しない）
 agent-hook-kit run protect_generated --agent codex --write generated/a.py   # 試しに 1 回動かす
 ```
 
-使う側へは、次のどちらかで入れる。
+ひな形は、`generated/` への書き込みを止めるフックとそのテスト。`body.py` を書き換えるか、`hooks/` にフォルダを足して自分のフックにする。
 
-- `skill-tools hooks install --source local --repo <このリポジトリ> --agent claude,codex protect_generated`
+## 配る
+
+`generated/` はコミットし、整形やリンタの対象から外す。CI では `agent-hook-kit build --check` で、作り直し忘れを見つける。使う側へは、次のどちらかで入れる。
+
+- `skill-tools hooks install --source local --repo <このリポジトリ> --agent claude,codex protect_generated`（[skill-tools](https://github.com/fdshg693/AI-tools/tree/main/skill-tools) が要る。`init` が書く `registry/repo-hooks.yaml` からカタログを探す）
 - `agent-hook-kit snippet protect_generated --agent claude` が出す JSON を、設定ファイルへ手で貼る（コピーするファイルは標準エラーに出る）。このコマンドは何も書き換えない
 
 ## 書き方
@@ -47,15 +73,15 @@ def protect(event: BeforeTool) -> Deny | None:
 
 ## イベントと応答
 
-| 登録                              | 受け取る型     | 固有の項目                                                                                       |
-| --------------------------------- | -------------- | ------------------------------------------------------------------------------------------------ |
-| `@hook.session_start()`           | `SessionStart` | `source`                                                                                         |
-| `@hook.session_end()`             | `SessionEnd`   | `reason`                                                                                         |
-| `@hook.prompt_submit()`           | `PromptSubmit` | `prompt`                                                                                         |
-| `@hook.before_tool(tools=...)`    | `BeforeTool`   | `tool_name`・`kind`・`tool_input`・`tool_use_id`・`paths`・`command`                             |
-| `@hook.after_tool(tools=...)`     | `AfterTool`    | 上に加えて `outcome`（`succeeded` / `failed` / `unknown`）・`result`・`error`                    |
-| `@hook.stop()`                    | `Stop`         | `continued`（前回の `Continue` で続いた応答か）・`last_message`                                  |
-| `@hook.native("claude", "Event")` | `NativeEvent`  | `name`。共通のイベントに無いものを、ツールの名前のまま受ける。応答は `NativeOutput`（生の JSON） |
+| 登録                              | 受け取る型     | 固有の項目                                                                                           |
+| --------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------- |
+| `@hook.session_start()`           | `SessionStart` | `source`                                                                                             |
+| `@hook.session_end()`             | `SessionEnd`   | `reason`                                                                                             |
+| `@hook.prompt_submit()`           | `PromptSubmit` | `prompt`                                                                                             |
+| `@hook.before_tool(tools=...)`    | `BeforeTool`   | `tool_name`・`kind`・`tool_input`・`tool_use_id`・`paths`・`command`                                 |
+| `@hook.after_tool(tools=...)`     | `AfterTool`    | 上に加えて `outcome`（`succeeded` / `failed` / `unknown`）・`result`・`error`                        |
+| `@hook.stop()`                    | `Stop`         | `continued`（前回の `Continue` で続いた応答か）・`last_message`                                      |
+| `@hook.native("claude", "Event")` | `NativeEvent`  | `name`。共通のイベントや応答に無いものを、ツールの名前のまま扱う。応答は `NativeOutput`（生の JSON） |
 
 どのイベントにも `agent`・`session_id`・`cwd`・`subagent`（`yes` / `no` / `unknown`）・`subagent_id`・`raw` がある。`tools` は `read`・`write`・`shell`・`other` から選び、省くとすべてのツールが対象になる。どのツール名が当たるかは、`agent-hook-kit snippet` が出す matcher で分かる。MCP のツールは、ファイルを書くものも `other` になる。
 
@@ -199,6 +225,14 @@ def test_generated_files_are_protected(tmp_path):
 - リポジトリの直下で `python -m pytest` を実行する。`pytest` だけでは、フックのパッケージを import できない。
 
 ツールのペイロードの形は公式文書と公開ソースに基づき、実機で確かめたのは一部だけ（冒頭）。Kilo Code では Python の側だけを試すので、プラグインは実際に読み込んで確かめる。
+
+## できないこと
+
+- **Cline のフック。** 標準入力の JSON を受け取るコマンドのフックが無い。
+- **操作の自動許可（`allow`）と、ツールの引数・結果の書き換えを、共通の応答で返すこと。** ツールごとに効き方が違う。1 つのツールだけでよければ、`@hook.native("claude", "PreToolUse")` のようにそのツールのイベント名で受け、`NativeOutput` で生の JSON を返す。形が合っているかは検査されない。
+- **`module` のフックでの外部ライブラリの import。** 標準ライブラリだけで書く。
+- **Python 以外で書くこと。** Kilo Code の TypeScript もビルドが作る。
+- **置き場所へのコピーと、設定ファイルへの登録。** [配る](#配る)の方法を使う。
 
 ## 開発
 
