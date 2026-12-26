@@ -7,14 +7,22 @@
 ### 編集してよい場所
 
 - `core/` — ツール非依存のパス正規化・コマンド解析・glob照合・注入文の組み立て
-- `scenarios/` — `nested_agents_md` / `scoped_rules` / `agent_sessions` / `notify` / `agent_mailbox` の入力・探索契約と、配布・登録のメタデータ `hook.yaml`（Claude 専用フックは `hook.yaml` と seed だけ）
-- `../adapters/` — エージェント差分（イベント、注入チャネル、サイズ上限）
+- `scenarios/` — 配布・登録のメタデータ `hook.yaml` と、`agent-hook-kit` で書いたフックの本体 `body.py`（`nested_agents_md` / `protect_generated`）、旧来のフック（`scoped_rules` / `agent_sessions` / `notify` / `agent_mailbox`）の入力・探索契約。Claude 専用フックは `hook.yaml` と seed だけ
+- `../adapters/` — 旧来のフックのエージェント差分（イベント、注入チャネル、サイズ上限）
 - `../notify/` — 端末種別ごとの通知（音・視覚通知）。アダプタから呼ぶ共通処理で、約束事は [../notify/AGENTS.md](../notify/AGENTS.md)
 - `build/build.py` — ビルドの起動口。ビルダーの本体は [agent-hook-kit](../../../agent-hook-kit/AGENTS.md#ビルドの契約) の `agent_hook_kit/build/`、このパッケージの設定は [`agent-hook-kit.toml`](../../agent-hook-kit.toml)
 
 `generated/` は生成物。手編集しない。`generated/sourcemap.json`（配布ファイルの行範囲 → 元のソースの行、再ビルドのコマンド。形式は [generated/README.md](generated/README.md)）は skill-tools の `hooks upstream` が読む契約で、形を変えるなら `SOURCEMAP_SCHEMA_VERSION`（`schemaVersion`）を上げる。ソースまたは `.claude/rules/` を変えたら `just --justfile agent-compat/hooks/agent-tooling/justfile generate`（lefthook も同じ入力変更で再生成する）。`nested_agents_md` は `AGENTS.md` だけを読み、`scoped_rules` は `.claude/rules/**/*.md` だけを読む。入力を相互に fallback させない。`agent_sessions` はファイルを読まず、開始/終了/CWD変更を `core/sessions.py` のレジストリ（env `AGENT_SESSIONS_DIR`、既定はユーザー単位）へ適用するだけで、コンテキストを注入しない。
 
-### エージェントを足す
+### フックを足す（標準）
+
+[agent-hook-kit](../../../agent-hook-kit/README.md) で書く。
+
+1. `scenarios/<id>/body.py` に `hook = Hook("<id>")` と関数を書く。ツールごとの違いは、`nested_agents_md` の `SETTINGS` のように `event.agent` で引く設定にする
+2. `scenarios/<id>/hook.yaml` に `module: agent_tooling.hooks.scenarios.<id>.body` と `agents` を書く。`registrations` は、導かれる登録に無いもの（`statusMessage` など）が要るときだけ書く
+3. テストは `agent_hook_kit.testing.HookTester` で書き、ビルドする
+
+### 旧来のフックにエージェントを足す
 
 1. `scenarios/<scenario>/` に入力契約を置き、`../adapters/<agent>/<scenario>.py`（KiloはTS sidecarも）を追加する（`build/` / `tests/` / `generated/` は import しない）
 2. `scenarios/<scenario>/hook.yaml` の `agents` に同じ agent を足す。ソースと出力は置き場所の規約から決まり、アダプタが無ければビルドエラーになる
@@ -69,7 +77,7 @@ just --justfile agent-compat/hooks/agent-tooling/justfile rules-check
 just --justfile agent-compat/hooks/agent-tooling/justfile generate-check
 ```
 
-Cline は stdin JSON の command hook が無いので生成対象に出さない。GitHub Copilot は `nested_agents_md`・`scoped_rules` を作らない（ネストした `AGENTS.md`・`CLAUDE.md` と `.claude/rules/` を Copilot が自分で読む）。Kilo だけプラグイン形（薄い TS が隣の Python を spawn）。scenario ごとに TS + Python の 2 ファイル。
+Cline は stdin JSON の command hook が無いので生成対象に出さない。GitHub Copilot は `nested_agents_md`・`scoped_rules` を作らない（ネストした `AGENTS.md`・`CLAUDE.md` と `.claude/rules/` を Copilot が自分で読む）。Kilo だけプラグイン形（薄い TS が隣の Python を spawn）。scenario ごとに TS + Python の 2 ファイルで、キットで書いたフックの TS はビルドが作る。
 
 worktree で流しても、`build.py` は隣にある `agent-hook-kit` とフックのソースを使う（アンブレラの venv の editable はメインのチェックアウトを指すので、起動口が検索パスの先頭に入れている）。テストは venv のものを使うので、worktree では `PYTHONPATH` の先頭に、その worktree の `agent-tooling` と `agent-hook-kit` を入れる。
 
@@ -88,11 +96,21 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 各ツール固有の注意（登録内容そのものは `hook.yaml` を見る）:
 
 - Codex: `nested_agents_md` と `scoped_rules` は `.codex/hooks.json` の同じ matcher に2 commandとして並ぶ。`additionalContextLimit` は hooks.json 側のキー。`.codex/hooks.json` の定義・並び順を変えたら（`notify` の追加・`hooks update` を含む）Codex の `/hooks` で信頼し直す（信頼状態は `config.toml` の `[hooks.state]`）
-- Claude Code: `permissionDecision` は返さない。`CwdChanged` は matcher 非対応なので `hook.yaml` に書かない
+- Claude Code: `permissionDecision` を返すのは、拒否する `protect_generated` だけ。`CwdChanged` は matcher 非対応なので `hook.yaml` に書かない
 - Cursor: `postToolUse` の matcher は `Shell|Read|Write|Grep|Delete`（Shell だけに落とさない）。command はプロジェクトルート相対
-- Antigravity: 同じスクリプトを `PreToolUse`（パス記録、必ず `decision: allow`）と `PreInvocation`（`injectSteps[].ephemeralMessage`）の両方に登録する
-- GitHub Copilot: 登録は camelCase のイベント名（`sessionStart` など）。camelCase 名のペイロードには**イベント名が入らない**ので、アダプタはフィールドの形で判別する（`../adapters/copilot/payload.py`。PascalCase 名で登録された Claude 互換のペイロードも受ける）。サブエージェント内のイベントには `agentId`・`parentAgentId` が付き、`sessionId` はサブエージェントの ID になる。`preToolUse` は非 0 終了・クラッシュで呼び出しを拒否する（fail-closed）ので登録しない。どのフックも無出力で常に exit 0。Copilot はリポジトリの `.claude/settings.json` の `hooks` も読むので、Claude 用フックを文字列の `command` で登録すると Copilot でも（`agent: claude` として、PascalCase のペイロードで）走る。いまのアンブレラの `command` + `args` 形式は Copilot が `args` を捨てるので走らない（失敗がログに残るだけ）。文字列の `command` で登録されて起動しても、生成物の Copilot CLI の判定で何もせずに終わる（「ビルド契約」）
-- Kilo: TS は `@kilocode/*` 以外の npm 依存を持たない単一ファイル。`tool.execute.after` で Python を spawn し、戻り `additionalContext` を `output.output` 末尾へ載せる。`args` は書き換えない。throw しない
+- Antigravity: 同じスクリプトを `PreToolUse`（必ず `decision` を返す）と `PreInvocation`（文脈を渡す）の両方に登録する。渡し方は、`nested_agents_md` が `injectSteps[].systemMessage.systemMessage`、旧来の `scoped_rules` が非推奨の `injectSteps[].ephemeralMessage`
+- GitHub Copilot: 登録は camelCase のイベント名（`sessionStart` など）。camelCase 名のペイロードには**イベント名が入らない**ので、アダプタはフィールドの形で判別する（`../adapters/copilot/payload.py`。PascalCase 名で登録された Claude 互換のペイロードも受ける）。サブエージェント内のイベントには `agentId`・`parentAgentId` が付き、`sessionId` はサブエージェントの ID になる。`preToolUse` は非 0 終了・クラッシュで呼び出しを拒否する（fail-closed）ので、拒否が目的の `protect_generated` だけが登録する。ほかのフックは無出力で常に exit 0。Copilot はリポジトリの `.claude/settings.json` の `hooks` も読むので、Claude 用フックを文字列の `command` で登録すると Copilot でも（`agent: claude` として、PascalCase のペイロードで）走る。いまのアンブレラの `command` + `args` 形式は Copilot が `args` を捨てるので走らない（失敗がログに残るだけ）。文字列の `command` で登録されて起動しても、生成物の Copilot CLI の判定で何もせずに終わる（「ビルド契約」）
+- Kilo（旧来のフック）: TS は `@kilocode/*` 以外の npm 依存を持たない単一ファイル。`tool.execute.after` で Python を spawn し、戻り `additionalContext` を `output.output` 末尾へ載せる。`args` は書き換えない。throw しない
+
+#### protect_generated（生成物への直接編集の拒否）
+
+編集したファイルから上へたどって見つかる `.agents/protect-generated.json` をすべて読み、当たったファイルへの編集を拒否して、直すソースと再生成のコマンドを伝える。書式は `scenarios/protect_generated/body.py` の docstring。設定はコミットし、どのツールでも同じものを使う（配置先ごとの seed にすると、コピーがツールの数だけでき、git に載らない）。
+
+- ファイル全体が生成物のものだけを書く。一部だけが生成の `README.md` などは書かない
+- **止めるのは編集ツールだけ。** シェルからの書き込みは止まらない。再生成もそのまま動く
+- 設定が壊れていると、そのフォルダの下の編集をすべて拒否する。設定ファイル自体の編集は通す
+- 競合の解消などで直接編集したいときは、`PROTECT_GENERATED_DISABLE=1` を付けてツールを起動する
+- 不具合はそのツールの編集をすべて止める。使うリポジトリにだけ入れ、グローバルには入れない
 
 #### agent_sessions（開始/終了/CWD変更の登録）
 
@@ -145,7 +163,8 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 - 探索結果がソースと generated で一致すること
 - generated の shebang の次がエントリ docstring であること、`from .` / `from agent_tooling.` / 非 stdlib import が残っていないこと（`test_generated_matches_builder_contract`。lefthook の `generate-check` と二重にしない）
 - `catalog.json` が `hook.yaml` に一致し、参照ファイルが実在すること、生成物が最新であること（`test_builder.py`）。`hook.yaml` の検証・seed コピー・PEP 723・インライナーの拒否条件は、ビルダーのある `agent-hook-kit` のテストで固定する
-- 各アダプタの stdin JSON → 探索対象ディレクトリ / stdout キー（Codex `hookSpecificOutput.additionalContext`、Claude は `permissionDecision` 無し、Cursor `additional_context`、Antigravity は PreToolUse `decision: allow` のあと PreInvocation `injectSteps`、Kilo Python は `additionalContext`、Kilo TS は spawn と `args` 非書き換え）
+- `nested_agents_md`・`protect_generated` は、`HookTester` で本体を、stdin JSON で生成物を試す（`test_adapters.py`・`test_codex_parity.py`・`test_protect_generated.py`）。Kilo の TS は node で本物の Python とつなぐ（`tests/kilo/nested_agents_md.test.mjs`）
+- 旧来の各アダプタは、stdin JSON → stdout のキーを検証する
 - `notify` はアダプタが import した `notify_post`／`notify_remove` を差し替え、イベントごとの「出す／消す／何もしない」と通知の内容を検証する。生成物の実行は通知を出さないイベントだけ（`test_notify_adapters.py`）。Antigravity は stdout も検証する（PreToolUse は `{"decision":"allow"}`、それ以外は `{}`）。Copilot はフィールドの形からのイベント判別も固定する
 - `agent_sessions` は `AGENT_SESSIONS_DIR` を一時ディレクトリへ差し替え、6ツール分の start/cwd/end でファイル作成・更新・削除と `pid_source` を検証する（`test_agent_session_adapters.py`。レジストリ本体は `test_sessions_registry.py`）
 - `agent_mailbox` は生成物を一時フォルダに写して読み込み、手元の模擬サーバーにつないで 4 ツール分の出力を検証する（`test_agent_mailbox.py`。Kilo の TS は `tests/kilo/agent_mailbox.test.mjs`）

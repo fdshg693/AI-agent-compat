@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import typing
@@ -36,7 +37,7 @@ class HookTester:
     def before(self, call: ToolCall, **extra: object) -> HookResult:
         """Everything the ``before_tool`` functions do about one call.
 
-        On Cursor and Copilot the ones that only add context run after the tool, and on
+        On Cursor, Copilot and Kilo the ones that only add context run after the tool, and on
         Antigravity the context arrives with the next model call. Those steps are included.
         """
         result = HookResult(None)
@@ -48,6 +49,7 @@ class HookTester:
                 deny_reason=following.deny_reason or result.deny_reason,
                 ask_reason=following.ask_reason or result.ask_reason,
                 context=following.context or result.context,
+                error=following.error or result.error,
             )
             if result.deny_reason is not None:
                 break
@@ -116,5 +118,7 @@ class HookTester:
         hook._handlers = [self.hook.handlers[index] for index in positions]
         every_late = late_handlers(self.hook, self.agent)
         late = {new for new, index in enumerate(positions) if index in every_late}
-        output = _ahk_process(hook, self.agent, text, late)
-        return self.samples.interpret(None if output is None else json.loads(output), stop)
+        problems: list[str] = []
+        output = _ahk_process(hook, self.agent, text, late, problems)
+        result = self.samples.interpret(None if output is None else json.loads(output), stop)
+        return dataclasses.replace(result, error="; ".join(problems) or None)

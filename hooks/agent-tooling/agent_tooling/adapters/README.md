@@ -1,24 +1,27 @@
 # Hook Adapters
 
-`adapters/` contains one renderer per supported agent and scenario. The
-`nested_agents_md` renderers preserve the existing AGENTS model and the
-`scoped_rules` renderers consume the common `MatchedRule` model. Neither kind
-of renderer discovers the other scenario's inputs. The `agent_sessions`
-renderers only create/update/delete entries in the session registry
+`adapters/` holds the hooks that are written once per agent. New hooks are not:
+they have one body, `hooks/scenarios/<id>/body.py`, written with
+[agent-hook-kit](../../../agent-hook-kit/README.md), and nothing here.
+`nested_agents_md` and `protect_generated` are such hooks. The ones below predate
+the kit and stay as they are until they are moved.
+
+The `scoped_rules` renderers consume the common `MatchedRule` model. The
+`agent_sessions` renderers only create/update/delete entries in the session registry
 (`agent_tooling/core/sessions.py`); they inject no context.
 
 The `MatchedRule` model preserves the Rule path, matched `paths` pattern,
 concrete touched file, Rule content, and scenario ID. Renderers only adapt
 that model to the agent's event/output contract.
 
-| Agent       | AGENTS target / artifact                                                                             | Rule target / artifact                                                                       | Session target / artifact                                                                        |
-| ----------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Claude      | `adapters/claude/nested_agents_md.py` / `hooks/generated/claude/nested_agents_md.py`                 | `adapters/claude/scoped_rules.py` / `hooks/generated/claude/scoped_rules.py`                 | `adapters/claude/agent_sessions.py` / `hooks/generated/claude/agent_sessions.py`                 |
-| Codex       | `adapters/codex/nested_agents_md.py` / `hooks/generated/codex/nested_agents_md.py`                   | `adapters/codex/scoped_rules.py` / `hooks/generated/codex/scoped_rules.py`                   | `adapters/codex/agent_sessions.py` / `hooks/generated/codex/agent_sessions.py`                   |
-| Cursor      | `adapters/cursor/nested_agents_md.py` / `hooks/generated/cursor/nested_agents_md.py`                 | `adapters/cursor/scoped_rules.py` / `hooks/generated/cursor/scoped_rules.py`                 | `adapters/cursor/agent_sessions.py` / `hooks/generated/cursor/agent_sessions.py`                 |
-| Antigravity | `adapters/antigravity/nested_agents_md.py` / `hooks/generated/antigravity/nested_agents_md.py`       | `adapters/antigravity/scoped_rules.py` / `hooks/generated/antigravity/scoped_rules.py`       | `adapters/antigravity/agent_sessions.py` / `hooks/generated/antigravity/agent_sessions.py`       |
-| Copilot     | — (Copilot reads nested `AGENTS.md` itself)                                                          | — (Copilot reads `.claude/rules/` itself)                                                    | `adapters/copilot/agent_sessions.py` / `hooks/generated/copilot/agent_sessions.py`               |
-| Kilo        | `adapters/kilo/nested_agents_md.py` and `.ts` / `hooks/generated/kilo/nested_agents_md.py` and `.ts` | `adapters/kilo/scoped_rules.py` and `.ts` / `hooks/generated/kilo/scoped_rules.py` and `.ts` | `adapters/kilo/agent_sessions.py` and `.ts` / `hooks/generated/kilo/agent_sessions.py` and `.ts` |
+| Agent       | Rule target / artifact                                                                       | Session target / artifact                                                                        |
+| ----------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Claude      | `adapters/claude/scoped_rules.py` / `hooks/generated/claude/scoped_rules.py`                 | `adapters/claude/agent_sessions.py` / `hooks/generated/claude/agent_sessions.py`                 |
+| Codex       | `adapters/codex/scoped_rules.py` / `hooks/generated/codex/scoped_rules.py`                   | `adapters/codex/agent_sessions.py` / `hooks/generated/codex/agent_sessions.py`                   |
+| Cursor      | `adapters/cursor/scoped_rules.py` / `hooks/generated/cursor/scoped_rules.py`                 | `adapters/cursor/agent_sessions.py` / `hooks/generated/cursor/agent_sessions.py`                 |
+| Antigravity | `adapters/antigravity/scoped_rules.py` / `hooks/generated/antigravity/scoped_rules.py`       | `adapters/antigravity/agent_sessions.py` / `hooks/generated/antigravity/agent_sessions.py`       |
+| Copilot     | — (Copilot reads `.claude/rules/` itself)                                                    | `adapters/copilot/agent_sessions.py` / `hooks/generated/copilot/agent_sessions.py`               |
+| Kilo        | `adapters/kilo/scoped_rules.py` and `.ts` / `hooks/generated/kilo/scoped_rules.py` and `.ts` | `adapters/kilo/agent_sessions.py` and `.ts` / `hooks/generated/kilo/agent_sessions.py` and `.ts` |
 
 Claude also has Claude-only hooks with no counterpart in other agents
 (formerly `.claude/hooks/*.py`): `adapters/claude/<hook id>.py` for
@@ -73,7 +76,5 @@ Helpers used by the adapters of more than one agent live in `adapters/common/`
 Import them as functions, like `adapters/claude/common/`. The Kilo `.ts`
 plugins are copied as single files, so they repeat their shared code.
 
-The build manifest owns this agent x scenario mapping. Existing AGENTS targets
-remain independently buildable while Rule and session targets are added
-alongside them. Edit scenario and target sources first; the builder then
+`hook.yaml` owns this agent x scenario mapping. Edit scenario and target sources first; the builder then
 produces the matching generated artifacts.

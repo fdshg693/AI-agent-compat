@@ -129,28 +129,14 @@ BASH_READ_COMMAND_SPECS = {
 CD_COMMANDS = {"cd", "chdir", "pushd", "set-location", "sl"}
 
 
-def extract_bash_dirs(command, cwd):
-    """Best-effort: guess which files/dirs a shell command reads, by
-    recognizing common read commands (cat/head/tail/sed/rg/grep/... and
-    their PowerShell equivalents). Only paths that actually exist on disk
-    are kept, which filters out most mis-parsed patterns/flags.
+def _iter_read_paths(command, cwd):
+    """Yield normalized absolute candidate paths read by recognizable
+    commands (cat/head/tail/sed/rg/grep/... and their PowerShell
+    equivalents). Existence is not checked.
 
     Tracks a virtual cwd across `cd`/`Set-Location` in a chained command
     (e.g. `cd tools/foo && cat AGENTS.md`) so later subcommands in the
     same chain resolve relative paths correctly."""
-    dirs = set()
-    for abs_path in _iter_read_paths(command, cwd):
-        if os.path.isdir(abs_path):
-            dirs.add(abs_path)
-        elif os.path.isfile(abs_path):
-            dirs.add(os.path.dirname(abs_path))
-    return dirs
-
-
-def _iter_read_paths(command, cwd):
-    """Yield normalized absolute candidate paths read by recognizable
-    commands in a (possibly chained) shell command. Existence is not
-    checked."""
     virtual_cwd = cwd
     for subcmd in split_subcommands(command):
         tokens = tokenize(subcmd)
@@ -198,8 +184,9 @@ def _iter_read_paths(command, cwd):
 def extract_bash_paths(command, cwd):
     """Return existing files read by a recognizable shell command.
 
-    Unlike ``extract_bash_dirs``, this deliberately excludes directories and
-    keeps the concrete file path for scoped Rule matching.
+    Best-effort. Keeping only what exists filters out most mis-parsed
+    patterns and flags. Directories are left out, because scoped Rules match
+    concrete files.
     """
     return {path for path in _iter_read_paths(command, cwd) if os.path.isfile(path)}
 

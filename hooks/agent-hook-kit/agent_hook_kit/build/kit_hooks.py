@@ -26,7 +26,7 @@ KIT_AGENTS = {
     "copilot": (f"{KIT_NAME}.copilot", "COPILOT"),
     "kilo": (f"{KIT_NAME}.kilo", "KILO"),
 }
-# How version_guard finds the event's name, for agents that do not send hook_event_name.
+# How start_guard finds the event's name, for agents that do not send hook_event_name.
 _GUARD_EVENT = {
     "antigravity": '_ahk_guard_payload["hookEventName"]',
     # Only preToolUse can be denied, so nothing else needs a name.
@@ -156,7 +156,7 @@ def _matcher(tools: dict[str, None]) -> str:
 
 def _denials(hook: Hook, agent: Agent, events: list[str]) -> dict[str, str]:
     """Registered event -> output that denies it, for the events ``on_error="deny"`` covers."""
-    reason = f"Blocked because the hook '{hook.id}' cannot run on this Python."
+    reason = f"Blocked because the hook '{hook.id}' cannot start."
     return {
         name: json.dumps(agent.render(name, _ahk_Decision(deny=reason)))
         for event_type in (BeforeTool, PromptSubmit)
@@ -230,24 +230,25 @@ if __name__ == "__main__":
 '''
 
 
-def version_guard(hook: Hook, agent: Agent, events: list[str], min_python: tuple[int, int]) -> str:
-    """Code that ends the hook cleanly on a Python older than ``min_python``.
+def start_guard(hook: Hook, agent: Agent, events: list[str], min_python: tuple[int, int]) -> str:
+    """Code that follows ``on_error`` when the hook cannot start.
 
-    A crash would not deny anything on most agents, and would deny everything on Copilot. It
-    runs before the other imports, so it only uses modules every Python 3 has.
+    That is a Python older than ``min_python``, or an exception while the file is loading. A
+    crash would not deny anything on most agents, and would deny everything on Copilot. The
+    code runs before the other imports, so it only uses modules every Python 3 has.
     """
     version = ".".join(map(str, min_python))
-    message = f"[{hook.id}] needs Python {version} or newer; the hook did nothing"
     denials = _denials(hook, agent, events) if hook.on_error == "deny" else {}
-    if denials:
-        message = f"[{hook.id}] needs Python {version} or newer; blocking the operation"
+    result = "blocking the operation" if denials else "the hook did nothing"
     outputs = {name: json.dumps(data) for name, data in agent.silence.items()} | denials
     lines = [
         "",
+        "import os as _ahk_guard_os",
         "import sys as _ahk_guard_sys",
         "",
-        f"if _ahk_guard_sys.version_info < {min_python!r}:",
-        f"    _ahk_guard_sys.stderr.write({message + chr(10)!r})",
+        "",
+        "def _ahk_guard_end(problem):",
+        f"    _ahk_guard_sys.stderr.write({f'[{hook.id}] '!r} + problem + {f'; {result}' + chr(10)!r})",
     ]
     if outputs:
         fallback = next(iter(denials), "")
@@ -265,5 +266,23 @@ def version_guard(hook: Hook, agent: Agent, events: list[str], min_python: tuple
             f"        _ahk_guard_event = {fallback!r}",
             '    _ahk_guard_sys.stdout.write(_ahk_guard_outputs.get(_ahk_guard_event, ""))',
         ]
-    lines += ["    raise SystemExit(0)", "", ""]
+    lines += [
+        "    _ahk_guard_sys.stdout.flush()",
+        "    _ahk_guard_sys.stderr.flush()",
+        # Not SystemExit: inside an excepthook it would not set the exit code.
+        "    _ahk_guard_os._exit(0)",
+        "",
+        "",
+        "def _ahk_guard_crashed(kind, error, trace):",
+        "    _ahk_guard_sys.__excepthook__(kind, error, trace)",
+        '    _ahk_guard_end("cannot start")',
+        "",
+        "",
+        f"if _ahk_guard_sys.version_info < {min_python!r}:",
+        f"    _ahk_guard_end({f'needs Python {version} or newer'!r})",
+        'if __name__ == "__main__":',
+        "    _ahk_guard_sys.excepthook = _ahk_guard_crashed",
+        "",
+        "",
+    ]
     return "\n".join(lines)

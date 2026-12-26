@@ -319,6 +319,28 @@ def test_old_python_still_answers_antigravity(tmp_path: Path) -> None:
     assert run(script, b"{") == {"decision": "allow"}
 
 
+@pytest.mark.parametrize("agent", AGENTS)
+@pytest.mark.parametrize("denies", [True, False])
+def test_crash_while_loading_follows_on_error(tmp_path: Path, agent: str, denies: bool) -> None:
+    """The kind of failure that only shows on the user's machine."""
+    text = DENY if denies else DENY.replace(', on_error="deny"', "")
+    text += "\nimport os\nif os.environ.get('CRASH'):\n    raise RuntimeError('boom')\n"
+    script = place(build(kit_project(tmp_path, text, ALL)), f"{agent}/demo.py", tmp_path)
+    samples = samples_for(load_agent(agent))
+    call = {**samples.base("s", str(tmp_path)), **samples.before(samples.shell("ls"))}
+    variables = ("CURSOR_VERSION", "CLAUDECODE", "COPILOT_CLI")
+    clean = {k: v for k, v in os.environ.items() if k not in variables}
+    done = subprocess.run(
+        [sys.executable, str(script)],
+        input=json.dumps(call).encode(),
+        capture_output=True,
+        env={**clean, "CRASH": "1"},
+    )
+    assert (done.returncode, b"boom" in done.stderr) == (0, True)
+    answer = samples.interpret(json.loads(done.stdout or b"null"), False)
+    assert (answer.deny_reason is not None) == denies
+
+
 def test_function_that_only_watches_stays_out_of_copilots_pre_tool_use(tmp_path: Path) -> None:
     text = body("BeforeTool", handler("before_tool()", "BeforeTool", "None"))
     assert registered(tmp_path, text, "{copilot: {}}") == {"copilot": [{"event": "postToolUse"}]}
@@ -383,7 +405,7 @@ def test_old_python_denies_only_what_the_hook_guards(tmp_path: Path, agent: str)
     text = DENY.replace("Hook, ", "Hook, Stop, ") + handler("stop()", "Stop", "None", "g")
     script = too_old(place(build(kit_project(tmp_path, text)), f"{agent}/demo.py", tmp_path))
     for stdin in (payload("ls"), b"{"):
-        assert "cannot run on this Python" in json.dumps(run(script, stdin))
+        assert "cannot start" in json.dumps(run(script, stdin))
     assert run(script, b'{"hook_event_name": "Stop"}') is None
 
 

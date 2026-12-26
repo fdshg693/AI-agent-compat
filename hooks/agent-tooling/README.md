@@ -8,8 +8,8 @@ AI-tool-specific input and output adapters.
 
 - `agent_tooling/core/` contains tool-independent path normalization, command
   parsing, and other side-effect-free helpers.
-- `agent_tooling/adapters/` contains Codex, Claude, Cursor, Antigravity,
-  GitHub Copilot, and Kilo event/payload adapters.
+- `agent_tooling/adapters/` contains the per-agent code of the hooks that do not
+  use `agent-hook-kit`.
 - `agent_tooling/sources/` holds the stateless context source collectors used
   by the context check: applicable `AGENTS.md` files and scoped Claude Rules.
 - `agent_tooling/checks/` holds the advisory coverage check that reads the
@@ -21,8 +21,8 @@ AI-tool-specific input and output adapters.
 `nested_agents_md` reads only `AGENTS.md` candidates. `scoped_rules` reads only
 `.claude/rules/**/*.md` files. `agent_sessions` reads no files: it registers
 run/end/CWD in the per-user session registry. `agent_mailbox` reads the global
-settings of the device and asks the agent-mailbox API what arrived. These are
-independent input contracts.
+settings of the device and asks the agent-mailbox API what arrived. `protect_generated` reads
+`.agents/protect-generated.json`. These are independent input contracts.
 
 ## Install From A Checkout
 

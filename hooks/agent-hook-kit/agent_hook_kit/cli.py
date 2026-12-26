@@ -168,7 +168,8 @@ def _run_once(args: argparse.Namespace, script: Path, payload: str) -> tuple[int
         shown = output
     print(f"payload: {payload.strip()}")
     print(f"exit code: {done.returncode}")
-    print(f"stdout: {shown.strip() or '(empty: no opinion)'}")
+    empty = "(empty: no opinion)" if done.returncode == 0 else "(empty: the hook crashed)"
+    print(f"stdout: {shown.strip() or empty}")
     print(f"stderr: {done.stderr.decode('utf-8', errors='replace').strip() or '(empty)'}")
     return done.returncode, output
 

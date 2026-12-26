@@ -30,7 +30,7 @@ from .kit_hooks import (
     load_agent,
     load_hook,
     registrations,
-    version_guard,
+    start_guard,
     wanted_events,
 )
 from .project import Project
@@ -127,7 +127,7 @@ def _kit_entry(
     hook = load_hook(project, spec)
     events = wanted_events(hook, agent, warnings)
     registered = registrations(hook, spec.agents[name], agent, events)
-    guard = version_guard(hook, agent, [r["event"] for r in registered], project.min_python)
+    guard = start_guard(hook, agent, [r["event"] for r in registered], project.min_python)
     entry = Entry(
         project.package.root / "__hook_entry__.py",
         text=entry_source(spec, hook, agent),

@@ -2,7 +2,7 @@
 
 AI コーディングツールのフックを、型付きの Python で 1 回書いて複数のツールで動かすための道具。ツールごとの JSON の読み書き、失敗時の扱い、1 ファイルへのビルドと登録の生成を引き受ける。できたフックの依存は標準ライブラリだけで、使う側にこのパッケージは要らない。
 
-**開発中（0.1）。** 対応は Claude Code・Codex・Cursor・GitHub Copilot・Antigravity・Kilo Code。どのツールも実機ではまだ確かめていない。
+**開発中（0.1）。** 対応は Claude Code・Codex・Cursor・GitHub Copilot・Antigravity・Kilo Code。実機で確かめたのは、`BeforeTool` の `Deny`（Claude Code・Copilot CLI）と `AddContext`（Claude Code）だけ。
 
 ## 始め方
 
@@ -24,6 +24,8 @@ agent-hook-kit run protect_generated --agent codex --write generated/a.py   # �
 ```python
 from __future__ import annotations
 
+from pathlib import Path
+
 from agent_hook_kit import BeforeTool, Deny, Hook
 
 hook = Hook("protect_generated", on_error="deny")
@@ -32,7 +34,7 @@ hook = Hook("protect_generated", on_error="deny")
 @hook.before_tool(tools=("write",))
 def protect(event: BeforeTool) -> Deny | None:
     for path in event.paths:
-        if path.certain and "/generated/" in path.path:
+        if "generated" in Path(path.path).parts:
             return Deny(f"{path.path} は生成物です。元のファイルを直してください")
     return None
 ```
@@ -55,7 +57,13 @@ def protect(event: BeforeTool) -> Deny | None:
 | `@hook.stop()`                    | `Stop`         | `continued`（前回の `Continue` で続いた応答か）・`last_message`                                  |
 | `@hook.native("claude", "Event")` | `NativeEvent`  | `name`。共通のイベントに無いものを、ツールの名前のまま受ける。応答は `NativeOutput`（生の JSON） |
 
-どのイベントにも `agent`・`session_id`・`cwd`・`subagent`（`yes` / `no` / `unknown`）・`subagent_id`・`raw` がある。`tools` は `read`・`write`・`shell`・`other` から選び、省くとすべてのツールが対象になる。
+どのイベントにも `agent`・`session_id`・`cwd`・`subagent`（`yes` / `no` / `unknown`）・`subagent_id`・`raw` がある。`tools` は `read`・`write`・`shell`・`other` から選び、省くとすべてのツールが対象になる。どのツール名が当たるかは、`agent-hook-kit snippet` が出す matcher で分かる。MCP のツールは、ファイルを書くものも `other` になる。
+
+`paths` の要素は `path`・`operation`（`read` / `write` / `delete`）・`certain` を持つ。
+
+- `path` は、`cwd` を基準にした絶対パス。`..` は畳んであり、シンボリックリンクは解決していない（`link/../a` のような書き方では、OS が開くファイルと違うことがある）。区切り文字は OS のもの。まだ無いファイルのこともある
+- パッチは、ファイルごとに 1 つずつになる。移動は、元の `delete` と先の `write`
+- `write` のツールだけを受ける関数では、`certain` は常に `True`
 
 応答の可否。× を返すと、送らずにエラーとして扱う（`on_error` に従う）。
 
@@ -83,10 +91,10 @@ def protect(event: BeforeTool) -> Deny | None:
   | Claude Code     | 実行の前       | ツールの結果の横（次のモデル呼び出し）             |
   | Codex           | 実行の前       | 次のモデル呼び出し。結果との前後は未確認           |
   | Cursor・Copilot | **実行の後**   | ツールの結果の直後。拒否・失敗した呼び出しには無い |
+  | Kilo Code       | **実行の後**   | ツールの結果の末尾。拒否・失敗した呼び出しには無い |
   | Antigravity     | 実行の前       | 次のモデル呼び出しの直前。ファイルに貯めて渡す     |
-  | Kilo Code       | 実行の前       | ツールの結果の末尾。失敗した呼び出しには無い       |
 
-- **Cursor と Copilot では、拒否も確認もしない `before_tool` の関数は、実行の後（`postToolUse`）に動く。** 関数を分けるかどうかは戻り値の注釈で決まる。`Deny`（または `Ask`）と `AddContext` の両方を返す関数はビルドエラーになるので、2 つに分ける。注釈が `None` だけの関数も後に動くが、`on_error="deny"` のフックでは前に動く。
+- **Cursor・Copilot・Kilo Code では、拒否も確認もしない `before_tool` の関数は、実行の後（`postToolUse`・`tool.execute.after`）に動く。** 関数を分けるかどうかは戻り値の注釈で決まる。`Deny`（または `Ask`）と `AddContext` の両方を返す関数はビルドエラーになるので、2 つに分ける。注釈が `None` だけの関数も後に動くが、`on_error="deny"` のフックでは前に動く。
 - **Copilot の `preToolUse` は、フックの起動に失敗しただけで操作を止める**（`python3` が無いなど）。`Deny` か `Ask` を注釈に書いた関数か、`on_error="deny"` があるときだけ登録される。
 - **Copilot の `Ask` は、cloud agent と autopilot では拒否になる。**
 - **`Continue` には上限がある。** Cursor は既定で 5 回、Copilot は連続 8 回。Antigravity の `Stop` は裏の処理が残っていても動く（`fullyIdle` で見分ける）。
@@ -145,7 +153,7 @@ agents: # 作るツール
 ### エラーになるもの
 
 - 応答の表で × の応答を、戻り値の注釈に書いた。注釈が無い
-- Cursor・Copilot で、1 つの関数が `Deny`（`Ask`）と `AddContext` の両方を返す
+- Cursor・Copilot・Kilo Code で、1 つの関数が `Deny`（`Ask`）と `AddContext` の両方を返す
 - Antigravity で文脈を足すのに、`registrations` に `PreInvocation` が無い
 - `on_error="deny"` なのに、拒否できるイベントで呼ばれない。どのイベントでも呼ばれない
 - 1 ファイルにまとめると壊れる書き方。`from pkg import module` のようにモジュールを import せず、使う名前を import する。別のモジュールと同じトップレベルの名前を付けない
@@ -160,7 +168,7 @@ agents: # 作るツール
 | `"pass"`（既定） | 素通しにする                                                 |
 | `"deny"`         | ツールの実行前とプロンプト送信なら拒否し、ほかは素通しにする |
 
-**`"deny"` でも、時間切れと、起動前の失敗は防げない**（`python3` が無い、フックのファイルが無いなど）。Python が `min_python` より古いときは、ビルドが入れた判定が `on_error` に従って終わらせる。どれもフックの中のコードが動く前か、止められた後に起きる。例外は Kilo Code で、プラグインが呼び出しの失敗と時間切れ（15 秒）に気づけるので、これらも拒否する。
+**`"deny"` でも、時間切れと、起動前の失敗は防げない**（`python3` が無い、フックのファイルが無いなど）。どれもフックの中のコードが動く前か、止められた後に起きる。Python が `min_python` より古いときと、読み込みの途中の例外（モジュールの直下の `X = str | None` は、3.9 で例外になる）は、ビルドが入れた判定が `on_error` に従って終わらせる。ビルドはこの種の例外を見つけられないので、`agent-hook-kit run <id> --agent <agent> --write a.py --python /usr/bin/python3` のように、古い Python でも一度動かす。例外は Kilo Code で、プラグインが呼び出しの失敗と時間切れ（15 秒）に気づけるので、これらも拒否する。
 
 - 知らないイベントは、`"deny"` でも素通しにする。
 - 「判断しない」は無出力。Antigravity だけは毎回 JSON を返す（`PreToolUse` は `{"decision": "allow"}`。普段の確認は残る）。
@@ -170,18 +178,27 @@ agents: # 作るツール
 ## テスト
 
 ```python
+from agent_hook_kit.codex import CODEX
 from agent_hook_kit.testing import HookTester
+
+from agent_hooks.hooks.protect_generated.body import hook
 
 
 def test_generated_files_are_protected(tmp_path):
     tester = HookTester(hook, CODEX, cwd=tmp_path)
-    call = tester.samples.write("generated/a.py", "x")
-    assert tester.before(call).deny_reason
+    result = tester.before(tester.samples.write("generated/a.py", "x"))
+    assert result.deny_reason
+    assert result.error is None
 ```
 
-`HookTester` は、ツールが実際に送る形のペイロードを作ってフックに渡し、出力の JSON から `deny_reason`・`ask_reason`・`context`・`continue_reason` を読み取る。どれも無いことは `no_opinion` で確かめる（`output is None` は Antigravity で成り立たない）。`before` は、文脈が後から届くツールでは、その段階まで続けて送る。ほかに `after`・`prompt`・`session_start`・`session_end`・`stop` と、生のペイロードを送る `send` がある。関数の中の例外はテストに届かないので、`capsys` で標準エラーを見る。
+`HookTester` は、ツールが実際に送る形のペイロードを作ってフックに渡し、出力の JSON から `deny_reason`・`ask_reason`・`context`・`continue_reason` を読み取る。どれも無いことは `no_opinion` で確かめる（`output is None` は Antigravity で成り立たない）。`before` は、文脈が後から届くツールでは、その段階まで続けて送る。ほかに `after`・`prompt`・`session_start`・`session_end`・`stop` と、生のペイロードを送る `send` がある。
 
-ツールのペイロードの形は公式文書と公開ソースに基づく。実機ではまだ確かめていない。Kilo Code では Python の側だけを試すので、プラグインは実際に読み込んで確かめる。
+- 関数の中の例外はテストに届かず、`error` に入る。`on_error="deny"` のフックは、壊れていても `deny_reason` が付くので、`error` も確かめる。
+- `tester.samples` は、そのツールの名前と引数で呼び出しを作る（`read`・`write`・`edit`・`shell`）。Codex には `read` が無く、`ValueError` になる。ほかの呼び出しは `ToolCall(<ツール名>, <引数>)` で作る（`agent_hook_kit.testing` から import する）。
+- ツールの定数は `agent_hook_kit.<ツール>` にある（`CLAUDE`・`CODEX`・`CURSOR`・`COPILOT`・`ANTIGRAVITY`・`KILO`）。
+- リポジトリの直下で `python -m pytest` を実行する。`pytest` だけでは、フックのパッケージを import できない。
+
+ツールのペイロードの形は公式文書と公開ソースに基づき、実機で確かめたのは一部だけ（冒頭）。Kilo Code では Python の側だけを試すので、プラグインは実際に読み込んで確かめる。
 
 ## 開発
 

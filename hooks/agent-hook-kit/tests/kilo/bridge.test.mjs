@@ -57,6 +57,13 @@ test("context from before and after ends up in the result", async () => {
   assert.deepEqual([name, after.tool_response], ["AfterTool", "done"]);
 });
 
+test("a function that adds context does not run for a call that never finishes", async () => {
+  const { hooks } = await load(OPEN);
+  const input = { tool: "bash", sessionID: "root", callID: "c1" };
+  await hooks["tool.execute.before"](input, { args: { command: "ls" } });
+  assert.deepEqual(await seen(), []);
+});
+
 test("an MCP result gets a content part", async () => {
   const { hooks } = await load(OPEN);
   const output = { content: [{ type: "text", text: "done" }] };

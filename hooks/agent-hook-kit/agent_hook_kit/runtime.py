@@ -146,13 +146,20 @@ def _ahk_deny_on_error(
 
 
 def _ahk_process(
-    hook: Hook, agent: Agent, text: str, late: typing.AbstractSet[int] = frozenset()
+    hook: Hook,
+    agent: Agent,
+    text: str,
+    late: typing.AbstractSet[int] = frozenset(),
+    problems: list[str] | None = None,
 ) -> str | None:
-    """Payload text in, output JSON (or None for no output) out. Never raises."""
+    """Payload text in, output JSON (or None for no output) out. Never raises.
+
+    What went wrong is added to ``problems``, for the test helper.
+    """
     record: dict[str, object] = {"agent": agent.name}
     event: Event | None = None
     name: str | None = None
-    problems: list[str] = []
+    problems = [] if problems is None else problems
     output: str | None = None
     try:
         raw = json.loads(text)

@@ -3,6 +3,7 @@
 # here: the installer builds them from the install location.
 id: nested_agents_md
 description: ネイティブ discovery が拾わないネスト AGENTS.md を、触ったパスの祖先から注入する
+module: agent_tooling.hooks.scenarios.nested_agents_md.body
 distributable: true
 agents:
   claude:

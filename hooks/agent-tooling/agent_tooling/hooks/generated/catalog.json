@@ -617,6 +617,121 @@
       }
     },
     {
+      "id": "protect_generated",
+      "description": ".agents/protect-generated.json に書いた生成物への直接編集を拒否し、直すソースと再生成のコマンドを案内する",
+      "distributable": true,
+      "requiresTools": [],
+      "agents": {
+        "claude": {
+          "runner": "python",
+          "main": "protect_generated.py",
+          "files": [
+            {
+              "path": "claude/protect_generated.py",
+              "installPath": "protect_generated.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "PreToolUse",
+              "matcher": "^(Write|Edit|NotebookEdit)$"
+            }
+          ]
+        },
+        "codex": {
+          "runner": "python",
+          "main": "protect_generated.py",
+          "files": [
+            {
+              "path": "codex/protect_generated.py",
+              "installPath": "protect_generated.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "PreToolUse",
+              "matcher": "^(apply_patch)$"
+            }
+          ]
+        },
+        "cursor": {
+          "runner": "python",
+          "main": "protect_generated.py",
+          "files": [
+            {
+              "path": "cursor/protect_generated.py",
+              "installPath": "protect_generated.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "preToolUse",
+              "matcher": "^(Write|StrReplace|Delete|ApplyPatch)$"
+            }
+          ]
+        },
+        "antigravity": {
+          "runner": "python",
+          "main": "protect_generated.py",
+          "files": [
+            {
+              "path": "antigravity/protect_generated.py",
+              "installPath": "protect_generated.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "PreToolUse",
+              "matcher": "^(write_file|write_to_file|edit_file|replace_file_content|multi_replace_file_content)$"
+            }
+          ]
+        },
+        "copilot": {
+          "runner": "python",
+          "main": "protect_generated.py",
+          "files": [
+            {
+              "path": "copilot/protect_generated.py",
+              "installPath": "protect_generated.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "preToolUse",
+              "matcher": "^(create|edit|str_replace_editor|apply_patch)$"
+            }
+          ]
+        },
+        "kilo": {
+          "runner": "python",
+          "main": "protect_generated.ts",
+          "files": [
+            {
+              "path": "kilo/protect_generated.py",
+              "installPath": "protect_generated.py"
+            },
+            {
+              "path": "kilo/protect_generated.ts",
+              "installPath": "protect_generated.ts"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": []
+        }
+      }
+    },
+    {
       "id": "recommend_skills",
       "description": "プロンプト送信ごとに config の roots 配下の SKILL.md を aim_cli で関連度判定し、関連しそうなスキルを提示する",
       "distributable": false,

@@ -20,7 +20,8 @@ class ToolCall:
 class HookResult:
     """What the agent would do, read back from the output JSON.
 
-    A handler's exception does not reach the test; look at stderr (``capsys``) for it.
+    ``error`` says that the hook failed. Check it: with ``on_error="deny"`` a hook that crashes
+    also has a ``deny_reason``.
     """
 
     output: dict[str, typing.Any] | None
@@ -30,6 +31,7 @@ class HookResult:
     context: str | None = None
     # Why the agent keeps working, or None when it stops.
     continue_reason: str | None = None
+    error: str | None = None
 
     @property
     def no_opinion(self) -> bool:

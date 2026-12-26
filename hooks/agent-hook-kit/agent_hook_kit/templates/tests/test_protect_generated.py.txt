@@ -14,5 +14,8 @@ from PACKAGE.hooks.protect_generated.body import hook
 @pytest.mark.parametrize("agent", [CLAUDE, CODEX], ids=lambda agent: agent.name)
 def test_generated_files_are_protected(agent: Agent, tmp_path: Path) -> None:
     tester = HookTester(hook, agent, cwd=tmp_path)
-    assert tester.before(tester.samples.write("generated/a.py", "x")).deny_reason
+    result = tester.before(tester.samples.write("generated/a.py", "x"))
+    assert result.deny_reason
+    # With on_error="deny" a hook that crashes denies too.
+    assert result.error is None
     assert tester.before(tester.samples.write("src/a.py", "x")).deny_reason is None

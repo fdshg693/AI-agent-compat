@@ -7,7 +7,6 @@ from agent_tooling.core.discovery import ancestor_chain
 from .cache import load_cache, save_cache
 
 CANDIDATE_NAMES = ("AGENTS.override.md", "AGENTS.md")
-DEFAULT_PATH_KEYS = ("file_path", "path")
 
 
 def path_to_touched_dir(raw_path, cwd):
@@ -18,29 +17,6 @@ def path_to_touched_dir(raw_path, cwd):
     if os.path.isdir(abs_path):
         return abs_path
     return os.path.dirname(abs_path)
-
-
-def extract_generic_path_dirs(tool_input, cwd, keys=DEFAULT_PATH_KEYS):
-    dirs = set()
-    if not isinstance(tool_input, dict):
-        return dirs
-    for key in keys:
-        value = tool_input.get(key)
-        if isinstance(value, str) and value:
-            abs_path = value if os.path.isabs(value) else os.path.join(cwd, value)
-            dirs.add(os.path.dirname(os.path.normpath(abs_path)))
-    return dirs
-
-
-def extract_path_dirs(tool_input, cwd, keys=DEFAULT_PATH_KEYS):
-    dirs = set()
-    if not isinstance(tool_input, dict):
-        return dirs
-    for key in keys:
-        touched = path_to_touched_dir(tool_input.get(key), cwd)
-        if touched:
-            dirs.add(touched)
-    return dirs
 
 
 def collect_nested_agents_md(

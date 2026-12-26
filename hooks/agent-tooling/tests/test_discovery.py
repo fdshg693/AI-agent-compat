@@ -5,13 +5,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from agent_tooling.core.bash import extract_bash_dirs
+from agent_tooling.core.bash import extract_bash_paths
 from agent_tooling.hooks.common.cache import load_cache
 from agent_tooling.core.discovery import ancestor_chain, find_repo_root
-from agent_tooling.hooks.common.discovery import (
-    collect_nested_agents_md,
-    extract_generic_path_dirs,
-)
+from agent_tooling.hooks.common.discovery import collect_nested_agents_md, path_to_touched_dir
 from agent_tooling.core.paths import split_subcommands, tokenize
 
 
@@ -52,40 +49,28 @@ def test_tokenize_and_split_subcommands():
     assert parts == ["cd pkg", "cat AGENTS.md"]
 
 
-def test_extract_bash_dirs_cat_and_cd_chain(tmp_path: Path):
-    repo = make_repo(
-        tmp_path,
-        {
-            "pkg/AGENTS.md": "nested",
-            "pkg/file.py": "print(1)\n",
-        },
-    )
-    cwd = str(repo)
-    dirs = extract_bash_dirs("cd pkg && cat file.py", cwd)
-    assert os.path.normcase(os.path.normpath(str(repo / "pkg"))) in {
-        os.path.normcase(os.path.normpath(d)) for d in dirs
-    }
+def test_extract_bash_paths_cat_and_cd_chain(tmp_path: Path):
+    repo = make_repo(tmp_path, {"pkg/file.py": "print(1)\n"})
+    paths = extract_bash_paths("cd pkg && cat file.py", str(repo))
+    assert paths == {str(repo / "pkg" / "file.py")}
 
 
-def test_extract_bash_dirs_rg_skips_pattern(tmp_path: Path):
+def test_extract_bash_paths_rg_skips_pattern(tmp_path: Path):
     repo = make_repo(tmp_path, {"pkg/file.py": "x"})
-    dirs = extract_bash_dirs("rg nested-pattern pkg/file.py", str(repo))
-    assert os.path.normcase(os.path.normpath(str(repo / "pkg"))) in {
-        os.path.normcase(os.path.normpath(d)) for d in dirs
-    }
+    paths = extract_bash_paths("rg nested-pattern pkg/file.py", str(repo))
+    assert paths == {str(repo / "pkg" / "file.py")}
 
 
-def test_extract_bash_dirs_ignores_missing_paths(tmp_path: Path):
+def test_extract_bash_paths_ignores_missing_paths(tmp_path: Path):
     repo = make_repo(tmp_path, {"pkg/file.py": "x"})
-    assert extract_bash_dirs("cat no-such-file.txt", str(repo)) == set()
+    assert extract_bash_paths("cat no-such-file.txt", str(repo)) == set()
 
 
-def test_extract_generic_path_dirs_uses_dirname(tmp_path: Path):
+def test_path_to_touched_dir(tmp_path: Path):
     repo = make_repo(tmp_path, {"pkg/file.py": "x"})
-    dirs = extract_generic_path_dirs({"file_path": "pkg/file.py"}, str(repo))
-    assert os.path.normcase(os.path.normpath(str(repo / "pkg"))) in {
-        os.path.normcase(os.path.normpath(d)) for d in dirs
-    }
+    assert path_to_touched_dir("pkg/file.py", str(repo)) == str(repo / "pkg")
+    assert path_to_touched_dir("pkg", str(repo)) == str(repo / "pkg")
+    assert path_to_touched_dir("", str(repo)) is None
 
 
 def test_collect_prefers_override_and_skips_covered(tmp_path: Path):

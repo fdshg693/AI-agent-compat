@@ -44,13 +44,13 @@
 
 癖は `Agent` のデータとして書き、実行部とビルドにツール名の分岐を足さない。
 
-| 癖                                                   | 書く場所                                                               |
-| ---------------------------------------------------- | ---------------------------------------------------------------------- |
-| 実行の前に文脈を足せず、後のイベントで足す           | `late_events`（Cursor・Copilot）。どの関数を後に回すかは `declared.py` |
-| 文脈を貯めて、別のイベントで渡す                     | `relay`・`relay_events`（Antigravity）                                 |
-| 「判断しない」でも JSON が要る                       | `silence`（Antigravity）                                               |
-| `native` の応答を受け取れない                        | `native_output=False`（Kilo）                                          |
-| ツール名、引数のキー、省ける引数、パッチを渡すツール | `adapter.py` の `_ahk_ToolTable`                                       |
+| 癖                                                   | 書く場所                                                                     |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 実行の前に文脈を足せず、後のイベントで足す           | `late_events`（Cursor・Copilot・Kilo）。どの関数を後に回すかは `declared.py` |
+| 文脈を貯めて、別のイベントで渡す                     | `relay`・`relay_events`（Antigravity）                                       |
+| 「判断しない」でも JSON が要る                       | `silence`（Antigravity）                                                     |
+| `native` の応答を受け取れない                        | `native_output=False`（Kilo）                                                |
+| ツール名、引数のキー、省ける引数、パッチを渡すツール | `adapter.py` の `_ahk_ToolTable`                                             |
 
 - 後に回す関数の位置は、ビルドが入口の `run_hook(..., late=...)` に書く。Python 3.9 は `Deny | None` の注釈を評価できないので、実行時には決められない。
 - Kilo の JSON は `bridge.ts` と `kilo/adapter.py` の間だけの約束。片方を変えたら両方を直す。`bridge.ts` は、拒否の throw を try の中に入れない。Python を同期で呼ばない。
@@ -58,7 +58,7 @@
 ### ツールを足す手順
 
 1. `<agent>/` に `adapter.py`・`payloads.py`・`__init__.py` を書く
-2. `build/kit_hooks.py` の `KIT_AGENTS` に足す。ペイロードに `hook_event_name` が無ければ `_GUARD_EVENT` にも足す（古い Python の判定が使う）
+2. `build/kit_hooks.py` の `KIT_AGENTS` に足す。ペイロードに `hook_event_name` が無ければ `_GUARD_EVENT` にも足す（起動の判定が使う）
 3. `build/hook_specs.py` の `AGENTS`・`REGISTRATION_KEYS`、`cli.py` の `REGISTRATION`・`_command`・`_document` に足す。配置と登録は `skill-tools` が行うので、そちらの対応が先に要る
 4. `testing/samples.py` にペイロードの見本と、出力の読み方を書く
 5. `tests/test_shared_hook.py`・`test_readme.py`・`test_kit_hooks.py` の一覧に足し、README の表と「ツールごとの違い」を書く
@@ -69,7 +69,7 @@
 
 - **フックの一覧は `hook.yaml` の `agents` だけ。** `module` があれば、その `hook` をツールごとの入口につなぐ。無ければ `<adapters>/<agent>/<id>.py` を入口にする（Kilo は隣の `.ts` も要る）。`module` のフックの `.ts` は、`build/kilo_bridge.py` が `kilo/bridge.ts` から作る。カタログの `registrations` は空のままで、イベントと対象のツールは `.ts` に書く。
 - **`catalog.json` と `sourcemap.json` の形は `skill-tools` との契約。** 変えるなら `schemaVersion` を上げる。版を上げると、入れ済みの古い `skill-tools` では読めなくなる。
-- **成果物の先頭**は、shebang、（あれば）PEP 723 のブロック、docstring、生成物の印、`__future__` の順。Claude Code 用には Copilot CLI の判定が入る（`COPILOT_CLI=1` で `CLAUDECODE` が無ければ、何もせずに終わる）。`module` のフックには、その次に Cursor の判定（Claude Code 用だけ。`CURSOR_VERSION` があり `CLAUDECODE` が無ければ終わる）と、Python の版の判定が入る。
+- **成果物の先頭**は、shebang、（あれば）PEP 723 のブロック、docstring、生成物の印、`__future__` の順。Claude Code 用には Copilot CLI の判定が入る（`COPILOT_CLI=1` で `CLAUDECODE` が無ければ、何もせずに終わる）。`module` のフックには、その次に Cursor の判定（Claude Code 用だけ。`CURSOR_VERSION` があり `CLAUDECODE` が無ければ終わる）と、起動の判定（古い Python と、読み込み中の例外を `on_error` に従って終わらせる）が入る。
 - **1 つの名前空間に平らにするので、次はエラーにする。** 黙って壊れる書き方を見つけたら、直すよりも先にここへ足す。
   - 別のモジュールと重なるトップレベルの名前と、束縛の違う import（`import datetime` と `from datetime import datetime`）
   - モジュールそのものの import（`import pkg.mod`・`from pkg import mod`）、`*`、関数やブロックの中のパッケージの import

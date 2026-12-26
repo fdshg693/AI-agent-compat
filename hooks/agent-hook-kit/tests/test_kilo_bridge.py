@@ -44,10 +44,13 @@ def prompt(event: PromptSubmit) -> AddContext | None:
 
 
 @hook.before_tool(tools=("shell",))
-def before(event: BeforeTool) -> Deny | AddContext | None:
+def guard(event: BeforeTool) -> Deny | None:
+    return Deny("no \\u65e5\\u672c") if event.command == "rm" else None
+
+
+@hook.before_tool(tools=("shell",))
+def before(event: BeforeTool) -> AddContext | None:
     note(event)
-    if event.command == "rm":
-        return Deny("no \\u65e5\\u672c")
     return AddContext("before") if event.command == "ls" else None
 
 

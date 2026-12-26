@@ -33,7 +33,7 @@ def _files(root):
 
 
 def test_every_claude_hook_is_covered():
-    assert len(CLAUDE_HOOK_IDS) == 17
+    assert len(CLAUDE_HOOK_IDS) == 18
 
 
 @pytest.mark.parametrize("hook_id", CLAUDE_HOOK_IDS)

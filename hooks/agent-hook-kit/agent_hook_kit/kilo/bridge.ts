@@ -23,8 +23,6 @@ const CONFIG: {
 
 const TIMEOUT_MS = 15_000;
 const SESSION_TIMEOUT_MS = 3_000;
-// Context of calls that never finish must not pile up.
-const MAX_PENDING = 200;
 
 const wants = (event: string, tool?: unknown): boolean => {
   if (!Object.hasOwn(CONFIG.events, event)) return false;
@@ -110,8 +108,6 @@ const bridge: Plugin = async ({ client, directory, worktree }) => {
   const fallback = directory || worktree || process.cwd();
   const sessions = new Map<string, { cwd: string; parent_id: string | null }>();
   const greeted = new Set<string>();
-  // Context from before a tool call, for its result.
-  const pending = new Map<string, string[]>();
   let queue: Promise<unknown> = Promise.resolve();
 
   // The fields every payload has. parent_id is missing when the session cannot be read.
@@ -155,30 +151,22 @@ const bridge: Plugin = async ({ client, directory, worktree }) => {
         throw new Error(`Blocked because the hook '${CONFIG.id}' did not run.`);
       }
       if (typeof answer?.deny === "string") throw new Error(answer.deny);
-      const texts = contextOf(answer);
-      if (!texts.length) return;
-      pending.set(`${sessionID}:${callID}`, texts);
-      if (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value as string);
     },
 
     "tool.execute.after": async (input, output) => {
       // A throw here would turn a finished call into an error.
       try {
         const { tool, sessionID, callID, args } = input as any;
-        const key = `${sessionID}:${callID}`;
-        const texts = [...(pending.get(key) ?? [])];
-        pending.delete(key);
-        if (wants("tool.execute.after", tool)) {
-          const result = output as any;
-          const answer = await ask({
-            ...(await describe("tool.execute.after", sessionID)),
-            tool_name: tool,
-            tool_input: args ?? result.args ?? {},
-            tool_use_id: callID,
-            tool_response: Array.isArray(result.content) ? result.content : result.output,
-          });
-          texts.push(...contextOf(answer));
-        }
+        if (!wants("tool.execute.after", tool)) return;
+        const result = output as any;
+        const answer = await ask({
+          ...(await describe("tool.execute.after", sessionID)),
+          tool_name: tool,
+          tool_input: args ?? result.args ?? {},
+          tool_use_id: callID,
+          tool_response: Array.isArray(result.content) ? result.content : result.output,
+        });
+        const texts = contextOf(answer);
         if (texts.length) appendToResult(output, texts);
       } catch {
         // The tool has already run.

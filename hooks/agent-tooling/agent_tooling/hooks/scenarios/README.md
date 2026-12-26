@@ -13,7 +13,12 @@ or `stop_alert` are scenarios too, but their directory holds only
 `hook.yaml` and optional seed templates (e.g. `inject_env_vars.yaml`): the
 behavior lives entirely in `adapters/claude/<id>.py`.
 
-Each scenario definition (the Python-backed scenarios above) declares:
+A scenario whose `hook.yaml` has a `module` is written with `agent-hook-kit`: its
+`body.py` is the whole hook for every agent, and `adapters/` has nothing for it.
+`nested_agents_md/` (what each agent loads by itself is in `SETTINGS`) and
+`protect_generated/` are written this way.
+
+Each `definition.py` declares:
 
 - `SCENARIO_ID`: stable identifier used by the common model.
 - `RULES_DIRECTORY`: repository-relative Claude Rule root.

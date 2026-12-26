@@ -58,6 +58,7 @@ def _ahk_kilo_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
         "raw": raw,
     }
     event: Event | None = None
+    late: BeforeTool | None = None
     problems: tuple[str, ...] = ()
     if name == "session.first_message":
         event = SessionStart(**base, source=None)
@@ -73,9 +74,11 @@ def _ahk_kilo_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
             raw.get("tool_use_id"),
             base["cwd"],
         )
+        call = BeforeTool(**base, **fields)
         if name == "tool.execute.before":
-            event = BeforeTool(**base, **fields)
+            event = call
         else:
+            late = call
             # Kilo calls no hook for a failed tool, but a command that failed is a success to it.
             event = AfterTool(
                 **base,
@@ -86,7 +89,7 @@ def _ahk_kilo_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
             )
     elif name == "session.status.idle":
         event = Stop(**base, continued=False, last_message=None)
-    return _ahk_Parsed(NativeEvent(**base, name=name), event, problems)
+    return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, late)
 
 
 def _ahk_kilo_render(event_name: str, decision: _ahk_Decision) -> dict[str, typing.Any]:
@@ -124,5 +127,8 @@ KILO = Agent(
     output_keys={},
     parse=_ahk_kilo_parse,
     render=_ahk_kilo_render,
+    # Kilo drops what a plugin says before a tool, and calls nothing after one that failed.
+    # Running late, a function never takes context for delivered that was not.
+    late_events=("tool.execute.after",),
     native_output=False,
 )

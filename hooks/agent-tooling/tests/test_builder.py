@@ -12,7 +12,6 @@ from agent_hook_kit.build import build, check, load_project
 from agent_hook_kit.build.builder import CATALOG, SOURCEMAP, project_packages
 from agent_hook_kit.build.hook_specs import load_hook_specs
 from agent_hook_kit.build.inliner import check_contract
-from agent_tooling.core.bash import extract_bash_dirs
 from agent_tooling.core.discovery import ancestor_chain, find_repo_root
 from agent_tooling.hooks.scenarios.nested_agents_md.discovery import collect_nested_agents_md
 
@@ -55,7 +54,7 @@ def _load(name: str, path: Path):
 
 def test_every_hook_is_listed():
     names = {f"{agent}:{hook_id}" for agent, hook_id in HOOKS}
-    assert len(HOOKS) == 38
+    assert len(HOOKS) == 44
     assert names == {
         "codex:nested_agents_md",
         "claude:nested_agents_md",
@@ -83,6 +82,10 @@ def test_every_hook_is_listed():
         "copilot:agent_sessions",
         "kilo:agent_sessions",
         "kilo:stop_alert",
+        *(
+            f"{agent}:protect_generated"
+            for agent in ("claude", "codex", "cursor", "antigravity", "copilot", "kilo")
+        ),
         *(f"claude:{hook_id}" for hook_id in CLAUDE_ONLY_HOOKS),
     }
 
@@ -120,11 +123,6 @@ def test_complete_discovery_matches_source(tmp_path: Path):
     (pkg / "file.py").write_text("x\n", encoding="utf-8")
     (pkg / "AGENTS.md").write_text("nested-body", encoding="utf-8")
     cwd = str(repo)
-    command = "cat pkg/file.py"
-
-    src_dirs = extract_bash_dirs(command, cwd)
-    complete_dirs = complete.extract_bash_dirs(command, cwd)
-    assert {os_norm(d) for d in src_dirs} == {os_norm(d) for d in complete_dirs}
 
     root = find_repo_root(cwd)
     assert complete.find_repo_root(cwd) == root
