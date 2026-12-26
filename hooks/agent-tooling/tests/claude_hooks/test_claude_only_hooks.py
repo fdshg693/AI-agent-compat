@@ -46,7 +46,8 @@ def test_generated_hook_writes_debug_log_next_to_itself(install_hook, tmp_path):
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     result = hook_.run(
-        {"tool_name": "Bash"}, env={"HOOK_LOG": "true", "CLAUDE_PROJECT_DIR": str(elsewhere)}
+        {"hook_event_name": "PreToolUse", "tool_name": "Grep", "tool_input": {}},
+        env={"HOOK_LOG": "true", "CLAUDE_PROJECT_DIR": str(elsewhere)},
     )
     assert result.returncode == 0
     logs = list((hook_.hooks_dir / "logs" / "block_large_read").glob("*.log"))
@@ -60,20 +61,30 @@ def test_generated_hook_writes_debug_log_next_to_itself(install_hook, tmp_path):
 # ---------------------------------------------------------------------------
 
 
+def _read(path):
+    return {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Read",
+        "tool_input": {"file_path": str(path)},
+    }
+
+
 def test_block_large_read_blocks_over_threshold(install_hook):
     hook_ = install_hook("block_large_read")
     big = hook_.project / "big.txt"
     big.write_text("x" * 100 + "\n" * 1 + ("y" * 100 + "\n") * 30, encoding="utf-8")
-    result = hook_.run({"tool_name": "Read", "tool_input": {"file_path": str(big)}})
-    assert result.returncode == 2
-    assert "サブエージェント" in result.stderr
+    result = hook_.run(_read(big))
+    assert result.returncode == 0
+    output = json.loads(result.stdout)["hookSpecificOutput"]
+    assert output["permissionDecision"] == "deny"
+    assert "サブエージェント" in output["permissionDecisionReason"]
 
 
 def test_block_large_read_passes_small_file(install_hook):
     hook_ = install_hook("block_large_read")
     small = hook_.project / "small.txt"
     small.write_text("hello\n", encoding="utf-8")
-    result = hook_.run({"tool_name": "Read", "tool_input": {"file_path": str(small)}})
+    result = hook_.run(_read(small))
     assert result.returncode == 0
     assert result.stdout == ""
 
@@ -139,6 +150,7 @@ def test_long_run_pair_share_state_and_log(install_hook, tmp_path):
 
 def _expansion(args, session_id="sess-1", **extra):
     return {
+        "hook_event_name": "UserPromptExpansion",
         "command_name": "task-tracker",
         "expansion_type": "slash_command",
         "command_args": args,

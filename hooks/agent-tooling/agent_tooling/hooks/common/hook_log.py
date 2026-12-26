@@ -5,10 +5,8 @@ invocation -- it is unrelated to whether the hook itself runs at all (that
 is decided by whether it is registered, i.e. installed with
 `skill-tools hooks install`).
 
-Each hook script defines its own top-level `ENABLE_HOOK_LOG` boolean to
-switch its debug log on/off. If the `.env` next to the installed hook (or the
-process environment) defines `HOOK_LOG`, that value wins over the script's
-default.
+The log is off unless `HOOK_LOG` is true in the process environment or in the
+`.env` next to the installed hook. `debug_log()` is the usual way to write it.
 
 `resolve_bool_flag()` is the same true/false-from-`.env` resolution, but for
 any key -- other hook scripts use it for their own `.env`-managed toggles
@@ -27,6 +25,7 @@ import json
 import os
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime
 
 from .dotenv import load_dotenv_value
@@ -94,3 +93,14 @@ def write_log(script_name, record):
             json.dump(record, f, ensure_ascii=False, indent=2, default=str)
     except Exception:
         pass
+
+
+@contextmanager
+def debug_log(script_name):
+    """Yield a dict for the hook to fill; write it on the way out if the log is on."""
+    record = {}
+    try:
+        yield record
+    finally:
+        if is_log_enabled(False):
+            write_log(script_name, record)

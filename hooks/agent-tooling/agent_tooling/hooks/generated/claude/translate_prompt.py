@@ -31,6 +31,7 @@ from pathlib import Path
 import json
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime
 import sys
 import shutil
@@ -206,6 +207,17 @@ def write_log(script_name, record):
             json.dump(record, f, ensure_ascii=False, indent=2, default=str)
     except Exception:
         pass
+
+
+@contextmanager
+def debug_log(script_name):
+    """Yield a dict for the hook to fill; write it on the way out if the log is on."""
+    record = {}
+    try:
+        yield record
+    finally:
+        if is_log_enabled(False):
+            write_log(script_name, record)
 
 
 # --- inlined from adapters/claude/common/runtime.py ---
