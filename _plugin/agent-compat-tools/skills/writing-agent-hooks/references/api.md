@@ -37,7 +37,13 @@ agent-hook-kit 0.1.0 の内容。細かい違いと設定のキーの正本は [
 | `BeforeTool` → `AddContext`   | ○      | ○     | ○      | ○       | ○           | ○    |
 | `AfterTool` → `AddContext`    | ○      | ○     | ○      | ○       | ×           | ○    |
 | `Stop` → `Continue`           | ○      | ○     | ○      | ○       | ○           | ×    |
+| `SessionStart` → `TellUser`   | ○      | ○     | ×      | ×       | ×           | ×    |
+| `PromptSubmit` → `TellUser`   | ○      | ○     | ×      | ×       | ×           | ×    |
+| `BeforeTool` → `TellUser`     | ○      | ○     | ×      | ×       | ×           | ×    |
+| `AfterTool` → `TellUser`      | ○      | ○     | ×      | ×       | ×           | ×    |
+| `Stop` → `TellUser`           | ○      | ○     | ×      | ×       | ×           | ×    |
 
+- `TellUser`（ユーザーにだけ見せる文）は 0.1.0 には無い。次の版から使える。
 - `SessionEnd` は Antigravity と Kilo Code に、`PromptSubmit` は Antigravity に無い。関数は呼ばれず、ビルドが警告する。
 - `BeforeTool` の `AddContext` は、その操作の前には届かない。先に読ませたいことは `Deny` の理由か `SessionStart` で渡す。
 - `Ask`（ユーザーに確認）は、Codex・Cursor・Kilo Code を含めるなら使えない。`Deny` にして、理由に代わりの手順を書く。

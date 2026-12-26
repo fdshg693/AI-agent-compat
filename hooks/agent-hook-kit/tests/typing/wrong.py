@@ -11,6 +11,7 @@ from agent_hook_kit import (
     Deny,
     Hook,
     PromptSubmit,
+    Question,
     SessionStart,
     Stop,
 )
@@ -80,3 +81,8 @@ def wrong_agent(event: Stop) -> None:
 @hook.after_tool()  # E: type-var
 def wrong_in_tuple(event: AfterTool) -> tuple[AddContext, Deny]:
     return AddContext("x"), Deny("y")
+
+
+@hook.question()  # E: type-var
+def answers(event: Question) -> Deny | None:
+    return None

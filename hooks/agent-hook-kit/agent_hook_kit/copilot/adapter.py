@@ -15,14 +15,17 @@ from ..events import (
     BeforeTool,
     Event,
     NativeEvent,
+    PermissionRequest,
     PromptSubmit,
+    Question,
     SessionEnd,
     SessionStart,
     Stop,
 )
 from ..payload import _ahk_text
-from ..responses import AddContext, Ask, Continue, Deny
+from ..responses import AddContext, Ask, Continue, Deny, TellUser
 from ..tools import _ahk_tool_fields, _ahk_ToolTable
+from ..transcript import _ahk_records_from_end
 
 _ahk_COPILOT_PATH = ("path",)
 _ahk_COPILOT_TOOLS = _ahk_ToolTable(
@@ -80,6 +83,18 @@ def _ahk_copilot_arguments(value: object) -> object:
     return decoded if isinstance(decoded, dict) else {"input": value}
 
 
+def _ahk_copilot_reply(transcript_path: str | None) -> str | None:
+    for record in _ahk_records_from_end(transcript_path):
+        # A subagent's messages carry its ID.
+        if record.get("type") != "assistant.message" or record.get("agentId"):
+            continue
+        data = record.get("data")
+        text = (_ahk_text(data, "content") or "").strip() if isinstance(data, dict) else ""
+        if text:
+            return text
+    return None
+
+
 def _ahk_copilot_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
     name = _ahk_copilot_event_name(raw)
     subagent_id = _ahk_text(raw, "agentId")
@@ -89,6 +104,9 @@ def _ahk_copilot_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
         "cwd": _ahk_text(raw, "cwd") or os.getcwd(),
         "subagent": "yes" if subagent_id or _ahk_text(raw, "parentAgentId") else "no",
         "subagent_id": subagent_id,
+        "parent_session_id": _ahk_text(raw, "parentAgentId"),
+        "folders": (),
+        "transcript_path": _ahk_text(raw, "transcriptPath"),
         "raw": raw,
     }
     event: Event | None = None
@@ -124,7 +142,18 @@ def _ahk_copilot_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
                 error=_ahk_text(raw, "error"),
             )
     elif name == "agentStop":
-        event = Stop(**base, continued=raw.get("stop_hook_active") is True, last_message=None)
+        event = Stop(
+            **base,
+            continued=raw.get("stop_hook_active") is True,
+            _ahk_reply=lambda: _ahk_copilot_reply(base["transcript_path"]),
+        )
+    elif name == "notification":
+        # Copilot has no other event that says it is waiting for an answer.
+        kind, message = raw.get("notification_type"), _ahk_text(raw, "message") or None
+        if kind == "elicitation_dialog":
+            event = Question(**base, text=message)
+        elif kind == "permission_prompt":
+            event = PermissionRequest(**base, tool_name=None, target=None, message=message)
     return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, late)
 
 
@@ -147,6 +176,8 @@ COPILOT = Agent(
         BeforeTool: ("preToolUse",),
         AfterTool: ("postToolUse", "postToolUseFailure"),
         Stop: ("agentStop",),
+        Question: ("notification",),
+        PermissionRequest: ("notification",),
     },
     responses={
         SessionStart: (AddContext,),
@@ -157,6 +188,10 @@ COPILOT = Agent(
         Stop: (Continue,),
     },
     unsupported={
+        **{
+            (event, TellUser): "Copilot has no output that only the user sees"
+            for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)
+        },
         (PromptSubmit, Deny): "Copilot discards the output of this event",
         (PromptSubmit, AddContext): "Copilot discards the output of this event. "
         "Add the context at SessionStart or around a tool",
@@ -165,5 +200,6 @@ COPILOT = Agent(
     output_keys={},
     parse=_ahk_copilot_parse,
     render=_ahk_copilot_render,
+    matchers={Question: ("elicitation_dialog",), PermissionRequest: ("permission_prompt",)},
     late_events=("postToolUse",),
 )

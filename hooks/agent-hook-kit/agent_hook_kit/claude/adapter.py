@@ -10,14 +10,16 @@ from ..events import (
     BeforeTool,
     Event,
     NativeEvent,
+    PermissionRequest,
     PromptSubmit,
+    Question,
     SessionEnd,
     SessionStart,
     Stop,
 )
-from ..payload import _ahk_base_fields, _ahk_render_shared, _ahk_text
-from ..responses import AddContext, Ask, Continue, Deny
-from ..tools import _ahk_tool_fields, _ahk_ToolTable
+from ..payload import _ahk_base_fields, _ahk_first_question, _ahk_render_shared, _ahk_text
+from ..responses import AddContext, Ask, Continue, Deny, TellUser
+from ..tools import _ahk_first_text, _ahk_tool_fields, _ahk_ToolTable
 
 _ahk_CLAUDE_TOOLS = _ahk_ToolTable(
     files={
@@ -51,6 +53,7 @@ def _ahk_claude_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
         raise ValueError("the payload has no hook_event_name")
     base = _ahk_base_fields("claude", raw, without_id="no")
     event: Event | None = None
+    also: Event | None = None
     problems: tuple[str, ...] = ()
     if name == "SessionStart":
         event = SessionStart(**base, source=_ahk_text(raw, "source"))
@@ -63,6 +66,17 @@ def _ahk_claude_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
     elif name == "PreToolUse":
         fields, problems = _ahk_claude_tool_fields(raw, base["cwd"])
         event = BeforeTool(**base, **fields)
+        if fields["tool_name"] == "AskUserQuestion":
+            also = Question(**base, text=_ahk_first_question(fields["tool_input"], ("question",)))
+    elif name == "PermissionRequest":
+        tool_input = raw.get("tool_input")
+        given = tool_input if isinstance(tool_input, dict) else {}
+        event = PermissionRequest(
+            **base,
+            tool_name=_ahk_text(raw, "tool_name"),
+            target=_ahk_first_text(given, ("command", "file_path", "url")),
+            message=None,
+        )
     elif name in ("PostToolUse", "PostToolUseFailure"):
         fields, problems = _ahk_claude_tool_fields(raw, base["cwd"])
         event = AfterTool(
@@ -76,9 +90,9 @@ def _ahk_claude_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
         event = Stop(
             **base,
             continued=raw.get("stop_hook_active") is True,
-            last_message=_ahk_text(raw, "last_assistant_message"),
+            _ahk_reply=_ahk_text(raw, "last_assistant_message"),
         )
-    return _ahk_Parsed(NativeEvent(**base, name=name), event, problems)
+    return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, also=also)
 
 
 CLAUDE = Agent(
@@ -90,19 +104,22 @@ CLAUDE = Agent(
         BeforeTool: ("PreToolUse",),
         AfterTool: ("PostToolUse", "PostToolUseFailure"),
         Stop: ("Stop",),
+        Question: ("PreToolUse",),
+        PermissionRequest: ("PermissionRequest",),
     },
     responses={
-        SessionStart: (AddContext,),
+        SessionStart: (AddContext, TellUser),
         SessionEnd: (),
-        PromptSubmit: (Deny, AddContext),
-        BeforeTool: (Deny, Ask, AddContext),
-        AfterTool: (AddContext,),
-        Stop: (Continue,),
+        PromptSubmit: (Deny, AddContext, TellUser),
+        BeforeTool: (Deny, Ask, AddContext, TellUser),
+        AfterTool: (AddContext, TellUser),
+        Stop: (Continue, TellUser),
     },
     unsupported={},
     tool_names=_ahk_CLAUDE_TOOLS.names(),
     # Claude Code ignores unknown keys instead of rejecting the output.
     output_keys={},
+    matchers={Question: ("AskUserQuestion",)},
     parse=_ahk_claude_parse,
     render=_ahk_render_shared,
 )

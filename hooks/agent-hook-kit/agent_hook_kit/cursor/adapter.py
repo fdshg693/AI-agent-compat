@@ -14,13 +14,15 @@ from ..events import (
     BeforeTool,
     Event,
     NativeEvent,
+    PermissionRequest,
     PromptSubmit,
+    Question,
     SessionEnd,
     SessionStart,
     Stop,
 )
-from ..payload import _ahk_text
-from ..responses import AddContext, Ask, Continue, Deny
+from ..payload import _ahk_folders, _ahk_text
+from ..responses import AddContext, Ask, Continue, Deny, TellUser
 from ..tools import _ahk_first_text, _ahk_tool_fields, _ahk_ToolTable
 
 _ahk_CURSOR_PATH = ("path", "file_path")
@@ -57,6 +59,9 @@ def _ahk_cursor_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
         # Nothing in the payload of these events tells a subagent apart.
         "subagent": "unknown",
         "subagent_id": None,
+        "parent_session_id": None,
+        "folders": _ahk_folders(raw.get("workspace_roots")),
+        "transcript_path": _ahk_text(raw, "transcript_path"),
         "raw": raw,
     }
     event: Event | None = None
@@ -93,7 +98,7 @@ def _ahk_cursor_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
             )
     elif name == "stop":
         count = raw.get("loop_count")
-        event = Stop(**base, continued=isinstance(count, int) and count > 0, last_message=None)
+        event = Stop(**base, continued=isinstance(count, int) and count > 0, _ahk_reply=None)
     return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, late)
 
 
@@ -120,6 +125,8 @@ CURSOR = Agent(
         BeforeTool: ("preToolUse",),
         AfterTool: ("postToolUse", "postToolUseFailure"),
         Stop: ("stop",),
+        Question: (),
+        PermissionRequest: (),
     },
     responses={
         SessionStart: (AddContext,),
@@ -130,6 +137,10 @@ CURSOR = Agent(
         Stop: (Continue,),
     },
     unsupported={
+        **{
+            (event, TellUser): "Cursor shows a hook's text only with a denial"
+            for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)
+        },
         (BeforeTool, Ask): "Cursor accepts it but runs the tool without asking. Return Deny",
         (PromptSubmit, AddContext): "Cursor has no field for it. "
         "Add the context at SessionStart or around a tool",

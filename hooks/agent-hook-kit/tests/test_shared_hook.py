@@ -22,6 +22,7 @@ from agent_hook_kit import (
     SessionEnd,
     SessionStart,
     Stop,
+    TellUser,
 )
 from agent_hook_kit.antigravity import ANTIGRAVITY, antigravity_payload
 from agent_hook_kit.claude import CLAUDE, claude_payload
@@ -36,12 +37,12 @@ AGENTS = [CLAUDE, CODEX, CURSOR, COPILOT, ANTIGRAVITY, KILO]
 CLAUDE_LIKE = pytest.mark.parametrize("agent", [CLAUDE, CODEX], ids=lambda agent: agent.name)
 # What the type of each decorator allows.
 RESPONSES = {
-    SessionStart: {AddContext},
+    SessionStart: {AddContext, TellUser},
     SessionEnd: set(),
-    PromptSubmit: {Deny, AddContext},
-    BeforeTool: {Deny, Ask, AddContext},
-    AfterTool: {AddContext},
-    Stop: {Continue},
+    PromptSubmit: {Deny, AddContext, TellUser},
+    BeforeTool: {Deny, Ask, AddContext, TellUser},
+    AfterTool: {AddContext, TellUser},
+    Stop: {Continue, TellUser},
 }
 
 

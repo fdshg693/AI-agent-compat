@@ -88,6 +88,12 @@ class Event:
     cwd: str
     subagent: SubagentState
     subagent_id: str | None
+    # The session that started this subagent. None when there is none, or when it is not known.
+    parent_session_id: str | None
+    # The folders open in the editor, for agents that send them. Not always the cwd.
+    folders: tuple[str, ...]
+    # The agent's own log of the session. Its format is not a contract and it may lag behind.
+    transcript_path: str | None
     raw: typing.Mapping[str, typing.Any]
 
 
@@ -136,7 +142,33 @@ class AfterTool(ToolEvent):
 class Stop(Event):
     # True when a previous Continue is the reason the agent was still running.
     continued: bool
-    last_message: str | None
+    # The reply, or how to read it; a transcript is only opened by a hook that asks for it.
+    _ahk_reply: str | typing.Callable[[], str | None] | None = dataclasses.field(repr=False)
+
+    @property
+    def last_message(self) -> str | None:
+        """The agent's last reply. None when the agent gives no way to read it."""
+        reply = self._ahk_reply
+        return reply() if callable(reply) else reply
+
+
+@dataclasses.dataclass(frozen=True)
+class Question(Event):
+    """The agent has asked the user something and is waiting. Runs before the answer."""
+
+    # The first question. None when the agent does not say.
+    text: str | None
+
+
+@dataclasses.dataclass(frozen=True)
+class PermissionRequest(Event):
+    """The agent is waiting for the user to allow something. It cannot be answered from here."""
+
+    tool_name: str | None
+    # What the tool would act on: a command, a path or a URL.
+    target: str | None
+    # The agent's own sentence about it.
+    message: str | None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -155,6 +187,8 @@ class _ahk_Decision:
     ask: str | None = None
     contexts: tuple[str, ...] = ()
     keep_going: str | None = None
+    # Shown to the user.
+    notices: tuple[str, ...] = ()
 
     @property
     def empty(self) -> bool:
@@ -170,6 +204,8 @@ class _ahk_Parsed:
     problems: tuple[str, ...] = ()
     # On one of ``Agent.late_events``: the call that has just run, for the late handlers.
     late: BeforeTool | None = None
+    # A second common event the same payload stands for, such as a question asked by a tool.
+    also: Event | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -189,6 +225,11 @@ class Agent:
     parse: typing.Callable[[typing.Mapping[str, typing.Any]], _ahk_Parsed]
     # (the agent's event name, decision) -> output JSON
     render: typing.Callable[[str, _ahk_Decision], dict[str, typing.Any]]
+    # Common event -> what the matcher of its registration names, when only some calls of the
+    # agent's event stand for it.
+    matchers: typing.Mapping[typing.Type[Event], tuple[str, ...]] = dataclasses.field(
+        default_factory=dict
+    )
     # Where BeforeTool handlers that only add context run, on an agent that takes no context
     # before a tool. They miss calls that were denied or failed.
     late_events: tuple[str, ...] = ()
@@ -237,8 +278,18 @@ class NativeOutput:
     data: typing.Mapping[str, typing.Any]
 
 
-BeforeToolResponse = typing.Union[Deny, Ask, AddContext]
-PromptSubmitResponse = typing.Union[Deny, AddContext]
+@dataclasses.dataclass(frozen=True)
+class TellUser:
+    """Text shown to the user. The model does not see it."""
+
+    text: str
+
+
+SessionStartResponse = typing.Union[AddContext, TellUser]
+PromptSubmitResponse = typing.Union[Deny, AddContext, TellUser]
+BeforeToolResponse = typing.Union[Deny, Ask, AddContext, TellUser]
+AfterToolResponse = typing.Union[AddContext, TellUser]
+StopResponse = typing.Union[Continue, TellUser]
 
 # --- inlined from agent_hook_kit/hook.py ---
 OnError = typing.Literal["pass", "deny"]
@@ -249,7 +300,7 @@ _ahk_Answer = typing.Union[_ahk_R, typing.Tuple[_ahk_R, ...], None]
 
 # One type variable per event: a function with the wrong event or response is a type error.
 _ahk_FSessionStart = typing.TypeVar(
-    "_ahk_FSessionStart", bound=typing.Callable[[SessionStart], _ahk_Answer[AddContext]]
+    "_ahk_FSessionStart", bound=typing.Callable[[SessionStart], _ahk_Answer[SessionStartResponse]]
 )
 _ahk_FSessionEnd = typing.TypeVar("_ahk_FSessionEnd", bound=typing.Callable[[SessionEnd], None])
 _ahk_FPromptSubmit = typing.TypeVar(
@@ -260,9 +311,13 @@ _ahk_FBeforeTool = typing.TypeVar(
     "_ahk_FBeforeTool", bound=typing.Callable[[BeforeTool], _ahk_Answer[BeforeToolResponse]]
 )
 _ahk_FAfterTool = typing.TypeVar(
-    "_ahk_FAfterTool", bound=typing.Callable[[AfterTool], _ahk_Answer[AddContext]]
+    "_ahk_FAfterTool", bound=typing.Callable[[AfterTool], _ahk_Answer[AfterToolResponse]]
 )
-_ahk_FStop = typing.TypeVar("_ahk_FStop", bound=typing.Callable[[Stop], _ahk_Answer[Continue]])
+_ahk_FStop = typing.TypeVar("_ahk_FStop", bound=typing.Callable[[Stop], _ahk_Answer[StopResponse]])
+_ahk_FQuestion = typing.TypeVar("_ahk_FQuestion", bound=typing.Callable[[Question], None])
+_ahk_FPermission = typing.TypeVar(
+    "_ahk_FPermission", bound=typing.Callable[[PermissionRequest], None]
+)
 _ahk_FNative = typing.TypeVar(
     "_ahk_FNative", bound=typing.Callable[[NativeEvent], typing.Optional[NativeOutput]]
 )
@@ -382,6 +437,28 @@ class Hook:
 
         return register
 
+    def question(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FQuestion], _ahk_FQuestion]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FQuestion) -> _ahk_FQuestion:
+            self._handlers.append(_ahk_Handler(Question, function, agents=only))
+            return function
+
+        return register
+
+    def permission_request(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FPermission], _ahk_FPermission]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FPermission) -> _ahk_FPermission:
+            self._handlers.append(_ahk_Handler(PermissionRequest, function, agents=only))
+            return function
+
+        return register
+
     def native(self, agent: AgentName, event: str) -> typing.Callable[[_ahk_FNative], _ahk_FNative]:
         """Take one agent's event by its own name (``hook.native("claude", "Notification")``)."""
         only = _ahk_check_agents((agent,))
@@ -474,8 +551,9 @@ def _ahk_event_for(
         return None
     if handler.event_type is NativeEvent:
         return parsed.native if handler.native_name == parsed.native.name else None
-    event = parsed.late if late else parsed.event
-    if type(event) is not handler.event_type:
+    candidates = (parsed.late,) if late else (parsed.event, parsed.also)
+    event = next((e for e in candidates if type(e) is handler.event_type), None)
+    if event is None:
         return None
     # Without a tool name the kind is unknown; treat it as ours so on_error applies.
     if handler.tools is None or not isinstance(event, ToolEvent) or not event.tool_name:
@@ -525,6 +603,11 @@ def _ahk_merge(
         if not text.strip():
             return decision
         return dataclasses.replace(decision, contexts=(*decision.contexts, text))
+    if isinstance(response, TellUser):
+        text = str(response.text)
+        if not text.strip():
+            return decision
+        return dataclasses.replace(decision, notices=(*decision.notices, text))
     raise _ahk_ResponseError(f"unknown response {kind.__name__}")
 
 
@@ -632,10 +715,13 @@ def _ahk_call(
 ) -> str | None:
     decision = _ahk_Decision()
     native: dict[str, typing.Any] | None = None
-    if parsed.problems and any(h.event_type is not NativeEvent for h, _, _ in calls):
-        # The common event is incomplete, so its handlers could only guess.
-        problems.extend(parsed.problems)
-        calls = [call for call in calls if call[0].event_type is NativeEvent]
+    if parsed.problems:
+        # Something a judgement needs is missing, so these handlers could only guess. The
+        # others still run: a hook that counts or records calls must not miss any.
+        blocked = [call for call in calls if call[0].event_type in _ahk_DENIABLE]
+        if blocked:
+            problems.extend(parsed.problems)
+            calls = [call for call in calls if call not in blocked]
     for handler, late, event in calls:
         try:
             if handler.event_type is NativeEvent:
@@ -732,6 +818,20 @@ def _ahk_text(raw: typing.Mapping[str, typing.Any], key: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def _ahk_folders(value: object) -> tuple[str, ...]:
+    items = value if isinstance(value, list) else []
+    return tuple(os.path.normpath(item) for item in items if isinstance(item, str) and item)
+
+
+def _ahk_first_question(tool_input: object, keys: tuple[str, ...]) -> str | None:
+    """The text of the first entry of ``questions``, the shape every agent uses."""
+    questions = tool_input.get("questions") if isinstance(tool_input, dict) else None
+    first = questions[0] if isinstance(questions, list) and questions else None
+    if not isinstance(first, dict):
+        return None
+    return next((text for key in keys if (text := _ahk_text(first, key))), None)
+
+
 def _ahk_base_fields(
     agent: str, raw: typing.Mapping[str, typing.Any], without_id: SubagentState
 ) -> dict[str, typing.Any]:
@@ -746,15 +846,19 @@ def _ahk_base_fields(
         "cwd": _ahk_text(raw, "cwd") or os.getcwd(),
         "subagent": "yes" if subagent_id else without_id,
         "subagent_id": subagent_id,
+        "parent_session_id": None,
+        "folders": (),
+        "transcript_path": _ahk_text(raw, "transcript_path"),
         "raw": raw,
     }
 
 
 def _ahk_render_shared(event_name: str, decision: _ahk_Decision) -> dict[str, typing.Any]:
+    notice = {"systemMessage": "\n".join(decision.notices)} if decision.notices else {}
     if event_name in _ahk_BLOCK_EVENTS:
         reason = decision.deny if decision.deny is not None else decision.keep_going
         if reason is not None:
-            return {"decision": "block", "reason": reason}
+            return {**notice, "decision": "block", "reason": reason}
     specific: dict[str, typing.Any] = {"hookEventName": event_name}
     if decision.deny is not None:
         specific["permissionDecision"] = "deny"
@@ -764,7 +868,8 @@ def _ahk_render_shared(event_name: str, decision: _ahk_Decision) -> dict[str, ty
         specific["permissionDecisionReason"] = decision.ask
     if decision.contexts:
         specific["additionalContext"] = "\n\n".join(decision.contexts)
-    return {"hookSpecificOutput": specific}
+    # Codex rejects a hookSpecificOutput on Stop.
+    return {**notice, "hookSpecificOutput": specific} if len(specific) > 1 else notice
 
 
 # --- inlined from agent_hook_kit/patch.py ---
@@ -983,6 +1088,32 @@ def _ahk_tool_fields(
     return fields, tuple(problems)
 
 
+# --- inlined from agent_hook_kit/transcript.py ---
+# A long conversation makes a file of several MB, and only the last reply is wanted.
+_ahk_TAIL_BYTES = 256 * 1024
+
+
+def _ahk_records_from_end(path: str | None) -> typing.Iterator[dict[str, typing.Any]]:
+    """The JSON objects in the last part of a JSONL file, last first. Nothing if unreadable."""
+    if not path:
+        return
+    try:
+        with open(os.path.expanduser(path), "rb") as file:
+            start = max(0, file.seek(0, os.SEEK_END) - _ahk_TAIL_BYTES)
+            file.seek(start)
+            lines = file.read().decode("utf-8", errors="replace").splitlines()
+    except OSError:
+        return
+    # The first line is cut off unless the file was read from its start.
+    for line in reversed(lines[1:] if start else lines):
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict):
+            yield record
+
+
 # --- inlined from agent_hook_kit/copilot/adapter.py ---
 _ahk_COPILOT_PATH = ("path",)
 _ahk_COPILOT_TOOLS = _ahk_ToolTable(
@@ -1040,6 +1171,18 @@ def _ahk_copilot_arguments(value: object) -> object:
     return decoded if isinstance(decoded, dict) else {"input": value}
 
 
+def _ahk_copilot_reply(transcript_path: str | None) -> str | None:
+    for record in _ahk_records_from_end(transcript_path):
+        # A subagent's messages carry its ID.
+        if record.get("type") != "assistant.message" or record.get("agentId"):
+            continue
+        data = record.get("data")
+        text = (_ahk_text(data, "content") or "").strip() if isinstance(data, dict) else ""
+        if text:
+            return text
+    return None
+
+
 def _ahk_copilot_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
     name = _ahk_copilot_event_name(raw)
     subagent_id = _ahk_text(raw, "agentId")
@@ -1049,6 +1192,9 @@ def _ahk_copilot_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
         "cwd": _ahk_text(raw, "cwd") or os.getcwd(),
         "subagent": "yes" if subagent_id or _ahk_text(raw, "parentAgentId") else "no",
         "subagent_id": subagent_id,
+        "parent_session_id": _ahk_text(raw, "parentAgentId"),
+        "folders": (),
+        "transcript_path": _ahk_text(raw, "transcriptPath"),
         "raw": raw,
     }
     event: Event | None = None
@@ -1084,7 +1230,18 @@ def _ahk_copilot_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
                 error=_ahk_text(raw, "error"),
             )
     elif name == "agentStop":
-        event = Stop(**base, continued=raw.get("stop_hook_active") is True, last_message=None)
+        event = Stop(
+            **base,
+            continued=raw.get("stop_hook_active") is True,
+            _ahk_reply=lambda: _ahk_copilot_reply(base["transcript_path"]),
+        )
+    elif name == "notification":
+        # Copilot has no other event that says it is waiting for an answer.
+        kind, message = raw.get("notification_type"), _ahk_text(raw, "message") or None
+        if kind == "elicitation_dialog":
+            event = Question(**base, text=message)
+        elif kind == "permission_prompt":
+            event = PermissionRequest(**base, tool_name=None, target=None, message=message)
     return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, late)
 
 
@@ -1107,6 +1264,8 @@ COPILOT = Agent(
         BeforeTool: ("preToolUse",),
         AfterTool: ("postToolUse", "postToolUseFailure"),
         Stop: ("agentStop",),
+        Question: ("notification",),
+        PermissionRequest: ("notification",),
     },
     responses={
         SessionStart: (AddContext,),
@@ -1117,6 +1276,10 @@ COPILOT = Agent(
         Stop: (Continue,),
     },
     unsupported={
+        **{
+            (event, TellUser): "Copilot has no output that only the user sees"
+            for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)
+        },
         (PromptSubmit, Deny): "Copilot discards the output of this event",
         (PromptSubmit, AddContext): "Copilot discards the output of this event. "
         "Add the context at SessionStart or around a tool",
@@ -1125,6 +1288,7 @@ COPILOT = Agent(
     output_keys={},
     parse=_ahk_copilot_parse,
     render=_ahk_copilot_render,
+    matchers={Question: ("elicitation_dialog",), PermissionRequest: ("permission_prompt",)},
     late_events=("postToolUse",),
 )
 

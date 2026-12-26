@@ -20,6 +20,8 @@ class _ahk_Decision:
     ask: str | None = None
     contexts: tuple[str, ...] = ()
     keep_going: str | None = None
+    # Shown to the user.
+    notices: tuple[str, ...] = ()
 
     @property
     def empty(self) -> bool:
@@ -35,6 +37,8 @@ class _ahk_Parsed:
     problems: tuple[str, ...] = ()
     # On one of ``Agent.late_events``: the call that has just run, for the late handlers.
     late: BeforeTool | None = None
+    # A second common event the same payload stands for, such as a question asked by a tool.
+    also: Event | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -54,6 +58,11 @@ class Agent:
     parse: typing.Callable[[typing.Mapping[str, typing.Any]], _ahk_Parsed]
     # (the agent's event name, decision) -> output JSON
     render: typing.Callable[[str, _ahk_Decision], dict[str, typing.Any]]
+    # Common event -> what the matcher of its registration names, when only some calls of the
+    # agent's event stand for it.
+    matchers: typing.Mapping[typing.Type[Event], tuple[str, ...]] = dataclasses.field(
+        default_factory=dict
+    )
     # Where BeforeTool handlers that only add context run, on an agent that takes no context
     # before a tool. They miss calls that were denied or failed.
     late_events: tuple[str, ...] = ()

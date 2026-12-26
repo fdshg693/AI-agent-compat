@@ -49,6 +49,7 @@ class HookTester:
                 deny_reason=following.deny_reason or result.deny_reason,
                 ask_reason=following.ask_reason or result.ask_reason,
                 context=following.context or result.context,
+                user_text=following.user_text or result.user_text,
                 error=following.error or result.error,
             )
             if result.deny_reason is not None:

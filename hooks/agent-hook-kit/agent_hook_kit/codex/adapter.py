@@ -10,14 +10,16 @@ from ..events import (
     BeforeTool,
     Event,
     NativeEvent,
+    PermissionRequest,
     PromptSubmit,
+    Question,
     SessionEnd,
     SessionStart,
     Stop,
     ToolOutcome,
 )
-from ..payload import _ahk_base_fields, _ahk_render_shared, _ahk_text
-from ..responses import AddContext, Ask, Continue, Deny
+from ..payload import _ahk_base_fields, _ahk_first_question, _ahk_render_shared, _ahk_text
+from ..responses import AddContext, Ask, Continue, Deny, TellUser
 from ..tools import _ahk_tool_fields, _ahk_ToolTable
 
 _ahk_CODEX_COMMON_KEYS = frozenset({"systemMessage", "continue", "stopReason"})
@@ -55,6 +57,7 @@ def _ahk_codex_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
     silent = name in ("SessionStart", "Stop")
     base = _ahk_base_fields("codex", raw, without_id="unknown" if silent else "no")
     event: Event | None = None
+    also: Event | None = None
     problems: tuple[str, ...] = ()
     if name == "SessionStart":
         event = SessionStart(**base, source=_ahk_text(raw, "source"))
@@ -67,6 +70,19 @@ def _ahk_codex_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
     elif name == "PreToolUse":
         fields, problems = _ahk_codex_tool_fields(raw, base["cwd"])
         event = BeforeTool(**base, **fields)
+        if fields["tool_name"] == "request_user_input":
+            also = Question(
+                **base, text=_ahk_first_question(fields["tool_input"], ("question", "header"))
+            )
+    elif name == "PermissionRequest":
+        tool_input = raw.get("tool_input")
+        given = tool_input if isinstance(tool_input, dict) else {}
+        event = PermissionRequest(
+            **base,
+            tool_name=_ahk_text(raw, "tool_name"),
+            target=_ahk_text(given, "command") or None,
+            message=_ahk_text(given, "description") or None,
+        )
     elif name == "PostToolUse":
         fields, problems = _ahk_codex_tool_fields(raw, base["cwd"])
         result = raw.get("tool_response")
@@ -77,9 +93,9 @@ def _ahk_codex_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
         event = Stop(
             **base,
             continued=raw.get("stop_hook_active") is True,
-            last_message=_ahk_text(raw, "last_assistant_message"),
+            _ahk_reply=_ahk_text(raw, "last_assistant_message"),
         )
-    return _ahk_Parsed(NativeEvent(**base, name=name), event, problems)
+    return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, also=also)
 
 
 CODEX = Agent(
@@ -91,14 +107,16 @@ CODEX = Agent(
         BeforeTool: ("PreToolUse",),
         AfterTool: ("PostToolUse",),
         Stop: ("Stop",),
+        Question: ("PreToolUse",),
+        PermissionRequest: ("PermissionRequest",),
     },
     responses={
-        SessionStart: (AddContext,),
+        SessionStart: (AddContext, TellUser),
         SessionEnd: (),
-        PromptSubmit: (Deny, AddContext),
-        BeforeTool: (Deny, AddContext),
-        AfterTool: (AddContext,),
-        Stop: (Continue,),
+        PromptSubmit: (Deny, AddContext, TellUser),
+        BeforeTool: (Deny, AddContext, TellUser),
+        AfterTool: (AddContext, TellUser),
+        Stop: (Continue, TellUser),
     },
     unsupported={
         (BeforeTool, Ask): "Codex runs the tool without asking. Return Deny, "
@@ -136,6 +154,7 @@ CODEX = Agent(
         "Stop": (_ahk_CODEX_COMMON_KEYS | {"decision", "reason"}, frozenset()),
         "SubagentStop": (_ahk_CODEX_COMMON_KEYS | {"decision", "reason"}, frozenset()),
     },
+    matchers={Question: ("request_user_input",)},
     parse=_ahk_codex_parse,
     render=_ahk_render_shared,
 )

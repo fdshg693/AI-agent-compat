@@ -28,8 +28,6 @@ class NestedSettings:
     loads_down_to_cwd: bool = False
     # A directory that has this file is loaded natively.
     native_name: str | None = None
-    # Payload key of the open folders, whose own files are loaded natively.
-    folders_key: str | None = None
     # Paths are shown from, and searched up to, the first open folder.
     folder_is_root: bool = False
 
@@ -52,12 +50,10 @@ SETTINGS = {
     ),
     "cursor": NestedSettings(
         "The following nested AGENTS.md files apply to the paths just touched:",
-        folders_key="workspace_roots",
     ),
     "antigravity": NestedSettings(
         "The following nested AGENTS.md files apply to paths touched since the last model "
         "invocation:",
-        folders_key="workspacePaths",
         folder_is_root=True,
     ),
     "kilo": NestedSettings(
@@ -76,12 +72,13 @@ def add_nested_agents_md(event: BeforeTool) -> AddContext | None:
     touched = [d for d in (path_to_touched_dir(p.path, event.cwd) for p in event.paths) if d]
     if not touched:
         return None
-    folders = _open_folders(event, settings)
-    root = folders[0] if settings.folder_is_root and folders else find_repo_root(event.cwd)
+    root = (
+        event.folders[0] if settings.folder_is_root and event.folders else find_repo_root(event.cwd)
+    )
     found = collect_nested_agents_md(
         root,
         touched,
-        {root, *folders, *_loaded_natively(settings, root, event.cwd, touched)},
+        {root, *event.folders, *_loaded_natively(settings, root, event.cwd, touched)},
         event.session_id or "unknown",
         f"nested-agents-md-{event.agent}",
         candidate_names=settings.candidates,
@@ -89,13 +86,6 @@ def add_nested_agents_md(event: BeforeTool) -> AddContext | None:
     if not found:
         return None
     return AddContext(render_nested_context(found, settings.heading, settings.limit, settings.unit))
-
-
-def _open_folders(event: BeforeTool, settings: NestedSettings) -> list[str]:
-    value = event.raw.get(settings.folders_key) if settings.folders_key else None
-    if not isinstance(value, list):
-        return []
-    return [os.path.normpath(folder) for folder in value if isinstance(folder, str) and folder]
 
 
 def _loaded_natively(

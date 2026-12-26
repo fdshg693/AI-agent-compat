@@ -75,17 +75,19 @@ def protect(event: BeforeTool) -> Deny | None:
 
 ## イベントと応答
 
-| 登録                              | 受け取る型     | 固有の項目                                                                                           |
-| --------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------- |
-| `@hook.session_start()`           | `SessionStart` | `source`                                                                                             |
-| `@hook.session_end()`             | `SessionEnd`   | `reason`                                                                                             |
-| `@hook.prompt_submit()`           | `PromptSubmit` | `prompt`                                                                                             |
-| `@hook.before_tool(tools=...)`    | `BeforeTool`   | `tool_name`・`kind`・`tool_input`・`tool_use_id`・`paths`・`command`                                 |
-| `@hook.after_tool(tools=...)`     | `AfterTool`    | 上に加えて `outcome`（`succeeded` / `failed` / `unknown`）・`result`・`error`                        |
-| `@hook.stop()`                    | `Stop`         | `continued`（前回の `Continue` で続いた応答か）・`last_message`                                      |
-| `@hook.native("claude", "Event")` | `NativeEvent`  | `name`。共通のイベントや応答に無いものを、ツールの名前のまま扱う。応答は `NativeOutput`（生の JSON） |
+| 登録                              | 受け取る型          | 固有の項目                                                                                              |
+| --------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------- |
+| `@hook.session_start()`           | `SessionStart`      | `source`                                                                                                |
+| `@hook.session_end()`             | `SessionEnd`        | `reason`                                                                                                |
+| `@hook.prompt_submit()`           | `PromptSubmit`      | `prompt`                                                                                                |
+| `@hook.before_tool(tools=...)`    | `BeforeTool`        | `tool_name`・`kind`・`tool_input`・`tool_use_id`・`paths`・`command`                                    |
+| `@hook.after_tool(tools=...)`     | `AfterTool`         | 上に加えて `outcome`（`succeeded` / `failed` / `unknown`）・`result`・`error`                           |
+| `@hook.stop()`                    | `Stop`              | `continued`（前回の `Continue` で続いた応答か）・`last_message`                                         |
+| `@hook.question()`                | `Question`          | `text`。ユーザーに質問して待っている。答えの前に動く                                                    |
+| `@hook.permission_request()`      | `PermissionRequest` | `tool_name`・`target`（コマンド・パス・URL）・`message`。許可を待っている。ここから答えることはできない |
+| `@hook.native("claude", "Event")` | `NativeEvent`       | `name`。共通のイベントや応答に無いものを、ツールの名前のまま扱う。応答は `NativeOutput`（生の JSON）    |
 
-どのイベントにも `agent`・`session_id`・`cwd`・`subagent`（`yes` / `no` / `unknown`）・`subagent_id`・`raw` がある。`tools` は `read`・`write`・`shell`・`other` から選び、省くとすべてのツールが対象になる。どのツール名が当たるかは、`agent-hook-kit snippet` が出す matcher で分かる。MCP のツールは、ファイルを書くものも `other` になる。
+どのイベントにも `agent`・`session_id`・`cwd`・`subagent`（`yes` / `no` / `unknown`）・`subagent_id`・`parent_session_id`・`folders`（開いているフォルダ。Cursor と Antigravity だけ）・`transcript_path`・`raw` がある。分からない値は `None`。`tools` は `read`・`write`・`shell`・`other` から選び、省くとすべてのツールが対象になる。どのツール名が当たるかは、`agent-hook-kit snippet` が出す matcher で分かる。MCP のツールは、ファイルを書くものも `other` になる。
 
 `paths` の要素は `path`・`operation`（`read` / `write` / `delete`）・`certain` を持つ。
 
@@ -107,8 +109,13 @@ def protect(event: BeforeTool) -> Deny | None:
 | `BeforeTool` → `AddContext`   | ○      | ○     | ○      | ○       | ○           | ○    |
 | `AfterTool` → `AddContext`    | ○      | ○     | ○      | ○       | ×           | ○    |
 | `Stop` → `Continue`           | ○      | ○     | ○      | ○       | ○           | ×    |
+| `SessionStart` → `TellUser`   | ○      | ○     | ×      | ×       | ×           | ×    |
+| `PromptSubmit` → `TellUser`   | ○      | ○     | ×      | ×       | ×           | ×    |
+| `BeforeTool` → `TellUser`     | ○      | ○     | ×      | ×       | ×           | ×    |
+| `AfterTool` → `TellUser`      | ○      | ○     | ×      | ×       | ×           | ×    |
+| `Stop` → `TellUser`           | ○      | ○     | ×      | ×       | ×           | ×    |
 
-`SessionEnd` は、Antigravity と Kilo Code に無い。`PromptSubmit` は Antigravity に無い。無いイベントの関数は呼ばれず、ビルドが警告する。
+`SessionEnd` は、Antigravity と Kilo Code に無い。`PromptSubmit` は Antigravity に無い。`Question` と `PermissionRequest` は Cursor に無く、`PermissionRequest` は Antigravity にも無い。無いイベントの関数は呼ばれず、ビルドが警告する。
 
 ### ツールごとの違い
 
@@ -125,6 +132,8 @@ def protect(event: BeforeTool) -> Deny | None:
 - **Cursor・Copilot・Kilo Code では、拒否も確認もしない `before_tool` の関数は、実行の後（`postToolUse`・`tool.execute.after`）に動く。** 関数を分けるかどうかは戻り値の注釈で決まる。`Deny`（または `Ask`）と `AddContext` の両方を返す関数はビルドエラーになるので、2 つに分ける。注釈が `None` だけの関数も後に動くが、`on_error="deny"` のフックでは前に動く。
 - **Copilot の `preToolUse` は、フックの起動に失敗しただけで操作を止める**（`python3` が無いなど）。`Deny` か `Ask` を注釈に書いた関数か、`on_error="deny"` があるときだけ登録される。
 - **Copilot の `Ask` は、cloud agent と autopilot では拒否になる。**
+- **`Question` と `PermissionRequest` の元のイベントは、ツールで違う。** Copilot はどちらも `notification` から作るので、分かるのは文面だけ。Claude Code は、質問とプランの承認でも `PermissionRequest` を出す（`tool_name` で見分ける）。
+- **`Stop.last_message` は、Copilot と Antigravity では transcript の末尾から読む。** 参照したときに初めて読む。Cursor と Kilo Code では `None`。
 - **`Continue` には上限がある。** Cursor は既定で 5 回、Copilot は連続 8 回。Antigravity の `Stop` は裏の処理が残っていても動く（`fullyIdle` で見分ける）。
 - **Cursor の `SessionStart` は待たれない。** 最初の応答に文脈が間に合うとは限らない。サブエージェントかどうかも分からない（`unknown`）。
 - **Cursor は `.cursor/hooks.json` を Agents Window で使う場合だけに対応する。** 端末版は同じファイルを読むが、入力の形と失敗時の扱いが違う。
@@ -198,6 +207,7 @@ agents: # 作るツール
 
 **`"deny"` でも、時間切れと、起動前の失敗は防げない**（`python3` が無い、フックのファイルが無いなど）。どれもフックの中のコードが動く前か、止められた後に起きる。Python が `min_python` より古いときと、読み込みの途中の例外（モジュールの直下の `X = str | None` は、3.9 で例外になる）は、ビルドが入れた判定が `on_error` に従って終わらせる。ビルドはこの種の例外を見つけられないので、`agent-hook-kit run <id> --agent <agent> --write a.py --python /usr/bin/python3` のように、古い Python でも一度動かす。例外は Kilo Code で、プラグインが呼び出しの失敗と時間切れ（15 秒）に気づけるので、これらも拒否する。
 
+- 必要な項目の欠落で呼ばれなくなるのは、`before_tool` と `prompt_submit` の関数だけ。`after_tool` は、パスが読めないと `paths` が空のまま呼ばれる。
 - 知らないイベントは、`"deny"` でも素通しにする。
 - 「判断しない」は無出力。Antigravity だけは毎回 JSON を返す（`PreToolUse` は `{"decision": "allow"}`。普段の確認は残る）。
 - 終了コードは常に 0。フックの本体の `print` と子プロセスの標準出力は標準エラーへ回すので、JSON は壊れない。

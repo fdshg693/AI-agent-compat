@@ -17,7 +17,7 @@ from .agent import Agent, _ahk_Decision, _ahk_Parsed
 from .events import BeforeTool, Event, NativeEvent, PromptSubmit, ToolEvent
 from .hook import Hook, _ahk_Handler
 from .log import _ahk_warn, _ahk_write_log
-from .responses import AddContext, Ask, Continue, Deny, NativeOutput
+from .responses import AddContext, Ask, Continue, Deny, NativeOutput, TellUser
 
 # Codex ignores a denial without a reason.
 _ahk_DEFAULT_REASON = "Blocked by a hook that gave no reason."
@@ -47,8 +47,9 @@ def _ahk_event_for(
         return None
     if handler.event_type is NativeEvent:
         return parsed.native if handler.native_name == parsed.native.name else None
-    event = parsed.late if late else parsed.event
-    if type(event) is not handler.event_type:
+    candidates = (parsed.late,) if late else (parsed.event, parsed.also)
+    event = next((e for e in candidates if type(e) is handler.event_type), None)
+    if event is None:
         return None
     # Without a tool name the kind is unknown; treat it as ours so on_error applies.
     if handler.tools is None or not isinstance(event, ToolEvent) or not event.tool_name:
@@ -98,6 +99,11 @@ def _ahk_merge(
         if not text.strip():
             return decision
         return dataclasses.replace(decision, contexts=(*decision.contexts, text))
+    if isinstance(response, TellUser):
+        text = str(response.text)
+        if not text.strip():
+            return decision
+        return dataclasses.replace(decision, notices=(*decision.notices, text))
     raise _ahk_ResponseError(f"unknown response {kind.__name__}")
 
 
@@ -205,10 +211,13 @@ def _ahk_call(
 ) -> str | None:
     decision = _ahk_Decision()
     native: dict[str, typing.Any] | None = None
-    if parsed.problems and any(h.event_type is not NativeEvent for h, _, _ in calls):
-        # The common event is incomplete, so its handlers could only guess.
-        problems.extend(parsed.problems)
-        calls = [call for call in calls if call[0].event_type is NativeEvent]
+    if parsed.problems:
+        # Something a judgement needs is missing, so these handlers could only guess. The
+        # others still run: a hook that counts or records calls must not miss any.
+        blocked = [call for call in calls if call[0].event_type in _ahk_DENIABLE]
+        if blocked:
+            problems.extend(parsed.problems)
+            calls = [call for call in calls if call not in blocked]
     for handler, late, event in calls:
         try:
             if handler.event_type is NativeEvent:

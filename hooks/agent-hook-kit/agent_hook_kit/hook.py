@@ -11,13 +11,22 @@ from .events import (
     BeforeTool,
     Event,
     NativeEvent,
+    PermissionRequest,
     PromptSubmit,
+    Question,
     SessionEnd,
     SessionStart,
     Stop,
     ToolKind,
 )
-from .responses import AddContext, BeforeToolResponse, Continue, NativeOutput, PromptSubmitResponse
+from .responses import (
+    AfterToolResponse,
+    BeforeToolResponse,
+    NativeOutput,
+    PromptSubmitResponse,
+    SessionStartResponse,
+    StopResponse,
+)
 
 OnError = typing.Literal["pass", "deny"]
 
@@ -27,7 +36,7 @@ _ahk_Answer = typing.Union[_ahk_R, typing.Tuple[_ahk_R, ...], None]
 
 # One type variable per event: a function with the wrong event or response is a type error.
 _ahk_FSessionStart = typing.TypeVar(
-    "_ahk_FSessionStart", bound=typing.Callable[[SessionStart], _ahk_Answer[AddContext]]
+    "_ahk_FSessionStart", bound=typing.Callable[[SessionStart], _ahk_Answer[SessionStartResponse]]
 )
 _ahk_FSessionEnd = typing.TypeVar("_ahk_FSessionEnd", bound=typing.Callable[[SessionEnd], None])
 _ahk_FPromptSubmit = typing.TypeVar(
@@ -38,9 +47,13 @@ _ahk_FBeforeTool = typing.TypeVar(
     "_ahk_FBeforeTool", bound=typing.Callable[[BeforeTool], _ahk_Answer[BeforeToolResponse]]
 )
 _ahk_FAfterTool = typing.TypeVar(
-    "_ahk_FAfterTool", bound=typing.Callable[[AfterTool], _ahk_Answer[AddContext]]
+    "_ahk_FAfterTool", bound=typing.Callable[[AfterTool], _ahk_Answer[AfterToolResponse]]
 )
-_ahk_FStop = typing.TypeVar("_ahk_FStop", bound=typing.Callable[[Stop], _ahk_Answer[Continue]])
+_ahk_FStop = typing.TypeVar("_ahk_FStop", bound=typing.Callable[[Stop], _ahk_Answer[StopResponse]])
+_ahk_FQuestion = typing.TypeVar("_ahk_FQuestion", bound=typing.Callable[[Question], None])
+_ahk_FPermission = typing.TypeVar(
+    "_ahk_FPermission", bound=typing.Callable[[PermissionRequest], None]
+)
 _ahk_FNative = typing.TypeVar(
     "_ahk_FNative", bound=typing.Callable[[NativeEvent], typing.Optional[NativeOutput]]
 )
@@ -156,6 +169,28 @@ class Hook:
 
         def register(function: _ahk_FStop) -> _ahk_FStop:
             self._handlers.append(_ahk_Handler(Stop, function, agents=only))
+            return function
+
+        return register
+
+    def question(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FQuestion], _ahk_FQuestion]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FQuestion) -> _ahk_FQuestion:
+            self._handlers.append(_ahk_Handler(Question, function, agents=only))
+            return function
+
+        return register
+
+    def permission_request(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FPermission], _ahk_FPermission]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FPermission) -> _ahk_FPermission:
+            self._handlers.append(_ahk_Handler(PermissionRequest, function, agents=only))
             return function
 
         return register

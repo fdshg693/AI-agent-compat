@@ -11,15 +11,18 @@ from ..events import (
     BeforeTool,
     Event,
     NativeEvent,
+    PermissionRequest,
     PromptSubmit,
+    Question,
     SessionEnd,
     SessionStart,
     Stop,
     SubagentState,
 )
-from ..payload import _ahk_text
-from ..responses import AddContext, Ask, Continue, Deny
+from ..payload import _ahk_first_question, _ahk_folders, _ahk_text
+from ..responses import AddContext, Ask, Continue, Deny, TellUser
 from ..tools import _ahk_tool_fields, _ahk_ToolTable
+from ..transcript import _ahk_records_from_end
 from .relay import _ahk_antigravity_relay
 
 # The documentation lists the first name of each pair; older versions send the others.
@@ -46,6 +49,15 @@ def _ahk_antigravity_cwd(raw: typing.Mapping[str, typing.Any]) -> str:
     return _ahk_text(raw, "cwd") or (first if isinstance(first, str) else "") or os.getcwd()
 
 
+def _ahk_antigravity_reply(transcript_path: str | None) -> str | None:
+    for record in _ahk_records_from_end(transcript_path):
+        if record.get("type") == "PLANNER_RESPONSE":
+            text = (_ahk_text(record, "content") or "").strip()
+            if text:
+                return text
+    return None
+
+
 def _ahk_antigravity_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
     name = _ahk_text(raw, "hookEventName")
     if not name:
@@ -61,9 +73,13 @@ def _ahk_antigravity_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
         "cwd": _ahk_antigravity_cwd(raw),
         "subagent": subagent,
         "subagent_id": session_id if subagent == "yes" else None,
+        "parent_session_id": root_id if subagent == "yes" else None,
+        "folders": _ahk_folders(raw.get("workspacePaths")),
+        "transcript_path": _ahk_text(raw, "transcriptPath"),
         "raw": raw,
     }
     event: Event | None = None
+    also: Event | None = None
     problems: tuple[str, ...] = ()
     if name == "SessionStart":
         event = SessionStart(**base, source=None)
@@ -80,6 +96,10 @@ def _ahk_antigravity_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
         )
         if name == "PreToolUse":
             event = BeforeTool(**base, **fields)
+            if fields["tool_name"] == "ask_question":
+                also = Question(
+                    **base, text=_ahk_first_question(fields["tool_input"], ("question",))
+                )
         else:
             error = _ahk_text(raw, "error") or None
             event = AfterTool(
@@ -90,8 +110,12 @@ def _ahk_antigravity_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
                 error=error,
             )
     elif name == "Stop":
-        event = Stop(**base, continued=raw.get("continuationActive") is True, last_message=None)
-    return _ahk_Parsed(NativeEvent(**base, name=name), event, problems)
+        event = Stop(
+            **base,
+            continued=raw.get("continuationActive") is True,
+            _ahk_reply=lambda: _ahk_antigravity_reply(base["transcript_path"]),
+        )
+    return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, also=also)
 
 
 def _ahk_antigravity_render(event_name: str, decision: _ahk_Decision) -> dict[str, typing.Any]:
@@ -119,6 +143,8 @@ ANTIGRAVITY = Agent(
         BeforeTool: ("PreToolUse",),
         AfterTool: ("PostToolUse",),
         Stop: ("Stop",),
+        Question: ("PreToolUse",),
+        PermissionRequest: (),
     },
     responses={
         SessionStart: (AddContext,),
@@ -129,6 +155,10 @@ ANTIGRAVITY = Agent(
         Stop: (Continue,),
     },
     unsupported={
+        **{
+            (event, TellUser): "Antigravity's systemMessage is for the model"
+            for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)
+        },
         (PromptSubmit, Deny): _ahk_ANTIGRAVITY_NO_PROMPT,
         (PromptSubmit, AddContext): _ahk_ANTIGRAVITY_NO_PROMPT,
         (AfterTool, AddContext): "Antigravity can only replace the whole result. "
@@ -138,6 +168,7 @@ ANTIGRAVITY = Agent(
     output_keys={},
     parse=_ahk_antigravity_parse,
     render=_ahk_antigravity_render,
+    matchers={Question: ("ask_question",)},
     relay_events=("PreInvocation",),
     relay=_ahk_antigravity_relay,
     # "allow" keeps the normal permission check. Older versions require a decision.

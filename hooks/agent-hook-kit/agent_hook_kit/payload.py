@@ -16,6 +16,20 @@ def _ahk_text(raw: typing.Mapping[str, typing.Any], key: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def _ahk_folders(value: object) -> tuple[str, ...]:
+    items = value if isinstance(value, list) else []
+    return tuple(os.path.normpath(item) for item in items if isinstance(item, str) and item)
+
+
+def _ahk_first_question(tool_input: object, keys: tuple[str, ...]) -> str | None:
+    """The text of the first entry of ``questions``, the shape every agent uses."""
+    questions = tool_input.get("questions") if isinstance(tool_input, dict) else None
+    first = questions[0] if isinstance(questions, list) and questions else None
+    if not isinstance(first, dict):
+        return None
+    return next((text for key in keys if (text := _ahk_text(first, key))), None)
+
+
 def _ahk_base_fields(
     agent: str, raw: typing.Mapping[str, typing.Any], without_id: SubagentState
 ) -> dict[str, typing.Any]:
@@ -30,15 +44,19 @@ def _ahk_base_fields(
         "cwd": _ahk_text(raw, "cwd") or os.getcwd(),
         "subagent": "yes" if subagent_id else without_id,
         "subagent_id": subagent_id,
+        "parent_session_id": None,
+        "folders": (),
+        "transcript_path": _ahk_text(raw, "transcript_path"),
         "raw": raw,
     }
 
 
 def _ahk_render_shared(event_name: str, decision: _ahk_Decision) -> dict[str, typing.Any]:
+    notice = {"systemMessage": "\n".join(decision.notices)} if decision.notices else {}
     if event_name in _ahk_BLOCK_EVENTS:
         reason = decision.deny if decision.deny is not None else decision.keep_going
         if reason is not None:
-            return {"decision": "block", "reason": reason}
+            return {**notice, "decision": "block", "reason": reason}
     specific: dict[str, typing.Any] = {"hookEventName": event_name}
     if decision.deny is not None:
         specific["permissionDecision"] = "deny"
@@ -48,4 +66,5 @@ def _ahk_render_shared(event_name: str, decision: _ahk_Decision) -> dict[str, ty
         specific["permissionDecisionReason"] = decision.ask
     if decision.contexts:
         specific["additionalContext"] = "\n\n".join(decision.contexts)
-    return {"hookSpecificOutput": specific}
+    # Codex rejects a hookSpecificOutput on Stop.
+    return {**notice, "hookSpecificOutput": specific} if len(specific) > 1 else notice

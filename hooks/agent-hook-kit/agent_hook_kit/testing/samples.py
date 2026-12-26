@@ -31,12 +31,20 @@ class HookResult:
     context: str | None = None
     # Why the agent keeps working, or None when it stops.
     continue_reason: str | None = None
+    # Text only the user sees.
+    user_text: str | None = None
     error: str | None = None
 
     @property
     def no_opinion(self) -> bool:
         """The hook leaves everything to the agent. ``output`` may still be a JSON that says so."""
-        answers = (self.deny_reason, self.ask_reason, self.context, self.continue_reason)
+        answers = (
+            self.deny_reason,
+            self.ask_reason,
+            self.context,
+            self.continue_reason,
+            self.user_text,
+        )
         return all(answer is None for answer in answers)
 
 
@@ -142,6 +150,7 @@ class ClaudeSamples(Samples):
             ask_reason=reason if decision == "ask" else None,
             context=specific.get("additionalContext"),
             continue_reason=blocked if stop else None,
+            user_text=data.get("systemMessage"),
         )
 
 

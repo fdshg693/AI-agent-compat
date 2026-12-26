@@ -15,14 +15,16 @@ from ..events import (
     BeforeTool,
     Event,
     NativeEvent,
+    PermissionRequest,
     PromptSubmit,
+    Question,
     SessionEnd,
     SessionStart,
     Stop,
     SubagentState,
 )
-from ..payload import _ahk_text
-from ..responses import AddContext, Ask, Continue, Deny
+from ..payload import _ahk_first_question, _ahk_text
+from ..responses import AddContext, Ask, Continue, Deny, TellUser
 from ..tools import _ahk_tool_fields, _ahk_ToolTable
 
 _ahk_KILO_TOOLS = _ahk_ToolTable(
@@ -55,6 +57,9 @@ def _ahk_kilo_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
         "cwd": _ahk_text(raw, "cwd") or os.getcwd(),
         "subagent": subagent,
         "subagent_id": session_id if subagent == "yes" else None,
+        "parent_session_id": _ahk_text(raw, "parent_id"),
+        "folders": (),
+        "transcript_path": None,
         "raw": raw,
     }
     event: Event | None = None
@@ -88,7 +93,22 @@ def _ahk_kilo_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
                 error=None,
             )
     elif name == "session.status.idle":
-        event = Stop(**base, continued=False, last_message=None)
+        event = Stop(**base, continued=False, _ahk_reply=None)
+    elif name == "question.asked":
+        text = _ahk_first_question(raw.get("properties"), ("question", "header"))
+        event = Question(**base, text=text)
+    elif name == "permission.asked":
+        properties = raw.get("properties")
+        asked = properties if isinstance(properties, dict) else {}
+        patterns = asked.get("patterns")
+        event = PermissionRequest(
+            **base,
+            tool_name=_ahk_text(asked, "permission"),
+            target=" ".join(p for p in patterns if isinstance(p, str)) or None
+            if isinstance(patterns, list)
+            else None,
+            message=None,
+        )
     return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, late)
 
 
@@ -108,6 +128,8 @@ KILO = Agent(
         BeforeTool: ("tool.execute.before",),
         AfterTool: ("tool.execute.after",),
         Stop: ("session.status.idle",),
+        Question: ("question.asked",),
+        PermissionRequest: ("permission.asked",),
     },
     responses={
         SessionStart: (AddContext,),
@@ -118,6 +140,10 @@ KILO = Agent(
         Stop: (),
     },
     unsupported={
+        **{
+            (event, TellUser): "a Kilo plugin has no text that only the user sees"
+            for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)
+        },
         (BeforeTool, Ask): "a Kilo plugin cannot ask. Return Deny, "
         "or leave the confirmation to Kilo's permission settings",
         (PromptSubmit, Deny): "Kilo has no answer that rejects a prompt",

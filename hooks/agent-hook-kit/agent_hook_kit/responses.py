@@ -39,5 +39,15 @@ class NativeOutput:
     data: typing.Mapping[str, typing.Any]
 
 
-BeforeToolResponse = typing.Union[Deny, Ask, AddContext]
-PromptSubmitResponse = typing.Union[Deny, AddContext]
+@dataclasses.dataclass(frozen=True)
+class TellUser:
+    """Text shown to the user. The model does not see it."""
+
+    text: str
+
+
+SessionStartResponse = typing.Union[AddContext, TellUser]
+PromptSubmitResponse = typing.Union[Deny, AddContext, TellUser]
+BeforeToolResponse = typing.Union[Deny, Ask, AddContext, TellUser]
+AfterToolResponse = typing.Union[AddContext, TellUser]
+StopResponse = typing.Union[Continue, TellUser]

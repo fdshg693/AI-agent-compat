@@ -12,10 +12,13 @@ from agent_hook_kit import (
     Hook,
     NativeEvent,
     NativeOutput,
+    PermissionRequest,
     PromptSubmit,
+    Question,
     SessionEnd,
     SessionStart,
     Stop,
+    TellUser,
     run_hook,
 )
 from agent_hook_kit.claude import CLAUDE, claude_payload
@@ -76,6 +79,21 @@ def together(event: BeforeTool) -> tuple[Ask | AddContext, ...] | None:
 @hook.before_tool(agents=("claude", "antigravity"))
 def pair(event: BeforeTool) -> tuple[Ask, AddContext]:
     return Ask("sure?"), AddContext("careful")
+
+
+@hook.session_start(agents=("claude", "codex"))
+def both_readers(event: SessionStart) -> tuple[AddContext | TellUser, ...] | None:
+    return AddContext("for the model"), TellUser("for the user")
+
+
+@hook.question()
+def asked(event: Question) -> None:
+    print(event.text, event.parent_session_id, event.folders)
+
+
+@hook.permission_request(agents=("claude", "codex"))
+def waiting(event: PermissionRequest) -> None:
+    print(event.tool_name, event.target, event.message)
 
 
 def call_directly(event: BeforeTool) -> str:

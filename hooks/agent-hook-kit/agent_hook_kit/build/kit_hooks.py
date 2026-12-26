@@ -128,6 +128,8 @@ def _derive_events(
                     f"{hook.id}: {agent.name} never calls {handler_name(handler)}: "
                     f"it has no {handler.event_type.__name__} event"
                 )
+            if handler.event_type in agent.matchers:
+                tools = dict.fromkeys(agent.matchers[handler.event_type])
             # The names of "other" tools are not known, so that kind needs every call.
             if handler.tools is not None and "other" not in handler.tools:
                 kinds = handler.tools

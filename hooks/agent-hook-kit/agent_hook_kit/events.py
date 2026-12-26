@@ -36,6 +36,12 @@ class Event:
     cwd: str
     subagent: SubagentState
     subagent_id: str | None
+    # The session that started this subagent. None when there is none, or when it is not known.
+    parent_session_id: str | None
+    # The folders open in the editor, for agents that send them. Not always the cwd.
+    folders: tuple[str, ...]
+    # The agent's own log of the session. Its format is not a contract and it may lag behind.
+    transcript_path: str | None
     raw: typing.Mapping[str, typing.Any]
 
 
@@ -84,7 +90,33 @@ class AfterTool(ToolEvent):
 class Stop(Event):
     # True when a previous Continue is the reason the agent was still running.
     continued: bool
-    last_message: str | None
+    # The reply, or how to read it; a transcript is only opened by a hook that asks for it.
+    _ahk_reply: str | typing.Callable[[], str | None] | None = dataclasses.field(repr=False)
+
+    @property
+    def last_message(self) -> str | None:
+        """The agent's last reply. None when the agent gives no way to read it."""
+        reply = self._ahk_reply
+        return reply() if callable(reply) else reply
+
+
+@dataclasses.dataclass(frozen=True)
+class Question(Event):
+    """The agent has asked the user something and is waiting. Runs before the answer."""
+
+    # The first question. None when the agent does not say.
+    text: str | None
+
+
+@dataclasses.dataclass(frozen=True)
+class PermissionRequest(Event):
+    """The agent is waiting for the user to allow something. It cannot be answered from here."""
+
+    tool_name: str | None
+    # What the tool would act on: a command, a path or a URL.
+    target: str | None
+    # The agent's own sentence about it.
+    message: str | None
 
 
 @dataclasses.dataclass(frozen=True)
