@@ -1,0 +1,11 @@
+# Changelog
+
+agent-hook-kit の利用者から見た変更の記録。新しい版を上に書く。見出しは `## <版> - <YYYY-MM-DD>` で、版は `pyproject.toml` の `version` と同じ値にする。
+
+## 0.1.0 - 未公開
+
+### Added
+
+- 共通のイベント 6 つと応答（`AddContext`・`Deny`・`Ask`・`Continue`）、イベントごとのデコレータ、実行部 `run_hook`。
+- Claude Code と Codex の変換、型付きの生ペイロード、`hook.native`。
+- テスト補助 `agent_hook_kit.testing.HookTester`。

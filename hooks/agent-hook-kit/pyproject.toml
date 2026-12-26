@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-hook-kit"
+version = "0.1.0"
+description = "Typed toolkit for writing one hook that runs on several AI coding agents"
+# For authoring, building and testing. The modules that end up inside a hook also run on
+# Python 3.9 (AGENTS.md).
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=9.1.1", "mypy>=1.18,<3", "ruff>=0.14.0"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["agent_hook_kit*"]
+
+[tool.setuptools.package-data]
+agent_hook_kit = ["py.typed"]

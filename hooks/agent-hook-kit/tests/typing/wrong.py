@@ -1,0 +1,72 @@
+"""Every line marked ``# E: <code>`` must be a type error, and no other line."""
+
+from __future__ import annotations
+
+from agent_hook_kit import (
+    AddContext,
+    AfterTool,
+    Ask,
+    BeforeTool,
+    Continue,
+    Deny,
+    Hook,
+    PromptSubmit,
+    SessionStart,
+    Stop,
+)
+from agent_hook_kit.claude import claude_payload
+
+hook = Hook("wrong", on_error="block")  # E: arg-type
+
+
+@hook.session_start()  # E: type-var
+def denies_session(event: SessionStart) -> Deny | None:
+    return None
+
+
+@hook.prompt_submit()  # E: type-var
+def asks_prompt(event: PromptSubmit) -> Ask | None:
+    return None
+
+
+@hook.after_tool()  # E: type-var
+def denies_afterwards(event: AfterTool) -> Deny | None:
+    return None
+
+
+@hook.stop()  # E: type-var
+def context_on_stop(event: Stop) -> AddContext | None:
+    return None
+
+
+@hook.before_tool()  # E: type-var
+def wrong_event(event: AfterTool) -> Deny | None:
+    return None
+
+
+@hook.before_tool(tools=("writes",))  # E: arg-type
+def wrong_kind(event: BeforeTool) -> Deny | None:
+    return None
+
+
+@hook.before_tool()
+def undeclared_response(event: BeforeTool) -> Deny | None:
+    return AddContext("x")  # E: return-value
+
+
+@hook.before_tool()
+def wrong_values(event: BeforeTool) -> Deny | None:
+    print(event.tool)  # E: attr-defined
+    if event.subagent == "maybe":  # E: comparison-overlap
+        return None
+    for path in event.paths:
+        path.certain = True  # E: misc
+    raw = claude_payload(event)
+    if raw is not None:
+        print(raw["tool_nam"])  # E: typeddict-item
+    return Deny(1)  # E: arg-type
+
+
+@hook.stop()
+def wrong_reason(event: Stop) -> Continue | None:
+    return Continue(None)  # E: arg-type

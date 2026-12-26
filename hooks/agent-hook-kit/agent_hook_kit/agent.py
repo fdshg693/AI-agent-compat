@@ -1,0 +1,54 @@
+"""``Agent``: everything the runner needs to know about one coding agent, as data.
+
+The support tables here are the only copy. The runner, the build check and the README
+table all read them.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import typing
+
+from .events import Event, NativeEvent, ToolKind
+
+
+@dataclasses.dataclass(frozen=True)
+class _ahk_Decision:
+    """The responses of all handlers for one event, merged."""
+
+    deny: str | None = None
+    ask: str | None = None
+    contexts: tuple[str, ...] = ()
+    keep_going: str | None = None
+
+    @property
+    def empty(self) -> bool:
+        return self == _ahk_Decision()
+
+
+@dataclasses.dataclass(frozen=True)
+class _ahk_Parsed:
+    native: NativeEvent
+    # None: the agent's event has no common counterpart.
+    event: Event | None
+    # What a handler would need but the payload lacks. Non-empty means "cannot judge".
+    problems: tuple[str, ...] = ()
+
+
+@dataclasses.dataclass(frozen=True)
+class Agent:
+    name: str
+    # Common event -> the agent's event names, the usual one first.
+    events: typing.Mapping[typing.Type[Event], tuple[str, ...]]
+    # Common event -> the response classes that take effect.
+    responses: typing.Mapping[typing.Type[Event], tuple[type, ...]]
+    # (event, response) that must not be sent -> why, and what to do instead.
+    unsupported: typing.Mapping[tuple[typing.Type[Event], type], str]
+    # Tool kind -> tool names. "other" is absent; an empty tuple means no such tool.
+    tool_names: typing.Mapping[ToolKind, tuple[str, ...]]
+    # Event name -> (allowed top-level keys, allowed hookSpecificOutput keys), for agents that
+    # reject a whole output over one unknown key. An event that is not listed is not checked.
+    output_keys: typing.Mapping[str, tuple[frozenset[str], frozenset[str]]]
+    parse: typing.Callable[[typing.Mapping[str, typing.Any]], _ahk_Parsed]
+    # (the agent's event name, decision) -> output JSON
+    render: typing.Callable[[str, _ahk_Decision], dict[str, typing.Any]]

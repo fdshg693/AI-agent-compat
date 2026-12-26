@@ -1,0 +1,78 @@
+"""Must type-check with no error."""
+
+from __future__ import annotations
+
+from agent_hook_kit import (
+    AddContext,
+    AfterTool,
+    Ask,
+    BeforeTool,
+    Continue,
+    Deny,
+    Hook,
+    NativeEvent,
+    NativeOutput,
+    PromptSubmit,
+    SessionEnd,
+    SessionStart,
+    Stop,
+    run_hook,
+)
+from agent_hook_kit.claude import CLAUDE, claude_payload
+from agent_hook_kit.codex import CODEX, codex_payload
+
+hook = Hook("right", on_error="deny")
+
+
+@hook.session_start()
+def start(event: SessionStart) -> AddContext | None:
+    raw = claude_payload(event)
+    return AddContext(raw["model"]) if raw is not None and "model" in raw else None
+
+
+@hook.session_end()
+def end(event: SessionEnd) -> None:
+    print(event.reason)
+
+
+@hook.prompt_submit()
+def prompt(event: PromptSubmit) -> Deny | AddContext | None:
+    return Deny("no") if event.prompt == "" else None
+
+
+@hook.before_tool(tools=("write", "shell"))
+def before(event: BeforeTool) -> Deny | Ask | AddContext | None:
+    return Ask("sure?") if event.kind == "shell" and event.command else None
+
+
+@hook.before_tool()
+def deny_only(event: BeforeTool) -> Deny | None:
+    return None
+
+
+@hook.after_tool()
+def after(event: AfterTool) -> AddContext | None:
+    raw = codex_payload(event)
+    if raw is not None:
+        print(raw.get("turn_id"))
+    return AddContext(event.error or "") if event.outcome == "failed" else None
+
+
+@hook.stop()
+def stop(event: Stop) -> Continue | None:
+    return None if event.continued else Continue("more")
+
+
+@hook.native("claude", "Notification")
+def notify(event: NativeEvent) -> NativeOutput | None:
+    return NativeOutput({"terminalSequence": "x"})
+
+
+def call_directly(event: BeforeTool) -> str:
+    # The decorator keeps the function's own type.
+    response = deny_only(event)
+    return response.reason if response else ""
+
+
+run_hook(hook, CLAUDE)
+run_hook(hook, CODEX)

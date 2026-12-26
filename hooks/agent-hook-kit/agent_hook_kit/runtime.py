@@ -1,0 +1,241 @@
+"""Runs a hook for one agent: read stdin, call the handlers, write at most one JSON.
+
+The exit code is always 0. What other codes mean differs per agent: 2 lets the call through
+on Antigravity, and any other non-zero code denies it on Copilot.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import sys
+import traceback
+import typing
+
+from .agent import Agent, _ahk_Decision, _ahk_Parsed
+from .events import BeforeTool, Event, NativeEvent, PromptSubmit, ToolEvent
+from .hook import Hook, _ahk_Handler
+from .log import _ahk_warn, _ahk_write_log
+from .responses import AddContext, Ask, Continue, Deny, NativeOutput
+
+# Codex ignores a denial without a reason.
+_ahk_DEFAULT_REASON = "Blocked by a hook that gave no reason."
+_ahk_DEFAULT_ASK = "A hook asks for confirmation."
+_ahk_DEFAULT_CONTINUE = "A hook asked to continue. Check whether any work is left."
+_ahk_DENIABLE: tuple[typing.Type[Event], ...] = (BeforeTool, PromptSubmit)
+
+
+class _ahk_ResponseError(Exception):
+    """A handler returned something this event or agent cannot carry out."""
+
+
+def _ahk_dump(output: typing.Mapping[str, typing.Any]) -> str:
+    # ASCII only, so the console encoding cannot break it.
+    return json.dumps(output)
+
+
+def _ahk_matches(handler: _ahk_Handler, parsed: _ahk_Parsed, agent: Agent) -> bool:
+    if handler.event_type is NativeEvent:
+        return handler.agent == agent.name and handler.native_name == parsed.native.name
+    event = parsed.event
+    if type(event) is not handler.event_type:
+        return False
+    if handler.tools is None or not isinstance(event, ToolEvent):
+        return True
+    # Without a tool name the kind is unknown; treat it as ours so on_error applies.
+    return event.kind in handler.tools or not event.tool_name
+
+
+def _ahk_merge(
+    decision: _ahk_Decision, response: object, event_type: typing.Type[Event], agent: Agent
+) -> _ahk_Decision:
+    """Add one handler's response. Raises instead of dropping what cannot be sent."""
+    if response is None:
+        return decision
+    kind = type(response)
+    if kind not in agent.responses.get(event_type, ()):
+        why = agent.unsupported.get((event_type, kind), "this event does not take that response")
+        raise _ahk_ResponseError(
+            f"{agent.name}: {event_type.__name__} cannot return {kind.__name__}: {why}"
+        )
+    if isinstance(response, Deny):
+        reason = str(response.reason).strip() or _ahk_DEFAULT_REASON
+        return dataclasses.replace(decision, deny=reason)
+    if isinstance(response, Ask):
+        reason = str(response.reason).strip() or _ahk_DEFAULT_ASK
+        joined = f"{decision.ask}\n{reason}" if decision.ask else reason
+        return dataclasses.replace(decision, ask=joined)
+    if isinstance(response, Continue):
+        reason = str(response.reason).strip() or _ahk_DEFAULT_CONTINUE
+        joined = f"{decision.keep_going}\n{reason}" if decision.keep_going else reason
+        return dataclasses.replace(decision, keep_going=joined)
+    if isinstance(response, AddContext):
+        text = str(response.text)
+        if not text.strip():
+            return decision
+        return dataclasses.replace(decision, contexts=(*decision.contexts, text))
+    raise _ahk_ResponseError(f"unknown response {kind.__name__}")
+
+
+def _ahk_check_native(
+    response: object, event_name: str, agent: Agent
+) -> dict[str, typing.Any] | None:
+    if response is None:
+        return None
+    if not isinstance(response, NativeOutput):
+        raise _ahk_ResponseError(
+            f"a native handler must return NativeOutput or None, not {type(response).__name__}"
+        )
+    output = dict(response.data)
+    if event_name in agent.output_keys:
+        top, specific = agent.output_keys[event_name]
+        inner = output.get("hookSpecificOutput")
+        unknown = set(output) - top
+        if isinstance(inner, typing.Mapping):
+            unknown |= {f"hookSpecificOutput.{key}" for key in set(inner) - specific}
+        if unknown:
+            raise _ahk_ResponseError(
+                f"{agent.name} would discard the whole {event_name} output "
+                f"because of these keys: {', '.join(sorted(unknown))}"
+            )
+    return output or None
+
+
+def _ahk_deny_on_error(
+    hook: Hook, agent: Agent, event: Event | None, event_name: str | None, problem: str
+) -> str | None:
+    """The denial to send when the hook could not judge, or None to let the call through."""
+    if hook.on_error != "deny":
+        return None
+    if event_name is None:
+        # Unreadable input: assume the event this hook exists to deny.
+        registered = [h.event_type for h in hook.handlers]
+        event_type = next((t for t in _ahk_DENIABLE if t in registered), None)
+    else:
+        event_type = next((t for t in _ahk_DENIABLE if type(event) is t), None)
+    if event_type is None or Deny not in agent.responses.get(event_type, ()):
+        return None
+    name = event_name or agent.events[event_type][0]
+    reason = f"Blocked because the hook '{hook.id}' failed: {problem}"
+    return _ahk_dump(agent.render(name, _ahk_Decision(deny=reason)))
+
+
+def _ahk_process(hook: Hook, agent: Agent, text: str) -> str | None:
+    """Payload text in, output JSON (or None for no output) out. Never raises."""
+    record: dict[str, object] = {"agent": agent.name}
+    event: Event | None = None
+    name: str | None = None
+    problems: list[str] = []
+    output: str | None = None
+    try:
+        raw = json.loads(text)
+        if not isinstance(raw, dict):
+            raise ValueError("the payload is not a JSON object")
+        parsed = agent.parse(raw)
+        event, name = parsed.event, parsed.native.name
+        record["event"] = name
+        if isinstance(event, ToolEvent):
+            record["tool"] = event.tool_name
+        handlers = [h for h in hook.handlers if _ahk_matches(h, parsed, agent)]
+        record["handlers"] = len(handlers)
+        output = _ahk_call(handlers, parsed, agent, problems, record)
+    except Exception as error:
+        problems.append(f"{type(error).__name__}: {error}")
+        record["traceback"] = traceback.format_exc()
+    if problems:
+        record["problems"] = problems
+        for problem in problems:
+            _ahk_warn(hook.id, problem)
+        # A denial a handler did reach wins over the failure of another one.
+        if not record.get("denied"):
+            output = _ahk_deny_on_error(hook, agent, event, name, "; ".join(problems)) or output
+    record["output"] = output is not None
+    _ahk_write_log(hook.id, record)
+    return output
+
+
+def _ahk_call(
+    handlers: list[_ahk_Handler],
+    parsed: _ahk_Parsed,
+    agent: Agent,
+    problems: list[str],
+    record: dict[str, object],
+) -> str | None:
+    decision = _ahk_Decision()
+    native: dict[str, typing.Any] | None = None
+    if parsed.problems and any(h.event_type is not NativeEvent for h in handlers):
+        # The common event is incomplete, so its handlers could only guess.
+        problems.extend(parsed.problems)
+        handlers = [h for h in handlers if h.event_type is NativeEvent]
+    for handler in handlers:
+        try:
+            if handler.event_type is NativeEvent:
+                result = _ahk_check_native(
+                    handler.function(parsed.native), parsed.native.name, agent
+                )
+                if result is not None and native is not None:
+                    raise _ahk_ResponseError("two native handlers returned output for one event")
+                native = native if result is None else result
+            else:
+                response = handler.function(parsed.event)
+                decision = _ahk_merge(decision, response, handler.event_type, agent)
+        except (Exception, SystemExit) as error:
+            problems.append(f"{type(error).__name__}: {error}")
+            record["traceback"] = traceback.format_exc()
+        if decision.deny is not None:
+            # Nothing a later handler says can change a denial.
+            record["denied"] = True
+            break
+    if decision.deny is not None:
+        decision = _ahk_Decision(deny=decision.deny)
+    if native is not None:
+        if decision.empty:
+            return _ahk_dump(native)
+        problems.append("a native output was dropped: another handler answered the same event")
+    return None if decision.empty else _ahk_dump(agent.render(parsed.native.name, decision))
+
+
+def _ahk_take_stdout() -> typing.Callable[[str], None]:
+    """Point stdout at stderr for good; return a function that writes to the real one.
+
+    One stray ``print`` (or a child process's output) next to the JSON breaks it. This works
+    on the file descriptor so that child processes are covered too.
+    """
+    original = sys.stdout
+    try:
+        original.flush()
+        real = os.dup(1)
+        os.dup2(2, 1)
+    except (OSError, ValueError, AttributeError):
+        sys.stdout = sys.stderr
+
+        def write_text(text: str) -> None:
+            original.write(text)
+            original.flush()
+
+        return write_text
+
+    def write_descriptor(text: str) -> None:
+        with os.fdopen(real, "w", encoding="utf-8", newline="") as file:
+            file.write(text)
+
+    return write_descriptor
+
+
+def run_hook(hook: Hook, agent: Agent) -> int:
+    """Handle one invocation. Use as ``sys.exit(run_hook(hook, CLAUDE))``; always returns 0."""
+    write = _ahk_take_stdout()
+    try:
+        # Bytes, because Windows may decode stdin with a legacy code page.
+        text = sys.stdin.buffer.read().decode("utf-8-sig")
+    except Exception as error:
+        _ahk_warn(hook.id, f"cannot read stdin: {error}")
+        text = ""
+    output = _ahk_process(hook, agent, text)
+    if output is not None:
+        try:
+            write(output)
+        except (OSError, ValueError) as error:
+            _ahk_warn(hook.id, f"cannot write the output: {error}")
+    return 0
