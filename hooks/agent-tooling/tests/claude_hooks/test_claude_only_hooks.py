@@ -11,12 +11,15 @@ import pytest
 
 from agent_hook_kit.claude import CLAUDE
 from agent_hook_kit.kilo import KILO
-from agent_hook_kit.testing import HookTester
+from agent_hook_kit.testing import HookTester, ToolCall
 from agent_tooling import notify
 from agent_tooling.hooks.common import paths
-from agent_tooling.adapters.claude.common.aim_client import run_aim
+from agent_tooling.hooks.common.aim_client import run_aim
 from agent_tooling.adapters.claude.common.long_run_state import load_state, session_paths
 from agent_tooling.hooks.scenarios.stop_alert import body as stop_alert
+from agent_tooling.hooks.scenarios.summarize_read import body as summarize_read
+from agent_tooling.hooks.scenarios.summarize_webfetch import body as summarize_webfetch
+from agent_tooling.hooks.scenarios.translate_prompt import body as translate_prompt
 from agent_tooling.notify import windows as notify_windows
 
 # ---------------------------------------------------------------------------
@@ -199,11 +202,21 @@ def test_task_tracker_invalid_name_warns(install_hook):
         (
             "summarize_read",
             {
+                "hook_event_name": "PostToolUse",
                 "tool_name": "Read",
+                "tool_input": {"file_path": "/x/a.py"},
                 "tool_response": {"type": "text", "file": {"content": "x" * 10000}},
             },
         ),
-        ("summarize_webfetch", {"tool_name": "WebFetch", "tool_response": {"result": "x" * 10000}}),
+        (
+            "summarize_webfetch",
+            {
+                "hook_event_name": "PostToolUse",
+                "tool_name": "WebFetch",
+                "tool_input": {"url": "https://example.com"},
+                "tool_response": {"result": "x" * 10000},
+            },
+        ),
         ("translate_prompt", {"hook_event_name": "UserPromptSubmit", "prompt": "こんにちは"}),
     ],
 )
@@ -214,6 +227,60 @@ def test_aim_hooks_noop_without_aim(install_hook, tmp_path, hook_id, payload):
     result = hook_.run(payload, env={"PATH": str(empty_path)})
     assert result.returncode == 0, result.stderr
     assert result.stdout == ""
+
+
+@pytest.fixture
+def summarizing(monkeypatch, clean_hook_env):
+    """``aim`` is installed and answers "SUMMARY"; returns the prompts it was given."""
+    prompts = []
+
+    def answer(model, prompt, timeout):
+        prompts.append(prompt)
+        return "SUMMARY"
+
+    for body in (summarize_read, summarize_webfetch, translate_prompt):
+        monkeypatch.setattr(body, "run_aim", answer)
+        monkeypatch.setattr(body.shutil, "which", lambda name: f"/bin/{name}")
+    return prompts
+
+
+def test_summarize_read_replaces_only_the_text(tmp_path, summarizing):
+    tester = HookTester(summarize_read.hook, CLAUDE, cwd=tmp_path)
+    file = {"filePath": "/x/a.py", "content": "y" * 50000}
+    file |= {"startLine": 3, "numLines": 9, "totalLines": 99}
+    result = tester.after(tester.samples.read("/x/a.py"), {"type": "text", "file": file})
+    assert result.error is None
+    assert result.output["hookSpecificOutput"]["updatedToolOutput"] == {
+        "type": "text",
+        "file": {
+            **file,
+            "content": "[aim summary (default) of lines 3-11 of 99 total, "
+            "50000 chars original]\n\nSUMMARY",
+        },
+    }
+    assert "/x/a.py (lines 3-11)" in result.context
+    assert "y" * 40000 in summarizing[0] and "y" * 40001 not in summarizing[0]
+
+
+def test_summarize_webfetch_keeps_the_full_text_in_a_file(tmp_path, summarizing, monkeypatch):
+    monkeypatch.setattr(summarize_webfetch, "hook_dir", lambda: tmp_path)
+    tester = HookTester(summarize_webfetch.hook, CLAUDE, cwd=tmp_path)
+    page = {"bytes": 5, "code": 200, "codeText": "OK", "result": "z" * 5000, "url": "https://b"}
+    call = ToolCall("WebFetch", {"url": "https://a", "prompt": "p"})
+    result = tester.after(call, page)
+    assert result.error is None
+    (saved,) = (tmp_path / "logs" / "webfetch_fulltext").iterdir()
+    assert saved.read_text(encoding="utf-8").endswith("---\n" + "z" * 5000)
+    updated = result.output["hookSpecificOutput"]["updatedToolOutput"]
+    assert {**updated, "result": page["result"]} == page
+    assert "SUMMARY" in updated["result"] and str(saved) in updated["result"]
+    assert str(saved) in result.context
+
+
+def test_translate_prompt_adds_the_translation(tmp_path, summarizing):
+    result = HookTester(translate_prompt.hook, CLAUDE, cwd=tmp_path).prompt("直して")
+    assert result.context.endswith("SUMMARY")
+    assert "直して" in summarizing[0]
 
 
 def _fake_aim_run(seen):
@@ -227,7 +294,7 @@ def _fake_aim_run(seen):
 def test_run_aim_omits_model_when_empty(monkeypatch):
     seen = {}
     monkeypatch.setattr(
-        "agent_tooling.adapters.claude.common.aim_client.subprocess.run",
+        "agent_tooling.hooks.common.aim_client.subprocess.run",
         _fake_aim_run(seen),
     )
     assert run_aim("", "prompt", 30) == "summary"
@@ -241,7 +308,7 @@ def test_run_aim_omits_model_when_empty(monkeypatch):
 def test_run_aim_passes_stripped_model(monkeypatch):
     seen = {}
     monkeypatch.setattr(
-        "agent_tooling.adapters.claude.common.aim_client.subprocess.run",
+        "agent_tooling.hooks.common.aim_client.subprocess.run",
         _fake_aim_run(seen),
     )
     assert run_aim("  some-alias  ", "prompt", 30) == "summary"
