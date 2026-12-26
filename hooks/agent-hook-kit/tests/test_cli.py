@@ -1,0 +1,166 @@
+"""The commands, and the whole way from ``init`` to a hook an installer placed."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from agent_hook_kit.cli import main
+
+# Only there when the kit is checked out inside the umbrella repository.
+SKILL_TOOLS = Path(__file__).resolve().parents[4] / "tools/skill-tools"
+KIT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    root = tmp_path / "repo"
+    assert main(["init", str(root)]) == 0
+    monkeypatch.chdir(root)
+    return root
+
+
+def test_init_never_overwrites(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    mine = tmp_path / "registry/repo-hooks.yaml"
+    mine.parent.mkdir()
+    mine.write_text("mine")
+    assert main(["init", str(tmp_path)]) == 1
+    assert "nothing was written" in capsys.readouterr().err
+    assert mine.read_text() == "mine"
+    assert [p.name for p in tmp_path.iterdir()] == ["registry"]
+
+
+def test_init_with_a_package_name(tmp_path: Path) -> None:
+    assert main(["init", str(tmp_path), "--package", "my_hooks"]) == 0
+    assert main(["build", "--project", str(tmp_path)]) == 0
+    assert (tmp_path / "my_hooks/generated/codex/protect_generated.py").is_file()
+    assert main(["init", str(tmp_path / "b"), "--package", "not-a-name"]) == 1
+
+
+def test_build_and_check(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["build", "--check"]) == 1
+    assert "missing: claude/protect_generated.py" in capsys.readouterr().err
+    assert main(["build"]) == 0
+    assert main(["build", "--check"]) == 0
+
+
+def test_generated_tests_pass(project: Path) -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": str(KIT)},
+    )
+    assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex"])
+def test_run(project: Path, capsys: pytest.CaptureFixture[str], agent: str) -> None:
+    command = ["run", "protect_generated", "--agent", agent]
+    assert main([*command, "--write", "generated/a.py"]) == 0
+    assert "is generated" in capsys.readouterr().out
+    assert main([*command, "--write", "src/a.py"]) == 0
+    assert "(empty: no opinion)" in capsys.readouterr().out
+    assert main([*command, "--prompt", "x", "--after"]) == 1
+    # Nothing is left in the project.
+    assert not (project / "agent_hooks/generated").exists()
+
+
+def test_run_with_a_payload_file(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    Path("payload.json").write_text("{")
+    command = ["run", "protect_generated", "--agent", "codex", "--payload"]
+    assert main([*command, "payload.json"]) == 0
+    assert '"deny"' in capsys.readouterr().out
+    assert main([*command, "missing.json"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        (["--agent", "codex", "--read", "a"], "Codex has no read tool"),
+        (["--agent", "cursor", "--shell", "ls"], "cannot build for cursor"),
+    ],
+)
+def test_run_errors(
+    project: Path, capsys: pytest.CaptureFixture[str], arguments: list[str], message: str
+) -> None:
+    assert main(["run", "protect_generated", *arguments]) == 1
+    assert message in capsys.readouterr().err
+
+
+def test_snippet_only_prints(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    before = sorted(project.rglob("*.json"))
+    assert main(["snippet", "protect_generated", "--agent", "claude"]) == 0
+    ((event, [group]),) = json.loads(capsys.readouterr().out)["hooks"].items()
+    assert (event, group["matcher"]) == ("PreToolUse", "^(Write|Edit|NotebookEdit)$")
+    path = "${CLAUDE_PROJECT_DIR}/.claude/hooks/protect_generated.py"
+    assert group["hooks"][0]["args"] == [path]
+    assert main(["snippet", "protect_generated", "--agent", "codex"]) == 0
+    entry = json.loads(capsys.readouterr().out)["hooks"]["PreToolUse"][0]["hooks"][0]
+    assert entry["command"].endswith('/.codex/hooks/protect_generated.py"')
+    assert "commandWindows" in entry
+    assert sorted(project.rglob("*.json")) == before
+    assert main(["snippet", "nothing", "--agent", "claude"]) == 1
+
+
+def test_outside_a_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 1
+    assert "agent-hook-kit init" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs the registered command in a POSIX shell")
+@pytest.mark.skipif(
+    not SKILL_TOOLS.is_dir() or shutil.which("uv") is None, reason="needs the umbrella and uv"
+)
+def test_init_build_install_run(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["build"]) == 0
+    target = project.parent / "target"
+    target.mkdir()
+    subprocess.run(["git", "init", "-q", str(target)], check=True)
+    skill_tools = ["uv", "run", "--frozen", "--project", str(SKILL_TOOLS), "skill-tools"]
+    installed = subprocess.run(
+        [*skill_tools, "hooks", "install", "--source", "local", "--repo", str(project)]
+        + ["--project-dir", str(target), "--agent", "claude,codex", "protect_generated"],
+        capture_output=True,
+        text=True,
+        cwd=target,
+    )
+    assert installed.returncode == 0, installed.stdout + installed.stderr
+    capsys.readouterr()
+    clean = {k: v for k, v in os.environ.items() if k not in ("COPILOT_CLI", "PYTHONPATH")}
+    for agent, file in (("claude", ".claude/settings.json"), ("codex", ".codex/hooks.json")):
+        registered = json.loads((target / file).read_text(encoding="utf-8"))["hooks"]
+        # What snippet prints is what the installer registers.
+        assert main(["snippet", "protect_generated", "--agent", agent]) == 0
+        assert registered == json.loads(capsys.readouterr().out)["hooks"]
+        entry = registered["PreToolUse"][0]["hooks"][0]
+        words = " ".join([entry["command"], *(f'"{item}"' for item in entry.get("args", []))])
+        tool = (
+            {"tool_name": "Write", "tool_input": {"file_path": "generated/a.py", "content": ""}}
+            if agent == "claude"
+            else {
+                "tool_name": "apply_patch",
+                "tool_input": {
+                    "command": "*** Begin Patch\n*** Add File: generated/a.py\n+x\n*** End Patch\n"
+                },
+            }
+        )
+        result = subprocess.run(
+            words,
+            shell=True,
+            input=json.dumps({"hook_event_name": "PreToolUse", "cwd": str(target), **tool}),
+            capture_output=True,
+            text=True,
+            cwd=target,
+            env={**clean, "CLAUDE_PROJECT_DIR": str(target)},
+        )
+        assert "is generated" in result.stdout, result.stderr

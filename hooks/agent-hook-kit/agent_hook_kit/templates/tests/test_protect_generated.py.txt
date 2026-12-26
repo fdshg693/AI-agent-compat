@@ -1,0 +1,18 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from agent_hook_kit import Agent
+from agent_hook_kit.claude import CLAUDE
+from agent_hook_kit.codex import CODEX
+from agent_hook_kit.testing import HookTester
+
+from PACKAGE.hooks.protect_generated.body import hook
+
+
+@pytest.mark.parametrize("agent", [CLAUDE, CODEX], ids=lambda agent: agent.name)
+def test_generated_files_are_protected(agent: Agent, tmp_path: Path) -> None:
+    tester = HookTester(hook, agent, cwd=tmp_path)
+    assert tester.before(tester.samples.write("generated/a.py", "x")).deny_reason
+    assert tester.before(tester.samples.write("src/a.py", "x")).deny_reason is None

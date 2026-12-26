@@ -1,0 +1,6 @@
+# Read by `agent-hook-kit build`. Paths of hooks and generated are relative to the package.
+package = "PACKAGE"
+hooks = "hooks"
+generated = "generated"
+# The oldest Python the built hooks must run on. macOS may start them with 3.9.
+min_python = "3.9"

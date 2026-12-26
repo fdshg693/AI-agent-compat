@@ -1,0 +1,290 @@
+"""``agent-hook-kit``: start a hook project, build it, try a hook, show its registration."""
+
+from __future__ import annotations
+
+import argparse
+import importlib.metadata
+import json
+import subprocess
+import sys
+import tempfile
+import typing
+from pathlib import Path
+
+if typing.TYPE_CHECKING:
+    from .build.builder import Build
+    from .build.project import Project
+
+TEMPLATES = Path(__file__).resolve().parent / "templates"
+# agent -> (folder of its hooks, file the registration goes into)
+REGISTRATION = {
+    "claude": (".claude/hooks", ".claude/settings.json"),
+    "codex": (".codex/hooks", ".codex/hooks.json"),
+}
+GIT_ROOT = "$(git rev-parse --show-toplevel)"
+RUN_TIMEOUT = 60
+
+
+class _UsageError(Exception):
+    pass
+
+
+def _load(args: argparse.Namespace) -> Project:
+    from .build import find_config, load_project
+
+    return load_project(find_config(args.project))
+
+
+def _warn(messages: list[str]) -> None:
+    for message in messages:
+        print(f"warning: {message}", file=sys.stderr)
+
+
+# --- init ---
+
+
+def _init(args: argparse.Namespace) -> int:
+    root = args.directory.resolve()
+    package = args.package
+    if not package.isidentifier() or package == "agent_hook_kit":
+        raise _UsageError(f"--package must be a Python package name of your own: {package!r}")
+    files = {}
+    for template in sorted(TEMPLATES.rglob("*.txt")):
+        relative = template.relative_to(TEMPLATES).as_posix().removesuffix(".txt")
+        text = template.read_text(encoding="utf-8")
+        files[root / relative.replace("PACKAGE", package)] = text.replace("PACKAGE", package)
+    existing = [path for path in files if path.exists()]
+    if existing:
+        raise _UsageError("already exists, nothing was written: " + ", ".join(map(str, existing)))
+    for path, text in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+        print(path.relative_to(root).as_posix())
+    print(
+        "\nNext:\n"
+        "  agent-hook-kit build\n"
+        "  agent-hook-kit run protect_generated --agent claude "
+        f"--write {package}/generated/catalog.json\n"
+        "  python -m pytest tests"
+    )
+    return 0
+
+
+# --- build ---
+
+
+def _build(args: argparse.Namespace) -> int:
+    from .build import build, check, write
+
+    project = _load(args)
+    result = build(project)
+    _warn(result.warnings)
+    if not args.check:
+        write(project, result.files)
+        return 0
+    problems = check(project, result.files)
+    for problem in problems:
+        print(f"error: {problem}", file=sys.stderr)
+    if problems:
+        print(f"{project.generated_root} is out of date; run the build", file=sys.stderr)
+    return 1 if problems else 0
+
+
+# --- run ---
+
+
+def _install(build: Build, key: tuple[str, str], directory: Path) -> Path:
+    """Place one built hook the way an installer does; return its main file."""
+    record = build.records[key]
+    for item in (*record["files"], *record["seedFiles"]):
+        path = directory / item["installPath"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(build.files[item["path"]])
+    return Path(directory, record["main"])
+
+
+def _payload(args: argparse.Namespace) -> str:
+    from .build.kit_hooks import load_agent
+    from .hook import Hook
+    from .testing import HookResult, HookTester
+
+    if args.payload is not None:
+        if args.payload == "-":
+            return sys.stdin.read()
+        return Path(args.payload).read_text(encoding="utf-8")
+
+    sent: list[str] = []
+
+    class Recorder(HookTester):
+        def _run(self, text: str, stop: bool) -> HookResult:
+            sent.append(text)
+            return HookResult(None)
+
+    tester = Recorder(Hook("sample"), load_agent(args.agent), cwd=args.cwd.resolve())
+    samples = tester.samples
+    if args.prompt is not None:
+        tester.prompt(args.prompt)
+    elif args.session_start:
+        tester.session_start()
+    elif args.stop:
+        tester.stop()
+    else:
+        if args.write is not None:
+            call = samples.write(args.write, "sample\n")
+        elif args.read is not None:
+            call = samples.read(args.read)
+        else:
+            call = samples.shell(args.shell)
+        if args.after:
+            tester.after(call, "sample result")
+        else:
+            tester.before(call)
+    return sent[0]
+
+
+def _run(args: argparse.Namespace) -> int:
+    from .build import build_one
+
+    if args.after and args.write is None and args.read is None and args.shell is None:
+        raise _UsageError("--after needs --write, --read or --shell")
+    try:
+        payload = _payload(args)
+    except (OSError, ValueError) as exc:
+        raise _UsageError(str(exc)) from exc
+    result = build_one(_load(args), args.hook, args.agent)
+    _warn(result.warnings)
+    with tempfile.TemporaryDirectory(prefix="agent-hook-kit-") as directory:
+        main = _install(result, (args.hook, args.agent), Path(directory))
+        try:
+            done = subprocess.run(
+                [args.python, str(main)],
+                input=payload.encode("utf-8"),
+                capture_output=True,
+                cwd=args.cwd,
+                timeout=RUN_TIMEOUT,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise _UsageError(f"cannot run the hook: {exc}") from exc
+    output = done.stdout.decode("utf-8", errors="replace")
+    try:
+        output = json.dumps(json.loads(output), ensure_ascii=False, indent=2)
+    except ValueError:
+        pass
+    print(f"payload: {payload.strip()}")
+    print(f"exit code: {done.returncode}")
+    print(f"stdout: {output.strip() or '(empty: no opinion)'}")
+    print(f"stderr: {done.stderr.decode('utf-8', errors='replace').strip() or '(empty)'}")
+    return 0 if done.returncode == 0 else 1
+
+
+# --- snippet ---
+
+
+def _command(agent: str, path: str) -> dict[str, typing.Any]:
+    if agent == "claude":
+        return {
+            "type": "command",
+            "command": "python" if sys.platform == "win32" else "python3",
+            "args": [f"${{CLAUDE_PROJECT_DIR}}/{path}"],
+        }
+    # Codex runs hooks in the session's folder, so start from the top of the repository.
+    windows = f"python (Join-Path (git rev-parse --show-toplevel) '{path}')"
+    return {
+        "type": "command",
+        "command": f'python3 "{GIT_ROOT}/{path}"',
+        "commandWindows": f'powershell -NoProfile -Command "{windows}"',
+    }
+
+
+def _snippet(args: argparse.Namespace) -> int:
+    from .build import build_one
+
+    if args.agent not in REGISTRATION:
+        raise _UsageError(f"snippet knows {', '.join(REGISTRATION)}, not {args.agent}")
+    result = build_one(_load(args), args.hook, args.agent)
+    _warn(result.warnings)
+    record = result.records[args.hook, args.agent]
+    if record["runner"] != "python":
+        raise _UsageError(f"snippet only covers runner python, not {record['runner']}")
+    directory, settings = REGISTRATION[args.agent]
+    hooks: dict[str, list[dict[str, typing.Any]]] = {}
+    for registration in record["registrations"]:
+        options = {k: v for k, v in registration.items() if k not in ("event", "matcher")}
+        group = {"matcher": registration["matcher"]} if "matcher" in registration else {}
+        entry = {**_command(args.agent, f"{directory}/{record['main']}"), **options}
+        hooks.setdefault(registration["event"], []).append({**group, "hooks": [entry]})
+    print(json.dumps({"hooks": hooks}, ensure_ascii=False, indent=2))
+    copied = ", ".join(item["path"] for item in (*record["files"], *record["seedFiles"]))
+    print(f"Copy {copied} to {directory}/ and merge this into {settings}.", file=sys.stderr)
+    return 0
+
+
+# --- arguments ---
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="agent-hook-kit", description=__doc__)
+    version = importlib.metadata.version("agent-hook-kit")
+    parser.add_argument("--version", action="version", version=f"agent-hook-kit {version}")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    init = commands.add_parser("init", help="write a starter project; never overwrites a file")
+    init.add_argument("directory", nargs="?", type=Path, default=Path())
+    init.add_argument("--package", default="agent_hooks", help="default: agent_hooks")
+    init.set_defaults(run=_init)
+
+    project = argparse.ArgumentParser(add_help=False)
+    project.add_argument(
+        "--project",
+        type=Path,
+        default=Path(),
+        metavar="DIR",
+        help="where to look for agent-hook-kit.toml, then upward (default: this folder)",
+    )
+    one = argparse.ArgumentParser(add_help=False, parents=[project])
+    one.add_argument("hook", help="hook id")
+    one.add_argument("--agent", required=True)
+
+    build = commands.add_parser("build", parents=[project], help="write the generated folder")
+    build.add_argument("--check", action="store_true", help="only fail if it is out of date")
+    build.set_defaults(run=_build)
+
+    run = commands.add_parser(
+        "run", parents=[one], help="build one hook and run it once on a sample payload"
+    )
+    event = run.add_mutually_exclusive_group(required=True)
+    event.add_argument("--write", metavar="PATH", help="before writing a file")
+    event.add_argument("--read", metavar="PATH", help="before reading a file")
+    event.add_argument("--shell", metavar="COMMAND", help="before a shell command")
+    event.add_argument("--prompt", metavar="TEXT")
+    event.add_argument("--session-start", action="store_true")
+    event.add_argument("--stop", action="store_true")
+    event.add_argument("--payload", metavar="FILE", help="your own JSON ('-': stdin)")
+    run.add_argument("--after", action="store_true", help="after the tool instead of before")
+    run.add_argument("--cwd", type=Path, default=Path(), help="folder the agent works in")
+    run.add_argument("--python", default=sys.executable, help="interpreter to run the hook with")
+    run.set_defaults(run=_run)
+
+    snippet = commands.add_parser(
+        "snippet", parents=[one], help="print the registration JSON; writes nothing"
+    )
+    snippet.set_defaults(run=_snippet)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        from .build import BuildError
+    except ModuleNotFoundError as exc:
+        print(f"error: {exc}; install agent-hook-kit[build]", file=sys.stderr)
+        return 1
+    try:
+        return typing.cast(int, args.run(args))
+    except (_UsageError, BuildError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

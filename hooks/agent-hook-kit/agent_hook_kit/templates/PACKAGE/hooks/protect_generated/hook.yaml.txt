@@ -1,0 +1,7 @@
+id: protect_generated
+description: Blocks direct edits to generated files
+# The module that defines `hook`. Events and matchers are derived from its handlers.
+module: PACKAGE.hooks.protect_generated.body
+agents:
+  claude: {}
+  codex: {}

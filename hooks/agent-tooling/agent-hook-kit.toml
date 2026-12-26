@@ -1,0 +1,13 @@
+# Read by agent-hook-kit, which builds agent_tooling/hooks/generated/.
+package = "agent_tooling"
+hooks = "hooks/scenarios"
+generated = "hooks/generated"
+min_python = "3.9"
+
+# Paths and commands in the outputs start at the umbrella, whose registry/repo-hooks.yaml
+# points at the catalog.
+source_prefix = "agent-compat/hooks/agent-tooling"
+kit_source = "agent-compat/hooks/agent-hook-kit/agent_hook_kit"
+generated_by = "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
+build = "just --justfile agent-compat/hooks/agent-tooling/justfile generate"
+check = "just --justfile agent-compat/hooks/agent-tooling/justfile generate-check"

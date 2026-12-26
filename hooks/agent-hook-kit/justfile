@@ -2,13 +2,13 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 # The package is outside the umbrella's uv workspace (its `exclude`), so a plain `uv run`
 # here would create a lock file and a .venv of its own. `--no-project` avoids both.
-dev := "uv run --no-project --python 3.13 --with-editable '" + justfile_directory() + "[build]' --with 'pytest>=9.1.1' --with 'mypy>=1.18,<3' --with 'types-PyYAML>=6.0'"
+dev := "uv run --no-project --python 3.13 --with-editable '" + justfile_directory() + "[build]' --with 'pytest>=9.1.1' --with 'mypy>=1.18,<3' --with 'types-PyYAML>=6.0' --with 'pytest-xdist>=3.8'"
 
 # List available recipes
 default:
     @just --list
 
-# Unit tests, type checks (right and wrong examples) and the Python 3.9 check
+# Unit tests, type checks (right and wrong examples) and the Python 3.9 check (`-n 4`: in parallel)
 test *args:
     {{dev}} python -m pytest "{{justfile_directory()}}/tests" {{args}}
 

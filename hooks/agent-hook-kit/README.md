@@ -1,18 +1,30 @@
 # agent-hook-kit
 
-AI コーディングツールのフックを、型付きの Python で 1 回書いて複数のツールで動かすための道具。ツールごとの JSON の読み書きと、失敗時の扱いを引き受ける。実行時の依存は標準ライブラリだけ。
+AI コーディングツールのフックを、型付きの Python で 1 回書いて複数のツールで動かすための道具。ツールごとの JSON の読み書き、失敗時の扱い、1 ファイルへのビルドと登録の生成を引き受ける。できたフックの依存は標準ライブラリだけで、使う側にこのパッケージは要らない。
 
-**開発中（0.1）。** 対応は Claude Code と Codex。Cursor・Copilot・Antigravity・Kilo Code と、1 ファイルにまとめるビルド・CLI はまだ無い。Claude 用のフックを実環境に登録するのもビルドができてからにする（Copilot CLI が `.claude/settings.json` のフックも実行するので、それを避ける判定をビルドが入れる）。
+**開発中（0.1）。** 対応は Claude Code と Codex。Cursor・Copilot・Antigravity・Kilo Code はまだ無い。
+
+## 始め方
+
+Python 3.11 以上の環境に `agent-hook-kit[build]` を入れ、フックを置くリポジトリの直下で実行する。
+
+```sh
+agent-hook-kit init    # ひな形を書く。既にあるファイルは上書きしない
+agent-hook-kit build   # agent_hooks/generated/ に、ツールごとの 1 ファイルとカタログを作る
+agent-hook-kit run protect_generated --agent codex --write generated/a.py   # 試しに 1 回動かす
+```
+
+使う側へは、次のどちらかで入れる。
+
+- `skill-tools hooks install --source local --repo <このリポジトリ> --agent claude,codex protect_generated`
+- `agent-hook-kit snippet protect_generated --agent claude` が出す JSON を、設定ファイルへ手で貼る（コピーするファイルは標準エラーに出る）。このコマンドは何も書き換えない
 
 ## 書き方
 
 ```python
 from __future__ import annotations
 
-import sys
-
-from agent_hook_kit import BeforeTool, Deny, Hook, run_hook
-from agent_hook_kit.claude import CLAUDE
+from agent_hook_kit import BeforeTool, Deny, Hook
 
 hook = Hook("protect_generated", on_error="deny")
 
@@ -23,11 +35,9 @@ def protect(event: BeforeTool) -> Deny | None:
         if path.certain and "/generated/" in path.path:
             return Deny(f"{path.path} は生成物です。元のファイルを直してください")
     return None
-
-
-if __name__ == "__main__":
-    sys.exit(run_hook(hook, CLAUDE))  # Codex なら agent_hook_kit.codex の CODEX
 ```
+
+このモジュールを `hook.yaml` に書くと、ツールごとの入口はビルドが作る。変数の名前は `hook`、ID は `hook.yaml` と同じにする。
 
 - `None` は「判断しない」。許可の意味ではなく、ツールの普段の確認に任せる。
 - 戻り値の注釈には、実際に返す応答だけを書く。注釈と本体のずれは型検査（mypy・pyright）が見つける。
@@ -75,6 +85,48 @@ if __name__ == "__main__":
 
 `claude_payload(event)`（`agent_hook_kit.claude`）と `codex_payload(event)`（`agent_hook_kit.codex`）が、型付きの生ペイロードを返す。別のツールのイベントなら `None`。
 
+## ビルド
+
+### `hook.yaml`
+
+`<package>/hooks/<フック ID>/hook.yaml` に置く。
+
+```yaml
+id: protect_generated # フォルダ名と同じ
+description: 生成物への直接編集を止める
+module: agent_hooks.hooks.protect_generated.body # hook を定義したモジュール
+agents: # 作るツール
+  claude: {}
+  codex:
+    registrations: # 任意。書くと、関数から導いた登録の代わりに使う
+      - event: PreToolUse
+        matcher: apply_patch
+        timeout: 5
+```
+
+登録するイベントと matcher は、デコレータと `tools` から決まる。ほかに `distributable`・`requires_tools`・`seed_files`（初回だけ置く設定ファイル）を書ける。
+
+### `agent-hook-kit.toml`
+
+| キー                          | 意味                                                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `package`（必須）             | フックのパッケージのフォルダ                                                                             |
+| `hooks`・`generated`          | `hook.yaml` を探すフォルダと、生成先。パッケージからの相対パス。生成先の余分なファイルは消える           |
+| `adapters`                    | `module` を使わず、ツールごとの入口を自分で書くときの置き場所（`<adapters>/<agent>/<id>.py`）            |
+| `min_python`                  | できたフックが動く Python の下限。既定は `3.9`                                                           |
+| `build`・`check`              | `sourcemap.json` に載せる再ビルドのコマンド。リポジトリの直下で動く形にする                              |
+| `source_prefix`・`kit_source` | 設定ファイルがリポジトリの直下に無いときの、そこまでのパス。キットが同じリポジトリにあるときの、そのパス |
+| `generated_by`                | 生成物の先頭に書く、生成元のパス。既定はこの設定ファイル                                                 |
+
+### エラーになるもの
+
+- 応答の表で × の応答を、戻り値の注釈に書いた。注釈が無い
+- `on_error="deny"` なのに、拒否できるイベントで呼ばれない。どのイベントでも呼ばれない
+- 1 ファイルにまとめると壊れる書き方。`from pkg import module` のようにモジュールを import せず、使う名前を import する。別のモジュールと同じトップレベルの名前を付けない
+- `min_python` より新しい構文、標準ライブラリ以外の import
+
+`module` に書いたモジュールは、ビルドのときに import される。トップレベルに副作用を置かない。
+
 ## 失敗したとき
 
 | `on_error`       | 関数の例外、読めない入力、必要な項目の欠落                   |
@@ -82,7 +134,7 @@ if __name__ == "__main__":
 | `"pass"`（既定） | 素通しにする                                                 |
 | `"deny"`         | ツールの実行前とプロンプト送信なら拒否し、ほかは素通しにする |
 
-**`"deny"` でも、時間切れと、起動前の失敗は防げない**（`python3` が無い、フックのファイルが無い、import に失敗したなど）。どれもフックの中のコードが動く前か、止められた後に起きる。
+**`"deny"` でも、時間切れと、起動前の失敗は防げない**（`python3` が無い、フックのファイルが無いなど）。Python が `min_python` より古いときは、ビルドが入れた判定が `on_error` に従って終わらせる。どれもフックの中のコードが動く前か、止められた後に起きる。
 
 - 知らないイベントは、`"deny"` でも素通しにする。
 - 終了コードは常に 0。フックの本体の `print` と子プロセスの標準出力は標準エラーへ回すので、JSON は壊れない。

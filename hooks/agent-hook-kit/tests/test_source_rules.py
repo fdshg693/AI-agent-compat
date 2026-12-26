@@ -9,7 +9,7 @@ from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1] / "agent_hook_kit"
 # Not part of a built hook.
-AUTHORING_ONLY = {"testing", "build"}
+AUTHORING_ONLY = {"testing", "build", "cli.py"}
 MODULES = sorted(
     path
     for path in PACKAGE.rglob("*.py")

@@ -1,357 +1,304 @@
-"""Build one self-contained hook file per agent and scenario into generated/.
+"""Build one self-contained hook file per agent and hook, plus the catalog and sourcemap.
 
-``entries.py`` lists the outputs, ``inliner.py`` renders each file, and
-``hook_specs.py`` loads ``hook.yaml`` and checks it against ``ENTRIES``, and
-``sourcemap.py`` maps generated lines back to their sources. This module writes
-the results: the inlined scripts, their sidecars, seed files under
-``generated/<agent>/seed/<hook id>/``, ``generated/catalog.json``, and
-``generated/sourcemap.json``.
-generated/ is generated; edit core/, scenarios/, and adapters/ instead.
+``build`` renders everything in memory, so an error leaves the last good outputs alone.
+``write`` and ``check`` then compare them with the generated folder.
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import subprocess
 import sys
+import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from agent_hook_kit.build.hook_specs import (
-    AgentSpec,
+from .errors import BuildError
+from .hook_specs import HookSpec, adapter_path, load_hook_specs
+from .inliner import (
     Entry,
-    HookSpec,
-    load_hook_specs,
-    validate_specs,
-)
-from agent_hook_kit.build.inliner import (
-    InlineError,
-    Origin,
+    Packages,
     ScriptMetadata,
-    assert_complete_contract,
-    render_complete,
-    render_mapped,
+    check_contract,
+    read_script_metadata,
+    render,
 )
-from agent_hook_kit.build.sourcemap import (
+from .kit_hooks import entry_source, load_agent, load_hook, registrations, version_guard
+from .project import Project
+from .sourcemap import (
+    Origin,
     line_segments,
     map_formatted,
     render_sourcemap,
     whole_file_segments,
 )
 
-GENERATED_DIR = "hooks/generated"
-CATALOG_OUTPUT = f"{GENERATED_DIR}/catalog.json"
+CATALOG = "catalog.json"
 CATALOG_SCHEMA_VERSION = 1
-SOURCEMAP_OUTPUT = f"{GENERATED_DIR}/sourcemap.json"
+SOURCEMAP = "sourcemap.json"
+RUFF = (sys.executable, "-m", "ruff")
+# Nothing from the machine or the repository may change the result.
+RUFF_OPTIONS = ("--isolated", "--no-cache", "--quiet")
+LINE_LENGTH = 100
+# Put into every Claude Code output. GitHub Copilot CLI also runs the hooks in
+# ``.claude/settings.json``; a Claude Code session started from a Copilot shell inherits
+# ``COPILOT_CLI`` but sets ``CLAUDECODE``.
+COPILOT_GUARD = """
+import os as _copilot_guard_os
+
+if _copilot_guard_os.environ.get("COPILOT_CLI") == "1" and not _copilot_guard_os.environ.get(
+    "CLAUDECODE"
+):
+    # Started by GitHub Copilot CLI, not Claude Code: do nothing.
+    raise SystemExit(0)
+"""
 
 
-def _allowed_imports(spec: AgentSpec, meta: ScriptMetadata | None) -> frozenset[str]:
-    if meta is not None:
-        return meta.import_names
-    return frozenset(spec.project_imports)
+@dataclass
+class Build:
+    """Everything one build produced. Paths are relative to the generated folder."""
+
+    files: dict[str, bytes] = field(default_factory=dict)
+    # (hook id, agent) -> its record in the catalog
+    records: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
 
 
-def _generated_rel(output: str) -> str:
-    return PurePosixPath(output).relative_to(GENERATED_DIR).as_posix()
+@dataclass(frozen=True)
+class _Script:
+    path: str
+    text: str
+    origins: list[Origin]
+    # False: the hook brings its own interpreter (uv), so min_python does not apply.
+    plain_python: bool
 
 
-def seed_outputs(specs: dict[str, HookSpec]) -> list[tuple[Path, str]]:
-    """``(source file, package-relative destination)`` for every seed file."""
-    return [
-        (spec.directory / seed.source, f"{GENERATED_DIR}/{agent}/seed/{spec.id}/{seed.path}")
-        for spec in specs.values()
-        for agent, agent_spec in spec.agents.items()
-        for seed in agent_spec.seed_files
-    ]
+def project_packages(project: Project) -> Packages:
+    return Packages((project.package, project.kit), project.generated_by)
 
 
-def render_catalog(
-    specs: dict[str, HookSpec],
-    entries: tuple[Entry, ...],
-    metadata: dict[tuple[str, str], ScriptMetadata | None],
-) -> str:
-    """Render generated/catalog.json. Paths are relative to the catalog's directory."""
-    by_key = {entry.key: entry for entry in entries}
-    hooks = []
-    for hook_id in sorted(specs):
-        spec = specs[hook_id]
-        agents = {}
-        for agent, agent_spec in spec.agents.items():
-            entry = by_key[(agent, hook_id)]
-            outputs = [entry.output, *(dest for _, dest in entry.copies)]
-            files = [
-                {"path": _generated_rel(out), "installPath": PurePosixPath(out).name}
-                for out in outputs
-            ]
-            if agent == "kilo":
-                main = next((f for f in files if f["installPath"].endswith(".ts")), None)
-                if main is None:
-                    raise InlineError(f"{entry.name}: kilo needs a .ts plugin in copies")
-            else:
-                main = files[0]
-            meta = metadata[entry.key]
-            agents[agent] = {
-                "runner": agent_spec.runner,
-                "main": main["installPath"],
-                "files": files,
-                "seedFiles": [
-                    {
-                        "path": f"{agent}/seed/{hook_id}/{seed.path}",
-                        "installPath": seed.path,
-                    }
-                    for seed in agent_spec.seed_files
-                ],
-                "dependencies": list(meta.dependencies) if meta else [],
-                "registrations": list(agent_spec.registrations),
-            }
-        hooks.append(
-            {
-                "id": hook_id,
-                "description": spec.description,
-                "distributable": spec.distributable,
-                "requiresTools": list(spec.requires_tools),
-                "agents": agents,
-            }
+def _adapter_entry(
+    project: Project, spec: HookSpec, agent: str
+) -> tuple[Entry, ScriptMetadata | None]:
+    source = adapter_path(project, spec, agent)
+    if not source.is_file():
+        raise BuildError(f"{spec.id}: missing entry source: {source}")
+    agent_spec = spec.agents[agent]
+    metadata = read_script_metadata(source.read_text(encoding="utf-8"))
+    if (metadata is not None) != (agent_spec.runner == "uv-script"):
+        raise BuildError(
+            f"{agent}:{spec.id}: runner {agent_spec.runner} "
+            + ("must not have" if metadata else "requires")
+            + " a PEP 723 script block in the entry module"
         )
+    entry = Entry(
+        source,
+        allowed=None if metadata else frozenset(agent_spec.project_imports),
+        after_imports=COPILOT_GUARD if agent == "claude" else "",
+    )
+    return entry, metadata
+
+
+def _kit_entry(
+    project: Project, spec: HookSpec, name: str, warnings: list[str]
+) -> tuple[Entry, tuple[dict[str, Any], ...]]:
+    agent = load_agent(name)
+    hook = load_hook(project, spec)
+    registered = registrations(hook, spec.agents[name], agent, warnings)
+    guard = version_guard(hook, agent, [r["event"] for r in registered], project.min_python)
+    entry = Entry(
+        project.package.root / "__hook_entry__.py",
+        text=entry_source(spec, agent),
+        allowed=frozenset(),
+        # Copilot must not read the denial of an old Python either, so its guard is first.
+        before_imports=(COPILOT_GUARD if name == "claude" else "") + guard,
+    )
+    return entry, registered
+
+
+def _run_ruff(command: str, *arguments: str) -> str:
+    argv = [*RUFF, command, *RUFF_OPTIONS, *arguments]
+    try:
+        result = subprocess.run(argv, check=False, capture_output=True, text=True, encoding="utf-8")
+    except OSError as exc:
+        raise BuildError(f"cannot run ruff: {exc}") from exc
+    if result.returncode != 0:
+        raise BuildError(
+            f"ruff {command} failed; is agent-hook-kit[build] installed?\n"
+            + (result.stdout + result.stderr).strip()
+        )
+    return result.stdout
+
+
+def _format(scripts: list[_Script], project: Project) -> dict[str, str]:
+    """Format every script in one ruff process and check it for the oldest Python."""
+    if not scripts:
+        return {}
+    version = "py" + "".join(map(str, project.min_python))
+    with tempfile.TemporaryDirectory(prefix="agent-hook-kit-") as directory:
+        paths = {script.path: Path(directory, script.path) for script in scripts}
+        for script in scripts:
+            paths[script.path].parent.mkdir(parents=True, exist_ok=True)
+            paths[script.path].write_text(script.text, encoding="utf-8", newline="\n")
+        options = ("--target-version", version, "--line-length", str(LINE_LENGTH))
+        _run_ruff("format", *options, *map(str, paths.values()))
+        plain = [str(paths[script.path]) for script in scripts if script.plain_python]
+        if plain:
+            # E9: syntax newer than the target. F821: a name flattening left undefined.
+            _run_ruff("check", "--select", "E9,F821", "--target-version", version, *plain)
+        return {name: path.read_text(encoding="utf-8") for name, path in paths.items()}
+
+
+def _catalog(specs: dict[str, HookSpec], build: Build, project: Project) -> str:
+    hooks = [
+        {
+            "id": hook_id,
+            "description": specs[hook_id].description,
+            "distributable": specs[hook_id].distributable,
+            "requiresTools": list(specs[hook_id].requires_tools),
+            "agents": {agent: build.records[hook_id, agent] for agent in specs[hook_id].agents},
+        }
+        for hook_id in sorted(specs)
+    ]
     catalog = {
         "schemaVersion": CATALOG_SCHEMA_VERSION,
-        "generatedBy": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py",
+        "generatedBy": project.generated_by,
         "hooks": hooks,
     }
     return json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"
 
 
-def format_with_ruff(*paths: Path) -> None:
-    # One ruff process for every file: spawning `uv run ruff` per file dominated build time.
-    if not paths:
-        return
-    targets = [str(path) for path in paths]
-    for argv in (
-        ["uv", "run", "--frozen", "ruff", "format", *targets],
-        ["ruff", "format", *targets],
-    ):
-        try:
-            result = subprocess.run(argv, check=False, capture_output=True)
-        except OSError:
-            continue
-        if result.returncode == 0:
-            return
+class _Builder:
+    def __init__(self, project: Project) -> None:
+        self.project = project
+        self.packages = project_packages(project)
+        self.build = Build()
+        self.scripts: list[_Script] = []
+        self.segments: dict[str, list[dict[str, Any]]] = {}
 
+    def _copy(self, source: Path, destination: str, kind: str, data: bytes) -> None:
+        self.build.files[destination] = data
+        relative = source.resolve().relative_to(self.project.package.root.resolve()).as_posix()
+        origin = f"{self.project.package.source}/{relative}"
+        segments = whole_file_segments(data, kind, origin)
+        if segments is not None:
+            self.segments[destination] = segments
 
-def write_unformatted(text: str, output: Path) -> None:
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(text, encoding="utf-8", newline="\n")
-
-
-def write_complete(text: str, output: Path) -> None:
-    write_unformatted(text, output)
-    format_with_ruff(output)
-
-
-def copy_sidecars(entry: Entry, package_root: Path, *, check: bool = False) -> list[Path]:
-    written: list[Path] = []
-    for src_rel, dest_rel in entry.copies:
-        src = (package_root / src_rel).resolve()
-        dest = (package_root / dest_rel).resolve()
-        if not src.is_file():
-            raise InlineError(f"missing sidecar: {src}")
-        text = src.read_text(encoding="utf-8")
-        dest_rel_posix = Path(dest_rel).as_posix()
-        if check:
-            if not dest.is_file():
-                raise InlineError(f"missing complete file: {dest}")
-            if dest.read_text(encoding="utf-8") != text:
-                raise InlineError(f"complete drift: {dest_rel_posix}")
+    def add(self, spec: HookSpec, agent: str) -> None:
+        """Render one hook for one agent, with its sidecar and seed files."""
+        agent_spec = spec.agents[agent]
+        metadata = None
+        registered = agent_spec.registrations
+        if spec.module is not None:
+            entry, registered = _kit_entry(self.project, spec, agent, self.build.warnings)
         else:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(text, encoding="utf-8", newline="\n")
-        written.append(dest)
-    return written
-
-
-def _write_or_check_bytes(data: bytes, dest: Path, rel: str, *, check: bool) -> Path:
-    if check:
-        if not dest.is_file():
-            raise InlineError(f"missing generated file: {rel}")
-        if dest.read_bytes() != data:
-            raise InlineError(f"complete drift: {rel}")
-    else:
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(data)
-    return dest
-
-
-def _needs_copilot_guard(entry: Entry) -> bool:
-    return entry.key[0] == "claude"
-
-
-def build_entry(entry: Entry, hooks_root: Path) -> Path:
-    root = hooks_root
-    source = (root / entry.source).resolve()
-    output = (root / entry.output).resolve()
-    if not source.is_file():
-        raise InlineError(f"missing entry source: {source}")
-    text = render_complete(source, root, copilot_guard=_needs_copilot_guard(entry))
-    write_complete(text, output)
-    copy_sidecars(entry, root, check=False)
-    return output
-
-
-def _generated_manifest(entries: tuple[Entry, ...], seeds: list[tuple[Path, str]]) -> set[str]:
-    """Package-relative paths that may exist under generated/ after a build."""
-    manifest = {Path(entry.output).as_posix() for entry in entries}
-    manifest.update(
-        Path(destination).as_posix() for entry in entries for _, destination in entry.copies
-    )
-    manifest.update(dest for _, dest in seeds)
-    manifest.add(CATALOG_OUTPUT)
-    manifest.add(SOURCEMAP_OUTPUT)
-    return manifest
-
-
-def _remove_stale_generated(root: Path, manifest: set[str], *, check: bool) -> None:
-    """Delete files under generated/ that are not in the manifest; with check, fail instead."""
-    generated_root = root / GENERATED_DIR
-    actual = (
-        {
-            path.relative_to(root).as_posix()
-            for path in generated_root.rglob("*")
-            if path.is_file() and path.name != "README.md" and "__pycache__" not in path.parts
+            entry, metadata = _adapter_entry(self.project, spec, agent)
+        text, origins = render(entry, self.packages)
+        check_contract(text, self.packages)
+        outputs = [f"{agent}/{spec.id}.py"]
+        plain = agent_spec.runner == "python"
+        self.scripts.append(_Script(outputs[0], text, origins, plain))
+        if agent == "kilo":
+            sidecar = adapter_path(self.project, spec, agent).with_suffix(".ts")
+            if not sidecar.is_file():
+                raise BuildError(f"{spec.id}: kilo needs a .ts plugin: {sidecar}")
+            outputs.append(f"{agent}/{spec.id}.ts")
+            data = sidecar.read_text(encoding="utf-8").encode("utf-8")
+            self._copy(sidecar, outputs[1], "copy", data)
+        seeds = []
+        for seed in agent_spec.seed_files:
+            source = spec.directory / seed.source
+            destination = f"{agent}/seed/{spec.id}/{seed.path}"
+            self._copy(source, destination, "seed", source.read_bytes())
+            seeds.append({"path": destination, "installPath": seed.path})
+        self.build.records[spec.id, agent] = {
+            "runner": agent_spec.runner,
+            "main": PurePosixPath(outputs[-1]).name,
+            "files": [{"path": out, "installPath": PurePosixPath(out).name} for out in outputs],
+            "seedFiles": seeds,
+            "dependencies": list(metadata.dependencies) if metadata else [],
+            "registrations": list(registered),
         }
-        if generated_root.is_dir()
-        else set()
+
+    def finish_scripts(self) -> None:
+        formatted = _format(self.scripts, self.project)
+        for script in self.scripts:
+            text = formatted[script.path]
+            check_contract(text, self.packages)
+            self.build.files[script.path] = text.encode("utf-8")
+            self.segments[script.path] = line_segments(
+                map_formatted(script.text, script.origins, text, self.packages.builder)
+            )
+
+
+def build(project: Project) -> Build:
+    """Render every hook of the project, the catalog and the sourcemap."""
+    specs = load_hook_specs(project)
+    if not specs:
+        raise BuildError(f"no hook.yaml in {project.package.root / project.hooks}/<hook id>/")
+    builder = _Builder(project)
+    for spec in specs.values():
+        for agent in spec.agents:
+            builder.add(spec, agent)
+    builder.finish_scripts()
+    result = builder.build
+    result.files[CATALOG] = _catalog(specs, result, project).encode("utf-8")
+    result.files[SOURCEMAP] = render_sourcemap(project, builder.segments).encode("utf-8")
+    return result
+
+
+def build_one(project: Project, hook_id: str, agent: str) -> Build:
+    """Render one hook for one agent, without catalog and sourcemap."""
+    specs = load_hook_specs(project)
+    if hook_id not in specs:
+        raise BuildError(f"no hook {hook_id!r}; known: {', '.join(specs) or 'none'}")
+    if agent not in specs[hook_id].agents:
+        raise BuildError(f"{hook_id} has no {agent} in hook.yaml")
+    builder = _Builder(project)
+    builder.add(specs[hook_id], agent)
+    builder.finish_scripts()
+    return builder.build
+
+
+def _stale_files(project: Project, files: dict[str, bytes]) -> list[str]:
+    root = project.generated_root
+    return sorted(
+        relative
+        for path in root.rglob("*")
+        if path.is_file()
+        and path.name != "README.md"
+        and "__pycache__" not in path.parts
+        and (relative := path.relative_to(root).as_posix()) not in files
     )
-    stale = sorted(actual - manifest)
-    if stale:
-        if check:
-            raise InlineError(f"stale generated file: {stale[0]}")
-        for relative in stale:
-            (root / relative).unlink()
 
 
-def _checktmp(output: Path) -> Path:
-    return output.with_suffix(output.suffix + ".checktmp")
+def write(project: Project, files: dict[str, bytes]) -> None:
+    """Make the generated folder hold exactly ``files`` (and any README.md)."""
+    stale = _stale_files(project, files)
+    if stale and not (project.generated_root / CATALOG).is_file():
+        raise BuildError(
+            f"{project.generated_root} holds files no build wrote ({stale[0]}); "
+            "move them, or set another folder as generated"
+        )
+    for relative in stale:
+        (project.generated_root / relative).unlink()
+    for relative, data in files.items():
+        path = project.generated_root / relative
+        if path.is_file() and path.read_bytes() == data:
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
 
 
-def _render_entry(
-    entry: Entry, root: Path, allowed: frozenset[str], *, check: bool
-) -> tuple[Path, str, list[Origin]]:
-    """Render one entry and write it unformatted (to the .checktmp file with check)."""
-    source = (root / entry.source).resolve()
-    output = (root / entry.output).resolve()
-    text, origins = render_mapped(source, root, allowed, copilot_guard=_needs_copilot_guard(entry))
-    assert_complete_contract(text)
-    if check and not output.is_file():
-        raise InlineError(f"missing generated file: {output}")
-    write_unformatted(text, _checktmp(output) if check else output)
-    return output, text, origins
-
-
-def _sidecar_segments(entry: Entry, root: Path) -> dict[str, list[dict[str, Any]]]:
-    """Sourcemap records for the files copied verbatim with an entry."""
-    records: dict[str, list[dict[str, Any]]] = {}
-    for src_rel, dest_rel in entry.copies:
-        segments = whole_file_segments((root / src_rel).read_bytes(), "copy", src_rel)
-        if segments is not None:
-            records[_generated_rel(dest_rel)] = segments
-    return records
-
-
-def _sync_seeds(
-    seeds: list[tuple[Path, str]], root: Path, *, check: bool
-) -> tuple[list[Path], dict[str, list[dict[str, Any]]]]:
-    """Write or check every seed file; return the paths and their sourcemap records."""
-    paths: list[Path] = []
-    records: dict[str, list[dict[str, Any]]] = {}
-    for source, dest in seeds:
-        data = source.read_bytes()
-        paths.append(_write_or_check_bytes(data, root / dest, dest, check=check))
-        source_rel = source.resolve().relative_to(root.resolve()).as_posix()
-        segments = whole_file_segments(data, "seed", source_rel)
-        if segments is not None:
-            records[_generated_rel(dest)] = segments
-    return paths, records
-
-
-def _format_outputs(outputs: list[Path], root: Path, *, check: bool) -> dict[Path, str]:
-    """Format the rendered outputs and return their text; with check, compare instead."""
-    formatted: dict[Path, str] = {}
-    if check:
-        tmps = [_checktmp(output) for output in outputs]
-        try:
-            format_with_ruff(*tmps)
-            for output, tmp in zip(outputs, tmps, strict=True):
-                text = tmp.read_text(encoding="utf-8")
-                if text != output.read_text(encoding="utf-8"):
-                    raise InlineError(f"complete drift: {output.relative_to(root).as_posix()}")
-                formatted[output] = text
-        finally:
-            for tmp in tmps:
-                tmp.unlink(missing_ok=True)
-    else:
-        format_with_ruff(*outputs)
-        for output in outputs:
-            text = output.read_text(encoding="utf-8")
-            assert_complete_contract(text)
-            formatted[output] = text
-    return formatted
-
-
-def build_all(
-    *,
-    check: bool = False,
-    hooks_root: Path,
-    entries: tuple[Entry, ...],
-) -> list[Path]:
-    root = hooks_root
-    specs = load_hook_specs(root)
-    metadata = validate_specs(specs, entries, root)
-    seeds = seed_outputs(specs)
-    _remove_stale_generated(root, _generated_manifest(entries, seeds), check=check)
-    written: list[Path] = []
-    outputs: list[Path] = []
-    rendered: dict[Path, tuple[str, list[Origin]]] = {}
-    sourcemap: dict[str, list[dict[str, Any]]] = {}
-    for entry in entries:
-        agent, hook_id = entry.key
-        allowed = _allowed_imports(specs[hook_id].agents[agent], metadata[entry.key])
-        output, text, origins = _render_entry(entry, root, allowed, check=check)
-        outputs.append(output)
-        rendered[output] = (text, origins)
-        written.append(output)
-        written.extend(copy_sidecars(entry, root, check=check))
-        sourcemap.update(_sidecar_segments(entry, root))
-    seed_paths, seed_segments = _sync_seeds(seeds, root, check=check)
-    written.extend(seed_paths)
-    sourcemap.update(seed_segments)
-    catalog = render_catalog(specs, entries, metadata).encode("utf-8")
-    written.append(
-        _write_or_check_bytes(catalog, root / CATALOG_OUTPUT, CATALOG_OUTPUT, check=check)
-    )
-    formatted = _format_outputs(outputs, root, check=check)
-    for output in outputs:
-        unformatted, origins = rendered[output]
-        rel = _generated_rel(output.relative_to(root.resolve()).as_posix())
-        sourcemap[rel] = line_segments(map_formatted(unformatted, origins, formatted[output]))
-    data = render_sourcemap(sourcemap).encode("utf-8")
-    written.append(
-        _write_or_check_bytes(data, root / SOURCEMAP_OUTPUT, SOURCEMAP_OUTPUT, check=check)
-    )
-    return written
-
-
-def main(hooks_root: Path, entries: tuple[Entry, ...], argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--check",
-        action="store_true",
-        help="fail if agent_tooling/hooks/generated/ does not match a fresh build",
-    )
-    args = parser.parse_args(argv)
-    try:
-        build_all(check=args.check, hooks_root=hooks_root, entries=entries)
-    except InlineError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
-    return 0
+def check(project: Project, files: dict[str, bytes]) -> list[str]:
+    """How the generated folder differs from ``files``; empty when it is up to date."""
+    problems = [f"stale: {name}" for name in _stale_files(project, files)]
+    for relative, data in sorted(files.items()):
+        path = project.generated_root / relative
+        if not path.is_file():
+            problems.append(f"missing: {relative}")
+        # Text files may be checked out with CRLF on Windows.
+        elif path.read_bytes().replace(b"\r\n", b"\n") != data.replace(b"\r\n", b"\n"):
+            problems.append(f"differs: {relative}")
+    return problems

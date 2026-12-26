@@ -1,7 +1,8 @@
 # Generated Hook Outputs
 
 This directory contains tracked, distributable hook artifacts produced by
-`agent_tooling/hooks/build/build.py`. Each agent may have a `nested_agents_md`
+`agent_tooling/hooks/build/build.py`, which runs the builder of `agent-hook-kit`
+with the settings in `agent-hook-kit.toml`. Each agent may have a `nested_agents_md`
 artifact for AGENTS injection, a `scoped_rules` artifact for Claude Rules, and
 an `agent_sessions` artifact that registers the session in the per-user
 registry, and an `agent_mailbox` artifact that tells which work requests arrived. `claude/` additionally holds the Claude-only hooks (formerly kept in
@@ -16,7 +17,8 @@ under `generated/` that are not listed in that manifest, so an artifact is
 valid only when it can be reproduced from source and target inputs.
 
 The generated Python files must be self-contained with respect to the package:
-stdlib imports may remain, but relative and `agent_tooling.*` imports must be inlined.
+stdlib imports may remain, but relative, `agent_tooling.*` and `agent_hook_kit.*`
+imports must be inlined.
 Third-party imports may remain only when the entry declares them: PEP 723
 `dependencies` (the block is kept right after the shebang, before the
 docstring; run with `uv run --script`) or `project_imports` for a
@@ -61,7 +63,8 @@ every hook.
   to the source root. A range with `sourceStart`..`sourceEnd` copies those
   source lines one for one; `kind` is `inlined` (a module pulled in by import),
   `adapter` (the entry module's body), `docstring` and `metadata` (the entry's
-  docstring and PEP 723 block), `copy` (a Kilo sidecar) or `seed`. Ranges
+  docstring and PEP 723 block), `copy` (a Kilo sidecar) or `seed`. Lines of
+  `agent-hook-kit` are `inlined` too and point into its folder. Ranges
   without them were written by the builder and point at `build.py`: `imports`
   (stdlib and third-party imports merged from every module; an edit there has
   no single place to go back to), `build` (shebang, markers, the Copilot guard,

@@ -1,1 +1,1 @@
-"""Per-agent hook entries. Add a module here, register it in build/entries.py, then rebuild."""
+"""Per-agent hook entries. The adapters themselves are in ``agent_tooling/adapters/<agent>/``."""

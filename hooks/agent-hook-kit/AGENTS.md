@@ -1,6 +1,6 @@
 ## `agent-hook-kit/` — フック開発キット
 
-フックを書くための道具（型・ツール差の吸収・テスト補助）。フックの中身は持たない。使い方と、ツールごとの違いは [README.md](README.md)。
+フックを書くための道具（型・ツール差の吸収・ビルド・CLI・テスト補助）。フックの中身は持たない。使い方と、ツールごとの違いは [README.md](README.md)。
 
 ### どこに何があるか
 
@@ -13,12 +13,14 @@
 | `payload.py`・`shell.py`    | Claude Code と Codex に共通の JSON の読み書き、シェルのコマンドからのパスの推定 |
 | `claude/`・`codex/`         | ツール別の変換（`adapter.py`）と生ペイロードの型（`payloads.py`）               |
 | `testing/`                  | フックの作者向けのテスト補助。フックには入らない                                |
+| `build/`                    | 1 ファイルにまとめるビルダー。フックには入らない（下の「ビルドの契約」）        |
+| `cli.py`・`templates/`      | コマンドと、`init` が書くひな形。フックには入らない                             |
 
 ### 守ること
 
 - **依存の向き**: フック → キット。`agent_tooling` も `skill_tools` も import しない。共通の部分からツール別のサブパッケージを import しない（使わないツールの変換がフックに入る）。
-- **標準ライブラリだけを使う。** `dependencies = []` を保つ。
-- **フックに入る部分（`testing/` 以外）は Python 3.9 で動かす。** 登録は `python3` で起動し、macOS では 3.9.6 になりうる。`match`、`dataclass(slots=)`、実行時に評価される `X | Y` を使わない。`requires-python` が 3.11 以上なのは、開発とビルドのため。
+- **標準ライブラリだけを使う。** `dependencies = []` を保つ。`pyyaml` と `ruff` を使ってよいのは `build/` だけで、extra の `build` に置く。
+- **フックに入る部分（`testing/`・`build/`・`cli.py`・`templates/` 以外）は Python 3.9 で動かす。** 登録は `python3` で起動し、macOS では 3.9.6 になりうる。`match`、`dataclass(slots=)`、実行時に評価される `X | Y` を使わない。`requires-python` が 3.11 以上なのは、開発とビルドのため。
 - **1 ファイルにまとめても壊れない書き方にする。** 全モジュールが利用者のコードと同じ名前空間に入る。
   - 公開 API（`__init__.py` から出す名前）以外のトップレベルの名前は `_ahk_` で始め、モジュールの間でも重ねない
   - 標準ライブラリは `import json` の形だけで import する。`from dataclasses import field` は利用者の `field` と衝突する
@@ -36,8 +38,27 @@
 - 判断に要る項目（ツール名・引数・パス・プロンプト）が無ければ `problems` に入れる。そのほかの欠落と型違いは `None` にして進める。例外にするのは、イベント名が読めないときだけ。
 - 契約が変わっていないかは、`skills/plugins/` の知識スキル（`writing-hooks`・`codex-hooks`）と公式文書で確かめる。
 
+### ビルドの契約
+
+`build/` の役割: `project.py`（設定 `agent-hook-kit.toml`）、`hook_specs.py`（`hook.yaml`）、`kit_hooks.py`（共通の型で書いたフックの検査・登録の導出・入口）、`inliner.py`（1 ファイル化）、`sourcemap.py`、`builder.py`（組み立て・整形・書き出しと照合）。
+
+- **フックの一覧は `hook.yaml` の `agents` だけ。** `module` があれば、その `hook` をツールごとの入口につなぐ。無ければ `<adapters>/<agent>/<id>.py` を入口にする（Kilo は隣の `.ts` も要る）。
+- **`catalog.json` と `sourcemap.json` の形は `skill-tools` との契約。** 変えるなら `schemaVersion` を上げる。版を上げると、入れ済みの古い `skill-tools` では読めなくなる。
+- **成果物の先頭**は、shebang、（あれば）PEP 723 のブロック、docstring、生成物の印、`__future__` の順。Claude Code 用には Copilot CLI の判定が入る（`COPILOT_CLI=1` で `CLAUDECODE` が無ければ、何もせずに終わる）。`module` のフックには、その次に Python の版の判定が入る。
+- **1 つの名前空間に平らにするので、次はエラーにする。** 黙って壊れる書き方を見つけたら、直すよりも先にここへ足す。
+  - 別のモジュールと重なるトップレベルの名前と、束縛の違う import（`import datetime` と `from datetime import datetime`）
+  - モジュールそのものの import（`import pkg.mod`・`from pkg import mod`）、`*`、関数やブロックの中のパッケージの import
+  - 宣言していない標準以外の import（PEP 723 の `dependencies` か、`uv-project` の `project_imports` で宣言する）。入口以外の PEP 723
+  - 未定義の名前と、`min_python` より新しい構文（`ruff check` で見る）
+  - `from .a import f as g` は、`g = f` に展開する。入口以外の `if __name__ == "__main__":` は落とす
+- **止めたつもりで止まらないフックは作らない。** ツールが出せない応答、効かない `on_error="deny"`、一度も呼ばれないフックはエラー。一度も呼ばれない関数は警告。
+- **結果を端末や置き場所で変えない。** 整形は固定した版の `ruff` を `--isolated` で動かす。印や並び順に絶対パスを使わない。
+- **生成先のフォルダにある、ビルドが書かなかったファイルは消える**（`README.md` は残す）。前回の `catalog.json` が無いフォルダでは、消さずに止まる。
+
+`module` のフックは、登録を調べるためにビルド中に import される。
+
 ### テスト
 
-`just test`。型検査もテストに入る。型を変えたら、`tests/typing/right.py`（通る例）と `wrong.py`（`# E:` の行だけが型エラーになる例）も直す。
+`just test`（`just test -n 4` で並列）。型検査もテストに入る。型を変えたら、`tests/typing/right.py`（通る例）と `wrong.py`（`# E:` の行だけが型エラーになる例）も直す。
 
 このパッケージは uv workspace のメンバーではない（[uv-workspace](../../../maintenance/docs/uv-workspace.md#メンバーにしないパッケージ)）。`uv run pytest` を直接使うとここに `uv.lock` と `.venv` ができるので、`justfile` のレシピを使う。

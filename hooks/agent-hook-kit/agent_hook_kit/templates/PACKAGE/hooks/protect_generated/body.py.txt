@@ -1,0 +1,15 @@
+"""Blocks direct edits to generated files."""
+
+from __future__ import annotations
+
+from agent_hook_kit import BeforeTool, Deny, Hook
+
+hook = Hook("protect_generated", on_error="deny")
+
+
+@hook.before_tool(tools=("write",))
+def protect(event: BeforeTool) -> Deny | None:
+    for path in event.paths:
+        if path.certain and "/generated/" in path.path.replace("\\", "/"):
+            return Deny(f"{path.path} is generated. Edit its source and rebuild.")
+    return None

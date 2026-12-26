@@ -13,7 +13,7 @@ Python パッケージ `agent-tooling`（依存なし、Python 3.11+）。次の
 | `agent_tooling/sources/`        | コンテキスト検査が読む入力（該当する `AGENTS.md`、パス指定付きの Claude Rule）                                 |
 | `agent_tooling/checks/`         | `agent-context-check` のレポートを組み立てる処理（Git の index を読む）                                        |
 | `agent_tooling/adapters/`       | エージェントごとのイベント・注入チャネルの差分（`<agent>/<scenario>.py`、Kilo は `.ts` も）                    |
-| `agent_tooling/hooks/`          | scenario ごとの `hook.yaml`、ビルダー、生成物。書き方は [hooks/AGENTS.md](agent_tooling/hooks/AGENTS.md)       |
+| `agent_tooling/hooks/`          | scenario ごとの `hook.yaml`、ビルドの起動口、生成物。書き方は [hooks/AGENTS.md](agent_tooling/hooks/AGENTS.md) |
 | `agent_tooling/cli.py`          | `agent-context-check` の入口                                                                                   |
 | `agent_tooling/sessions_cli.py` | `agent-sessions` の入口                                                                                        |
 | `tests/`                        | エージェント本体を起動しない単体テスト                                                                         |
@@ -27,6 +27,7 @@ CLI の全オプション、環境変数（`AGENT_SESSIONS_DIR` / `AGENT_SESSION
 - `adapters/` は `build/`・`tests/`・`generated/` を import しない。共通処理は関数単位で import する（ビルドで 1 ファイルにインライン化するので、モジュール名前空間経由の呼び出しは残らない）
 - `agent-context-check` は「見直す候補」を出すだけの助言コマンド。lefthook に登録しない。自動で走るのはフックの再生成だけ
 - 実行時の依存を足さない（`dependencies = []`）。`pyyaml` はビルドとテスト用の dev 依存。配布するフックで依存が要るなら、PEP 723 で宣言する
+- `agent-hook-kit` も dev 依存で、`[tool.uv.sources]` で隣のフォルダを指す。使ってよいのは、ビルド・テストと、1 ファイルにまとめるフックの本体だけ。CLI 2 本が読み込む `core/`・`sources/`・`checks/`・`hooks/common/`・`scoped_rules` の探索からは import しない（CLI だけを入れた環境にはキットが無い）
 
 ### コマンド
 
