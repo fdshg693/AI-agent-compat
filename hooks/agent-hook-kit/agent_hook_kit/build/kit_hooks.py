@@ -210,14 +210,25 @@ def registrations(
     return result
 
 
-def entry_source(spec: HookSpec, hook: Hook, agent: Agent) -> str:
+def _script_block(dependencies: tuple[str, ...], min_python: tuple[int, int]) -> str:
+    """The PEP 723 block uv reads. Empty when there is nothing to install."""
+    if not dependencies:
+        return ""
+    # A JSON string is also a TOML string.
+    names = ", ".join(json.dumps(item) for item in dependencies)
+    version = ".".join(map(str, min_python))
+    return f'# /// script\n# requires-python = ">={version}"\n# dependencies = [{names}]\n# ///\n'
+
+
+def entry_source(spec: HookSpec, hook: Hook, agent: Agent, min_python: tuple[int, int]) -> str:
     """The module that connects the hook's body to one agent."""
+    block = _script_block(spec.agents[agent.name].dependencies, min_python)
     late = sorted(late_positions(hook, agent))
     option = f", late={{{', '.join(map(str, late))}}}" if late else ""
     module, constant = KIT_AGENTS[agent.name]
     description = spec.description.replace("\\", "\\\\").replace('"', '\\"')
     return f'''#!/usr/bin/env python3
-"""{description}"""
+{block}"""{description}"""
 
 from __future__ import annotations
 

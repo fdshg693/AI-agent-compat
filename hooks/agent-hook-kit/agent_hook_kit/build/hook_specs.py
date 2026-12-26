@@ -16,7 +16,7 @@ AGENTS = ("claude", "codex", "cursor", "antigravity", "copilot", "kilo")
 RUNNERS = ("python", "uv-script", "uv-project")
 HOOK_ID = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*")
 HOOK_KEYS = frozenset({"id", "description", "distributable", "requires_tools", "module", "agents"})
-AGENT_KEYS = frozenset({"runner", "registrations", "seed_files", "project_imports"})
+AGENT_KEYS = frozenset({"runner", "registrations", "seed_files", "project_imports", "dependencies"})
 SEED_KEYS = frozenset({"source", "path"})
 # Tool-specific registration values. Command strings never go here: the
 # installer builds them from where it placed the file.
@@ -45,6 +45,8 @@ class AgentSpec:
     registrations: tuple[dict[str, Any], ...]
     seed_files: tuple[SeedFile, ...]
     project_imports: tuple[str, ...]
+    # Packages for uv-script, with a module. An adapter has them in its own PEP 723 block.
+    dependencies: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -137,12 +139,27 @@ def _parse_agent(
         where,
         f"agents.{agent}.project_imports is only valid with runner uv-project",
     )
+    dependencies = _string_list(raw.get("dependencies"), where, "dependencies")
+    if module is None:
+        _require(
+            not dependencies,
+            where,
+            f"agents.{agent}.dependencies needs a module; "
+            "an adapter declares them in its PEP 723 block",
+        )
+    else:
+        _require(
+            bool(dependencies) == (runner == "uv-script"),
+            where,
+            f"agents.{agent}: runner uv-script and dependencies go together",
+        )
     registrations_raw = raw.get("registrations") or []
     _require(
         isinstance(registrations_raw, list), where, f"agents.{agent}.registrations must be a list"
     )
     if agent == "kilo":
         _require(not registrations_raw, where, "kilo has no registrations (placement enables it)")
+        _require(runner == "python", where, "kilo's plugin starts the hook with plain python")
     else:
         # With a module they are derived from its handlers.
         _require(
@@ -150,11 +167,6 @@ def _parse_agent(
             where,
             f"agents.{agent}.registrations is required",
         )
-    _require(
-        module is None or runner == "python",
-        where,
-        f"agents.{agent}.runner must be python for a hook with a module",
-    )
     seeds_raw = raw.get("seed_files") or []
     _require(isinstance(seeds_raw, list), where, f"agents.{agent}.seed_files must be a list")
     seeds: list[SeedFile] = []
@@ -173,6 +185,7 @@ def _parse_agent(
         registrations=tuple(_parse_registration(agent, r, where) for r in registrations_raw),
         seed_files=tuple(seeds),
         project_imports=project_imports,
+        dependencies=dependencies,
     )
 
 

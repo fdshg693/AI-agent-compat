@@ -1,6 +1,6 @@
 # agent-hook-kit
 
-AI コーディングツールのフックを、型付きの Python で 1 回書いて複数のツールで動かすための道具。ツールごとの JSON の読み書き、失敗時の扱い、1 ファイルへのビルドと登録の生成を引き受ける。できたフックの依存は標準ライブラリだけで、使う側にこのパッケージは要らない。
+AI コーディングツールのフックを、型付きの Python で 1 回書いて複数のツールで動かすための道具。ツールごとの JSON の読み書き、失敗時の扱い、1 ファイルへのビルドと登録の生成を引き受ける。できたフックの依存は、[宣言した外部ライブラリ](#外部ライブラリを使う)のほかは標準ライブラリだけで、使う側にこのパッケージは要らない。
 
 **0.x の間は、版の間の互換性を約束しない。** 版を固定して使う（[入れ方](#入れ方)）。変更は [CHANGELOG.md](CHANGELOG.md)。
 
@@ -188,6 +188,23 @@ agents: # 作るツール
 
 登録するイベントと matcher は、デコレータと `tools` から決まる。ほかに `distributable`・`requires_tools`・`seed_files`（初回だけ置く設定ファイル）を書ける。
 
+### 外部ライブラリを使う
+
+標準ライブラリで足りるなら使わない。使うと、フックを動かす端末に `uv` が要る。`hook.yaml` のツールごとの欄に宣言した分だけを import できる。
+
+```yaml
+agents:
+  claude:
+    runner: uv-script # `uv run --script` で起動する
+    dependencies: ["pyyaml>=6"] # 成果物の先頭に PEP 723 のブロックとして入る
+```
+
+自分のリポジトリの uv プロジェクトにしか無いパッケージは、`runner: uv-project` と `project_imports: [<import 名>]` で宣言する（`uv run --project` で起動する。ほかのリポジトリでは動かないので `distributable: false` も要る）。
+
+- ビルドがフックのモジュールを import するので、トップレベルで import するライブラリは、ビルドする環境にも入れる。関数の中で import すれば要らない。
+- Kilo Code では使えない。プラグインは `python3` で起動する。
+- 登録は `skill-tools` で行う。`agent-hook-kit snippet` は `runner: python` だけに対応する。
+
 ### `agent-hook-kit.toml`
 
 | キー                          | 意味                                                                                                     |
@@ -207,7 +224,7 @@ agents: # 作るツール
 - Antigravity で文脈を足すのに、`registrations` に `PreInvocation` が無い
 - `on_error="deny"` なのに、拒否できるイベントで呼ばれない。どのイベントでも呼ばれない
 - 1 ファイルにまとめると壊れる書き方。`from pkg import module` のようにモジュールを import せず、使う名前を import する。別のモジュールと同じトップレベルの名前を付けない
-- `min_python` より新しい構文、標準ライブラリ以外の import
+- `min_python` より新しい構文、[宣言していない外部ライブラリ](#外部ライブラリを使う)の import
 
 `module` に書いたモジュールは、ビルドのときに import される。トップレベルに副作用を置かない。
 
@@ -255,7 +272,6 @@ def test_generated_files_are_protected(tmp_path):
 
 - **Cline のフック。** 標準入力の JSON を受け取るコマンドのフックが無い。
 - **操作の自動許可（`allow`）と、ツールの引数・結果の書き換えを、共通の応答で返すこと。** ツールごとに効き方が違う。Claude Code には[固有の応答](#ツール固有のイベント応答値)がある。ほかのツールでは `@hook.native` で受け、`NativeOutput` で生の JSON を返す（形は検査されない）。
-- **`module` のフックでの外部ライブラリの import。** 標準ライブラリだけで書く。
 - **Python 以外で書くこと。** Kilo Code の TypeScript もビルドが作る。
 - **置き場所へのコピーと、設定ファイルへの登録。** [配る](#配る)の方法を使う。
 

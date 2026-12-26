@@ -159,6 +159,7 @@ def test_copilot_guard(tmp_path: Path, env: dict[str, str], stdout: str) -> None
         ("  kilo: {}", "  codex: {registrations: [{event: Stop}]}", "missing entry source"),
         ("description: demo hook", "description: x\nmodule: ../body", "dotted module name"),
         ("description: demo hook", "description: x\nmodule: demo_hooks.b", "is never used"),
+        ("runner: python", "dependencies: [pyyaml]", "in its PEP 723 block"),
     ],
 )
 def test_hook_yaml_errors(tmp_path: Path, old: str, new: str, message: str) -> None:

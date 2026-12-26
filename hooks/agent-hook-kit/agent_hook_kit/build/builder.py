@@ -89,8 +89,8 @@ class _Script:
     path: str
     text: str
     origins: list[Origin]
-    # False: the hook brings its own interpreter (uv), so min_python does not apply.
-    plain_python: bool
+    # False: an adapter for uv may use newer syntax than min_python.
+    oldest_python: bool
 
 
 def project_packages(project: Project) -> Packages:
@@ -126,12 +126,14 @@ def _kit_entry(
     agent = load_agent(name)
     hook = load_hook(project, spec)
     events = wanted_events(hook, agent, warnings)
-    registered = registrations(hook, spec.agents[name], agent, events)
+    declared = spec.agents[name]
+    registered = registrations(hook, declared, agent, events)
     guard = start_guard(hook, agent, [r["event"] for r in registered], project.min_python)
     entry = Entry(
         project.package.root / "__hook_entry__.py",
-        text=entry_source(spec, hook, agent),
-        allowed=frozenset(),
+        text=entry_source(spec, hook, agent, project.min_python),
+        # None: what the PEP 723 block in the text names.
+        allowed=None if declared.dependencies else frozenset(declared.project_imports),
         # Other agents must not read the denial of an old Python either, so theirs are first.
         before_imports=(COPILOT_GUARD + CURSOR_GUARD if name == "claude" else "") + guard,
     )
@@ -167,7 +169,7 @@ def _format(scripts: list[_Script], project: Project) -> dict[str, str]:
             paths[script.path].write_text(script.text, encoding="utf-8", newline="\n")
         options = ("--target-version", version, "--line-length", str(LINE_LENGTH))
         _run_ruff("format", *options, *map(str, paths.values()))
-        plain = [str(paths[script.path]) for script in scripts if script.plain_python]
+        plain = [str(paths[script.path]) for script in scripts if script.oldest_python]
         if plain:
             # E9: syntax newer than the target. F821: a name flattening left undefined.
             _run_ruff("check", "--select", "E9,F821", "--target-version", version, *plain)
@@ -212,18 +214,19 @@ class _Builder:
     def add(self, spec: HookSpec, agent: str) -> None:
         """Render one hook for one agent, with its sidecar and seed files."""
         agent_spec = spec.agents[agent]
-        metadata = None
+        dependencies = agent_spec.dependencies
         registered = agent_spec.registrations
         bridge = None
         if spec.module is not None:
             entry, registered, bridge = _kit_entry(self.project, spec, agent, self.build.warnings)
         else:
             entry, metadata = _adapter_entry(self.project, spec, agent)
+            dependencies = metadata.dependencies if metadata else ()
         text, origins = render(entry, self.packages)
         check_contract(text, self.packages)
         outputs = [f"{agent}/{spec.id}.py"]
-        plain = agent_spec.runner == "python"
-        self.scripts.append(_Script(outputs[0], text, origins, plain))
+        oldest = spec.module is not None or agent_spec.runner == "python"
+        self.scripts.append(_Script(outputs[0], text, origins, oldest))
         if bridge is not None:
             outputs.append(f"{agent}/{spec.id}.ts")
             self.build.files[outputs[1]] = bridge[0].encode("utf-8")
@@ -246,7 +249,7 @@ class _Builder:
             "main": PurePosixPath(outputs[-1]).name,
             "files": [{"path": out, "installPath": PurePosixPath(out).name} for out in outputs],
             "seedFiles": seeds,
-            "dependencies": list(metadata.dependencies) if metadata else [],
+            "dependencies": list(dependencies),
             "registrations": list(registered),
         }
 

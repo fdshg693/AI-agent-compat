@@ -495,3 +495,62 @@ def test_a_response_inside_a_tuple_is_checked(tmp_path: Path) -> None:
     )
     with pytest.raises(BuildError, match="cannot return Ask"):
         build(kit_project(tmp_path, text, "{codex: {}}"))
+
+
+LIBRARY = body(
+    "PromptSubmit",
+    "import yaml\n\n\n@hook.prompt_submit()\ndef f(event: PromptSubmit) -> None:\n"
+    '    print("parsed", yaml.safe_load(event.prompt))\n',
+)
+UV_SCRIPT = '{claude: {runner: uv-script, dependencies: ["PyYAML>=6"]}}'
+
+
+def test_declared_dependencies(tmp_path: Path) -> None:
+    result = build(kit_project(tmp_path, LIBRARY, UV_SCRIPT))
+    record = result.records["demo", "claude"]
+    assert (record["runner"], record["dependencies"]) == ("uv-script", ["PyYAML>=6"])
+    script = place(result, "claude/demo.py", tmp_path)
+    assert script.read_text(encoding="utf-8").startswith(
+        '#!/usr/bin/env python3\n# /// script\n# requires-python = ">=3.9"\n'
+        '# dependencies = ["PyYAML>=6"]\n# ///\n"""demo hook"""\n'
+    )
+    event = {"hook_event_name": "UserPromptSubmit", "prompt": "[1, 2]", "cwd": str(tmp_path)}
+    done = subprocess.run(
+        [sys.executable, "-I", str(script)], input=json.dumps(event).encode(), capture_output=True
+    )
+    assert (done.returncode, done.stdout) == (0, b""), done.stderr
+    assert done.stderr.split() == [b"parsed", b"[1,", b"2]"]
+
+
+def test_project_imports(tmp_path: Path) -> None:
+    text = LIBRARY.replace(
+        "    print", "    from project_library import call\n    call()\n    print"
+    )
+    agents = "{claude: {runner: uv-project, project_imports: [yaml, project_library]}}"
+    project = kit_project(tmp_path, text, agents)
+    path = tmp_path / "kit_hooks/hooks/demo/hook.yaml"
+    write(path, path.read_text(encoding="utf-8") + "distributable: false\n")
+    result = build(project)
+    assert result.records["demo", "claude"]["runner"] == "uv-project"
+    assert b"# /// script" not in result.files["claude/demo.py"]
+
+
+@pytest.mark.parametrize(
+    ("agents", "message"),
+    [
+        ("{claude: {}}", "import yaml is outside kit_hooks/ and not declared"),
+        ("{claude: {runner: uv-script}}", "uv-script and dependencies go together"),
+        ("{claude: {dependencies: [pyyaml]}}", "uv-script and dependencies go together"),
+        ("{claude: {runner: uv-script, dependencies: [requests]}}", "import yaml is outside"),
+        ("{kilo: {runner: uv-script, dependencies: [pyyaml]}}", "plain python"),
+    ],
+)
+def test_undeclared_dependencies(tmp_path: Path, agents: str, message: str) -> None:
+    with pytest.raises(BuildError, match=message):
+        build(kit_project(tmp_path, LIBRARY, agents))
+
+
+def test_a_block_in_the_body_is_refused(tmp_path: Path) -> None:
+    text = '# /// script\n# dependencies = ["pyyaml"]\n# ///\n' + LIBRARY
+    with pytest.raises(BuildError, match="lists its dependencies in hook.yaml"):
+        build(kit_project(tmp_path, text, UV_SCRIPT))

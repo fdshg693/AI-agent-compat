@@ -339,7 +339,10 @@ def _check_imports(module: _Module, packages: Packages, allowed: frozenset[str])
                     f"flattened hook; use: from {top}... import <name>"
                 )
             if top not in STDLIB and top not in allowed:
-                raise BuildError(f"{where}: import {top} is outside {packages.own.name}/")
+                raise BuildError(
+                    f"{where}: import {top} is outside {packages.own.name}/ and not declared "
+                    "in hook.yaml or a PEP 723 block"
+                )
 
 
 def _collect(entry: Entry, packages: Packages, allowed: frozenset[str]) -> list[_Module]:
@@ -355,7 +358,10 @@ def _collect(entry: Entry, packages: Packages, allowed: frozenset[str]) -> list[
         if text is None:
             text = path.read_text(encoding="utf-8")
         if path != entry_path and read_script_metadata(text) is not None:
-            raise BuildError(f"{path}: only the entry module may declare a PEP 723 block")
+            raise BuildError(
+                f"{path}: only the entry module may declare a PEP 723 block; "
+                "a hook with a module lists its dependencies in hook.yaml"
+            )
         try:
             module = modules[path] = _Module(path, text, ast.parse(text))
         except SyntaxError as exc:
