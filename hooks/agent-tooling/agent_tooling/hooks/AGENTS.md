@@ -7,8 +7,7 @@
 ### 編集してよい場所
 
 - `core/` — ツール非依存のパス正規化・コマンド解析・glob照合・注入文の組み立て
-- `scenarios/` — 配布・登録のメタデータ `hook.yaml` と、`agent-hook-kit` で書いたフックの本体 `body.py`（`nested_agents_md` / `protect_generated`）、旧来のフック（`scoped_rules` / `agent_sessions` / `notify` / `agent_mailbox`）の入力・探索契約。Claude 専用フックは `hook.yaml` と seed だけ
-- `../adapters/` — 旧来のフックのエージェント差分（イベント、注入チャネル、サイズ上限）
+- `scenarios/` — 配布・登録のメタデータ `hook.yaml` と、`agent-hook-kit` で書いたフックの本体 `body.py`、フックごとの入力・探索の処理、seed
 - `../notify/` — 端末種別ごとの通知（音・視覚通知）。アダプタから呼ぶ共通処理で、約束事は [../notify/AGENTS.md](../notify/AGENTS.md)
 - `build/build.py` — ビルドの起動口。ビルダーの本体は [agent-hook-kit](../../../agent-hook-kit/AGENTS.md#ビルドの契約) の `agent_hook_kit/build/`、このパッケージの設定は [`agent-hook-kit.toml`](../../agent-hook-kit.toml)
 
@@ -32,12 +31,13 @@
 
 旧 `.claude/hooks/*.py` の11本（`block_large_read` / `inject_env_vars` / `long_run_collector` / `long_run_statement_collector` / `task_tracker_session` / `summarize_read` / `summarize_webfetch` / `translate_prompt` / `recommend_skills` / `skill_usage_tracker` / `skill_enquete_stop`）も scenario として扱う。
 
-- `scenarios/<id>/` には `hook.yaml`（`agents` は `claude` のみ）と seed テンプレートだけを置く。本体は `../adapters/claude/<id>.py`、共通処理は `../adapters/claude/common/`（旧 `_lib/`）
-- `common/` は関数 import（`from .common.runtime import init_hook_context`）で使う。`runtime.foo()` のようなモジュール名前空間アクセスはインライン化後に残らない
+- 書き方は「フックを足す（標準）」と同じ。`hook.yaml` の `agents` は `claude` だけ。ツールの引数と結果は、`agent_hook_kit.claude` の関数（`claude_read` など）で読む
+- フックどうしで共有する処理（`aim_client`・`long_run_state`・`skill_enquete_state`・`skill_frontmatter`・`env`）は `common/` に置く。`common/` はキットを import しないので、イベントは渡さず、読み取った値を渡す
+- `HOOK_LOG` の記録は `with debug_log(hook.id) as log:` で書く。`inject_env_vars` は、環境変数の値を記録にもユーザーへの表示にも出さない
 - パスは `hooks/common/paths.py` に従う。フック自身の `config/<id>.yaml`・`.env`・`state/`・`logs/`・`alert.wav` は `hook_dir()`（配置されたファイルの隣。`.claude/hooks/` に置けば従来と同じ場所）、プロジェクト側（`.claude/tasks/`、スキルの roots）は `resolve_project_dir(cwd)`（`CLAUDE_PROJECT_DIR` → イベントの `cwd` → git top level → cwd）
 - `stop_alert` の音・視覚通知の実装は `../notify/`（OS ごとのバックエンド。Windows はポップアップ、macOS は通知センター、それ以外は何もしない）。`stop_alert` の本体（`scenarios/stop_alert/body.py`）は `STOP_ALERT_*`・`.env`・`alert.wav` の場所・通知ヘルパーの場所・Windows の通知状態のディレクトリ（`STOP_ALERT_STATE_DIR` → `%LOCALAPPDATA%\agent-tooling\notify`）を解決して引数で渡すだけ。音・窓を出す前に `notify_suppression()` でポップアップのボタンで選んだスヌーズ（音も窓も止める）・消音（音だけ止める）を判定し、`enabled` に合成してログに `suppressed` を残すのも本体。macOS で同じセッションの通知を置き換えるには `ClaudeNotify.app` のビルドが要る（[../notify/AGENTS.md](../notify/AGENTS.md)）
 - 子プロセスで自分を再実行するもの（`stop_alert` のポップアップ）は `__file__` ではなく `sys.argv[0]` を使い、受ける側はキットの `@hook.command("--popup")` で書く。インライン先の `if __name__ == "__main__":` は消えるため。`--popup` の引数は `text seconds project session_id state_dir`（後ろから省略可、空文字は未指定）
-- リポジトリ構造前提のもの（`recommend_skills` / `skill_usage_tracker` / `skill_enquete_stop`）は `distributable: false`。非stdlib依存は PEP 723（`skill_usage_tracker`）か `runner: uv-project` + `project_imports`（`recommend_skills`）で宣言する
+- リポジトリ構造前提のもの（`recommend_skills` / `skill_usage_tracker` / `skill_enquete_stop`）は `distributable: false`。非stdlib依存は `runner: uv-script` + `dependencies`（`skill_usage_tracker`）か `runner: uv-project` + `project_imports`（`recommend_skills`）で宣言する
 - 生成物には Copilot CLI の判定が入る（「ビルド契約」）。Claude 専用フックだけでなく、共通 5 本（`nested_agents_md`・`scoped_rules`・`agent_sessions`・`notify`・`agent_mailbox`）の Claude 版にも入る。`kilo:stop_alert` は Kilo 用なので入らない
 - テストは `../../tests/claude_hooks/`。振る舞いは生成物を一時 `<project>/.claude/hooks/` にコピーして stdin JSON で流す
 - `stop_alert` は Kilo でも動く。本体は Claude Code と同じ `scenarios/stop_alert/body.py`。Kilo の `notify` と重なるので、どちらか一方だけ入れる。`alert.wav`・`.env`・`logs/` は `.kilo/plugin/` に置く

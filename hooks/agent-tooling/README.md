@@ -8,14 +8,12 @@ AI-tool-specific input and output adapters.
 
 - `agent_tooling/core/` contains tool-independent path normalization, command
   parsing, and other side-effect-free helpers.
-- `agent_tooling/adapters/` contains the per-agent code of the hooks that do not
-  use `agent-hook-kit`.
 - `agent_tooling/sources/` holds the stateless context source collectors used
   by the context check: applicable `AGENTS.md` files and scoped Claude Rules.
 - `agent_tooling/checks/` holds the advisory coverage check that reads the
   staged Git index and builds the report rendered by `agent-context-check`.
-- `agent_tooling/hooks/` contains the independent hook scenarios, the builder,
-  and tracked generated artifacts.
+- `agent_tooling/hooks/` contains the independent hook scenarios (written with
+  `agent-hook-kit`), the builder, and tracked generated artifacts.
 - `tests/` contains unit tests that do not start an agent application.
 
 `nested_agents_md` reads only `AGENTS.md` candidates. `scoped_rules` reads only

@@ -9,17 +9,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from agent_tooling.adapters.claude import skill_enquete_stop as stop_hook
-from agent_tooling.adapters.claude import skill_usage_tracker as tracker
-from agent_tooling.adapters.claude.common.skill_enquete_state import (
-    load_state,
-    save_state,
-    state_path,
-)
-from agent_tooling.adapters.claude.common.skill_frontmatter import (
-    find_skill_dir_by_name,
-    read_frontmatter,
-)
+from agent_tooling.hooks.common.skill_enquete_state import load_state, save_state, state_path
+from agent_tooling.hooks.common.skill_frontmatter import find_skill_dir_by_name, read_frontmatter
+from agent_tooling.hooks.scenarios.skill_enquete_stop import body as stop_hook
+from agent_tooling.hooks.scenarios.skill_usage_tracker import body as tracker
 
 
 def _write_skill(dir_path, name=None, auto_enquete=None, description="does X"):
@@ -245,7 +238,12 @@ def test_e2e_missing_session_id_is_noop(install_hook):
 
 def test_e2e_other_tool_is_noop(install_hook):
     hook_ = install_hook("skill_usage_tracker")
-    payload = {"tool_name": "Bash", "tool_input": {"command": "ls"}, "session_id": "sess-6"}
+    payload = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Bash",
+        "tool_input": {"command": "ls"},
+        "session_id": "sess-6",
+    }
     assert hook_.run(payload).returncode == 0
     assert not state_path(hook_.hooks_dir, "sess-6").exists()
 
@@ -255,6 +253,18 @@ def test_e2e_other_tool_is_noop(install_hook):
 # ---------------------------------------------------------------------------
 
 
+def _stop_payload(session_id=None, **extra):
+    payload = {"hook_event_name": "Stop", **extra}
+    return payload if session_id is None else {**payload, "session_id": session_id}
+
+
+def _told_to_go_on(result):
+    assert result.returncode == 0, result.stderr
+    output = json.loads(result.stdout)
+    assert output["decision"] == "block"
+    return output["reason"]
+
+
 def _seed_state(hooks_dir, session_id, skills, stop_attempts=0):
     save_state(
         state_path(hooks_dir, session_id), {"skills": skills, "stop_attempts": stop_attempts}
@@ -262,11 +272,11 @@ def _seed_state(hooks_dir, session_id, skills, stop_attempts=0):
 
 
 def test_e2e_stop_no_state_file_allows_stop(install_hook):
-    assert install_hook("skill_enquete_stop").run({"session_id": "sess-1"}).returncode == 0
+    assert install_hook("skill_enquete_stop").run(_stop_payload("sess-1")).returncode == 0
 
 
 def test_e2e_stop_missing_session_id_allows_stop(install_hook):
-    assert install_hook("skill_enquete_stop").run({}).returncode == 0
+    assert install_hook("skill_enquete_stop").run(_stop_payload()).returncode == 0
 
 
 def test_e2e_stop_pending_skill_blocks_with_instructions(install_hook):
@@ -275,10 +285,10 @@ def test_e2e_stop_pending_skill_blocks_with_instructions(install_hook):
     skill_dir.mkdir(parents=True)
     _seed_state(hook_.hooks_dir, "sess-2", {"target-skill": {"dir": str(skill_dir)}})
 
-    result = hook_.run({"session_id": "sess-2"})
-    assert result.returncode == 2
-    assert "target-skill" in result.stderr
-    assert (skill_dir / "enquete" / "sess-2.md").as_posix() in result.stderr
+    result = hook_.run(_stop_payload("sess-2"))
+    reason = _told_to_go_on(result)
+    assert "target-skill" in reason
+    assert (skill_dir / "enquete" / "sess-2.md").as_posix() in reason
     assert load_state(state_path(hook_.hooks_dir, "sess-2"))["stop_attempts"] == 1
 
 
@@ -288,7 +298,7 @@ def test_e2e_stop_already_surveyed_skill_allows_stop(install_hook):
     (skill_dir / "enquete").mkdir(parents=True)
     (skill_dir / "enquete" / "sess-3.md").write_text("answered\n", encoding="utf-8")
     _seed_state(hook_.hooks_dir, "sess-3", {"target-skill": {"dir": str(skill_dir)}})
-    assert hook_.run({"session_id": "sess-3"}).returncode == 0
+    assert hook_.run(_stop_payload("sess-3")).returncode == 0
 
 
 def test_e2e_stop_mixed_surveyed_and_pending_only_lists_pending(install_hook):
@@ -303,10 +313,10 @@ def test_e2e_stop_mixed_surveyed_and_pending_only_lists_pending(install_hook):
         "sess-4",
         {"surveyed-skill": {"dir": str(surveyed)}, "pending-skill": {"dir": str(pending)}},
     )
-    result = hook_.run({"session_id": "sess-4"})
-    assert result.returncode == 2
-    assert "pending-skill" in result.stderr
-    assert "surveyed-skill" not in result.stderr
+    result = hook_.run(_stop_payload("sess-4"))
+    reason = _told_to_go_on(result)
+    assert "pending-skill" in reason
+    assert "surveyed-skill" not in reason
 
 
 def test_e2e_stop_max_attempts_reached_gives_up(install_hook):
@@ -317,7 +327,7 @@ def test_e2e_stop_max_attempts_reached_gives_up(install_hook):
         hook_.hooks_dir, "sess-5", {"target-skill": {"dir": str(skill_dir)}}, stop_attempts=3
     )
 
-    result = hook_.run({"session_id": "sess-5"})
+    result = hook_.run(_stop_payload("sess-5"))
     assert result.returncode == 0, result.stderr
     assert "target-skill" in json.loads(result.stdout)["systemMessage"]
     # Giving up must not keep incrementing stop_attempts forever.
@@ -329,6 +339,6 @@ def test_e2e_stop_hook_active_does_not_bypass_pending_check(install_hook):
     skill_dir = hook_.project / ".claude" / "skills" / "target-skill"
     skill_dir.mkdir(parents=True)
     _seed_state(hook_.hooks_dir, "sess-6", {"target-skill": {"dir": str(skill_dir)}})
-    result = hook_.run({"session_id": "sess-6", "stop_hook_active": True})
-    assert result.returncode == 2
-    assert "target-skill" in result.stderr
+    result = hook_.run(_stop_payload("sess-6", stop_hook_active=True))
+    reason = _told_to_go_on(result)
+    assert "target-skill" in reason

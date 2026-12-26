@@ -1554,7 +1554,7 @@ def write_log(script_name, record):
 @contextmanager
 def debug_log(script_name):
     """Yield a dict for the hook to fill; write it on the way out if the log is on."""
-    record = {}
+    record: dict[str, object] = {}
     try:
         yield record
     finally:

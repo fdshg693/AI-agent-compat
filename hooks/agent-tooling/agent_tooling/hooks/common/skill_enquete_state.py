@@ -1,19 +1,8 @@
-"""Shared session-state helpers for the skill-usage-enquete hook pair.
+"""The state that ``skill_usage_tracker`` writes and ``skill_enquete_stop`` reads.
 
-`skill_usage_tracker.py` (PostToolUse) writes to this state; the paired
-`skill_enquete_stop.py` (Stop) reads it. Kept in its own module (rather than
-duplicated in both scripts) so the on-disk schema only has one definition.
-
-State lives at `state/skill_usage/<session_id>.json` next to the installed
-hooks (see `paths.hook_dir()`) -- one
-file per session, holding the set of auto-enquete-enabled skills used so far
-this session (name -> its skill directory) plus a `stop_attempts` counter the
-Stop hook uses to cap how many turns it will keep asking about pending
-surveys before giving up.
-
-Must never raise on read: a missing/corrupt state file is treated the same
-as "nothing tracked yet" so a bad file can never break the tool call or the
-Stop hook it's attached to.
+One file per session, ``state/skill_usage/<session_id>.json`` next to the installed hooks: the
+skills used (name -> its folder), and ``stop_attempts``, how often the Stop hook has asked for
+the surveys. A missing or broken file counts as "nothing recorded yet".
 """
 
 import json

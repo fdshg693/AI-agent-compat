@@ -1,6 +1,6 @@
 """Fixtures for the Claude-only hooks (formerly .claude/hooks/tests/).
 
-Unit tests import the adapter modules (``agent_tooling.adapters.claude.*``).
+Unit tests import the bodies (``agent_tooling.hooks.scenarios.<id>.body``).
 End-to-end tests copy the *generated* single-file hook into a throwaway
 ``<project>/.claude/hooks/`` and run it with stdin JSON, so install-location
 path resolution (config/, .env, state/, logs/ next to the hook) is exercised

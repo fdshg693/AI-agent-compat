@@ -8,15 +8,10 @@ folder. The existing `nested_agents_md/` scenario continues to read and inject
 injects nothing.
 
 Every scenario also has a `hook.yaml` (distribution and registration
-metadata, see `../AGENTS.md`). Claude-only hooks such as `block_large_read`
-are scenarios too, but their directory holds only
-`hook.yaml` and optional seed templates (e.g. `inject_env_vars.yaml`): the
-behavior lives entirely in `adapters/claude/<id>.py`.
-
-A scenario whose `hook.yaml` has a `module` is written with `agent-hook-kit`: its
-`body.py` is the whole hook for every agent, and `adapters/` has nothing for it.
-Every scenario for more than one agent is written this way; what differs per agent
-is in the `SETTINGS` of its body.
+metadata, see `../AGENTS.md`) and a `body.py` written with `agent-hook-kit`, which
+is the whole hook for every agent; what differs per agent is in the `SETTINGS` of
+the body. Claude-only hooks such as `block_large_read` are written the same way.
+Some have a seed template too (e.g. `inject_env_vars.yaml`).
 
 Each `definition.py` declares:
 

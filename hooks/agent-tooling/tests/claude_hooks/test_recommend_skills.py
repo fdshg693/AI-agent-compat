@@ -7,7 +7,7 @@ the fall-through cases. The generated hook keeps ``import yaml`` (declared in
 
 from __future__ import annotations
 
-from agent_tooling.adapters.claude import recommend_skills as hook
+from agent_tooling.hooks.scenarios.recommend_skills import body as hook
 
 
 def _write_skill(dir_path, name=None, description="does something useful", extra=""):

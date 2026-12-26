@@ -1,13 +1,7 @@
-"""Shared SKILL.md frontmatter helpers for the skill-usage-enquete hook pair.
+"""Reading the frontmatter of SKILL.md files, and finding a skill by its name.
 
-Used by `skill_usage_tracker.py` to read a skill's YAML frontmatter (to
-check `auto-enquete: true`) and, for Skill-tool invocations (which only give
-a skill name, not a path), to resolve that name back to a skill directory by
-scanning a list of search roots for `SKILL.md` files.
-
-Must never raise: a missing/malformed SKILL.md is just treated as "no
-frontmatter" so a single bad skill file can't break tracking for any other
-skill.
+Needs PyYAML, so a hook that uses this has to declare it. A missing or malformed SKILL.md
+counts as "no frontmatter": one bad file must not hide the other skills.
 """
 
 import yaml
