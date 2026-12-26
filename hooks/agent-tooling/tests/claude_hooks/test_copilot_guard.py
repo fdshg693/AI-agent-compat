@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_tooling.adapters.claude.common.long_run_state import session_paths
+from agent_tooling.hooks.common.long_run_state import session_paths
 
 GENERATED_CLAUDE = (
     Path(__file__).resolve().parents[2] / "agent_tooling" / "hooks" / "generated" / "claude"

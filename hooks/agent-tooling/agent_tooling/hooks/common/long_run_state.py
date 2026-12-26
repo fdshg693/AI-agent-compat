@@ -1,50 +1,16 @@
-"""Shared state/log helpers for the long-running-turn watchdog hook trio.
+"""The state and the log that ``long_run_collector`` and ``long_run_statement_collector`` share.
 
-`long_run_collector.py` (registered for both `PostToolUse` and
-`PostToolUseFailure`) calls `record_and_maybe_nudge()` for every tool call
-in the session; `long_run_statement_collector.py` (Stop) calls
-`append_log()` directly to record assistant statements. Both share one
-per-session state file and one per-session collection log, named
-`<timestamp>-<session_id>.json`/`.jsonl` (see `session_paths()`) so a plain
-alphabetical directory listing sorts sessions chronologically instead of by
-random session-id prefix:
+Both files are in ``state/long_run/`` next to the installed hooks, one pair per session:
 
-- `state/long_run/<timestamp>-<session_id>.json` (next to the installed
-  hooks, see `paths.hook_dir()`) -- small
-  state: `weighted_count` (successes count 1, failures count
-  `FAILURE_WEIGHT`, since the last `AskUserQuestion`), `failure_streak`
-  (consecutive tool-call failures, reset by any success), and
-  `transcript_offset` (how many transcript lines the Stop hook has already
-  scanned for assistant text, so re-firing Stop mid-session never re-logs
-  the same statement).
-- `state/long_run/<timestamp>-<session_id>.jsonl` --
-  append-only audit log of what was collected: one JSON object per line,
-  `type` one of `read_file` / `command` / `tool_call` / `ask_user_question`
-  / `statement`.
+- ``<timestamp>-<session_id>.json``: ``weighted_count`` (calls since the last question to the
+  user; a failure counts ``FAILURE_WEIGHT``), ``failure_streak`` (failures in a row) and
+  ``transcript_offset`` (the transcript lines already searched for statements).
+- ``<timestamp>-<session_id>.jsonl``: one object per line, whose ``type`` is ``read_file``,
+  ``command``, ``tool_call``, ``ask_user_question`` or ``statement``.
 
-`<timestamp>` is minted once, the first time a session writes here
-(`session_paths()`), and reused on every later call for that same
-`session_id` -- a resumed session keeps appending to its original file
-rather than starting a new one, found by globbing for an existing
-`*-<session_id>.json` before minting a fresh timestamp.
-
-`record_and_maybe_nudge()` is the one function with actual policy:
-- Every tool call adds to `weighted_count` (`SUCCESS_WEIGHT` on success,
-  `FAILURE_WEIGHT` on failure) except `AskUserQuestion`, which resets both
-  counters to zero instead (the whole point of the watchdog is "operations
-  since the agent last checked in with the user"). Once `weighted_count`
-  reaches a threshold, it resets to zero and the caller nudges.
-- Every failure increments `failure_streak`; any success resets it to zero.
-  Once it reaches a (typically much lower) threshold, it resets to zero and
-  the caller nudges -- this is what catches an agent stuck retrying the same
-  failing command in a loop, which the weighted counter alone would also
-  eventually catch, but only much later.
-Both thresholds can trigger on the same call; the caller is expected to
-combine both messages into one `reason`.
-
-Must never raise on read: a missing/corrupt state or log file is treated as
-"nothing recorded yet" so a bad file can never break the tool call or block
-the turn this is attached to.
+The timestamp is that of the session's first entry, so that a listing is in time order; a
+resumed session keeps its files. Reading never raises: a missing or broken file counts as
+"nothing recorded yet".
 """
 
 import json
@@ -78,25 +44,12 @@ def _find_existing_stem(state_dir, session_id):
 
 
 def session_paths(hooks_dir, session_id):
-    """Return `(state_file_path, log_file_path)` for this session, both
-    built from one `<timestamp>-<session_id>` stem resolved exactly once so
-    the two paths always agree -- callers needing both must use this instead
-    of calling `state_path()`/`log_path()` separately, which would each
-    independently mint a timestamp and could disagree.
-    """
+    """``(state file, log file)`` of the session."""
     state_dir = _state_dir(hooks_dir)
     stem = _find_existing_stem(state_dir, session_id)
     if stem is None:
         stem = f"{datetime.now().strftime(TIMESTAMP_FORMAT)}-{session_id}"
     return state_dir.joinpath(f"{stem}.json"), state_dir.joinpath(f"{stem}.jsonl")
-
-
-def state_path(hooks_dir, session_id):
-    return session_paths(hooks_dir, session_id)[0]
-
-
-def log_path(hooks_dir, session_id):
-    return session_paths(hooks_dir, session_id)[1]
 
 
 def load_state(path):
@@ -142,65 +95,26 @@ def append_log(path, record):
         pass
 
 
-def build_log_entry(tool_name, tool_input, success):
-    """Classify one tool call into a collection-log record.
-
-    `Read` -> `read_file` (file path). `Bash`/`PowerShell` -> `command`
-    (command text). `AskUserQuestion` -> `ask_user_question`. Everything
-    else -> a generic `tool_call` so the log stays a complete operations
-    trail even though only the first three types are broken out by name.
-    """
-    tool_input = tool_input or {}
-    if tool_name == "Read":
-        return {
-            "type": "read_file",
-            "tool": tool_name,
-            "file_path": tool_input.get("file_path"),
-            "success": success,
-        }
-    if tool_name in ("Bash", "PowerShell"):
-        return {
-            "type": "command",
-            "tool": tool_name,
-            "command": tool_input.get("command"),
-            "success": success,
-        }
-    if tool_name == "AskUserQuestion":
-        return {"type": "ask_user_question", "tool": tool_name, "success": success}
-    return {"type": "tool_call", "tool": tool_name, "success": success}
-
-
 def record_and_maybe_nudge(
-    hooks_dir,
-    session_id,
-    tool_name,
-    tool_input,
-    success,
-    weighted_threshold,
-    failure_streak_threshold,
+    hooks_dir, session_id, entry, *, weighted_threshold, failure_streak_threshold
 ):
-    """Append the collection-log entry for one tool call and update both
-    counters.
+    """Log one tool call and update both counters.
 
-    Returns `(weighted_count, failure_streak, nudge_message_or_None)`. The
-    two int values are whatever triggered the decision (so callers can
-    log/report them even when they were the reset-to-zero value from an
-    `AskUserQuestion` call). Any counter that reached its threshold has
-    already been reset to zero in storage -- the caller only needs to
-    deliver the returned message to Claude.
+    ``entry`` is the line for the log; its ``type`` and ``success`` drive the counters. A
+    question to the user sets both to zero. Returns ``(weighted_count, failure_streak, text or
+    None)``. A counter that reached its threshold starts over; the caller passes the text on.
     """
     state_file, log_file = session_paths(hooks_dir, session_id)
-
-    append_log(log_file, build_log_entry(tool_name, tool_input, success))
+    append_log(log_file, entry)
 
     state = load_state(state_file)
-    if tool_name == "AskUserQuestion":
+    if entry["type"] == "ask_user_question":
         state["weighted_count"] = 0
         state["failure_streak"] = 0
         save_state(state_file, state)
         return 0, 0, None
 
-    if success:
+    if entry["success"]:
         state["weighted_count"] += SUCCESS_WEIGHT
         state["failure_streak"] = 0
     else:

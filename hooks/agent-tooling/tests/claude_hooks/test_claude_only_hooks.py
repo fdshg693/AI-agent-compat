@@ -15,7 +15,7 @@ from agent_hook_kit.testing import HookTester, ToolCall
 from agent_tooling import notify
 from agent_tooling.hooks.common import paths
 from agent_tooling.hooks.common.aim_client import run_aim
-from agent_tooling.adapters.claude.common.long_run_state import load_state, session_paths
+from agent_tooling.hooks.common.long_run_state import load_state, session_paths
 from agent_tooling.hooks.scenarios.stop_alert import body as stop_alert
 from agent_tooling.hooks.scenarios.summarize_read import body as summarize_read
 from agent_tooling.hooks.scenarios.summarize_webfetch import body as summarize_webfetch
@@ -136,7 +136,11 @@ def test_long_run_pair_share_state_and_log(install_hook, tmp_path):
         + "\n",
         encoding="utf-8",
     )
-    payload = {"session_id": "sess-2", "transcript_path": str(transcript)}
+    payload = {
+        "hook_event_name": "Stop",
+        "session_id": "sess-2",
+        "transcript_path": str(transcript),
+    }
     assert statement.run(payload).returncode == 0
     assert statement.run(payload).returncode == 0  # re-fire must not re-log
 
