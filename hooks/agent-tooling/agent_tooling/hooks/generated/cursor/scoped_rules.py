@@ -31,9 +31,9 @@ import dataclasses
 import typing
 import os
 import re
-import datetime
 import json
 import sys
+import time
 import traceback
 import fnmatch
 import stat
@@ -1021,8 +1021,9 @@ def _ahk_write_log(hook_id: str, record: typing.Mapping[str, object]) -> None:
     try:
         os.makedirs(directory, exist_ok=True)
         name = re.sub(r"[^A-Za-z0-9._-]", "_", hook_id)
-        time = datetime.datetime.now().astimezone().isoformat()
-        line = json.dumps({"time": time, "hook": hook_id, **record}, default=str)
+        # Not datetime: hooks usually import the class of that name, and the two would clash.
+        now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        line = json.dumps({"time": now, "hook": hook_id, **record}, default=str)
         with open(os.path.join(directory, f"{name}.jsonl"), "a", encoding="utf-8") as file:
             file.write(line + "\n")
     except Exception:

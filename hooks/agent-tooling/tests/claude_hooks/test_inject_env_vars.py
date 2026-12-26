@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from agent_tooling.adapters.claude import inject_env_vars as hook
-from agent_tooling.adapters.claude.common.dotenv import load_dotenv_value
+from agent_tooling.hooks.common.dotenv import load_dotenv_value
 
 # ---------------------------------------------------------------------------
 # parse_env_yaml

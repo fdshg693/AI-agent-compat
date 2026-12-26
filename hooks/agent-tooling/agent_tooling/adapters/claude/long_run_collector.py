@@ -46,7 +46,7 @@ Never fails closed: missing `tool_name`/`session_id` just skips recording.
 import os
 
 from .common.long_run_state import record_and_maybe_nudge
-from .common.paths import hook_dir
+from agent_tooling.hooks.common.paths import hook_dir
 from .common.runtime import env_int, init_hook_context
 
 # Debug-log ON/OFF only (writes to logs/long_run_collector/ next to this hook) --

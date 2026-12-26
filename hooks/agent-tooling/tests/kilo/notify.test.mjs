@@ -1,5 +1,5 @@
-// generated/kilo/notify.ts（TS sidecar）の単体テスト。test_notify_adapters.py から `node --test` で起動する。
-// sidecar を一時ディレクトリへコピーし、隣に偽の notify.py（stdin を RESULT に 1 行ずつ追記）を置く。
+// generated/kilo/notify.ts と、その隣の本物の Python を動かす。test_notify_adapters.py から `node --test` で起動する。
+// 通知を出す・消す関数だけを差し替え、呼び出しを RESULT に 1 行ずつ書く。
 import { strict as assert } from "node:assert";
 import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,16 +8,28 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const SIDECAR = process.env.KILO_NOTIFY_TS;
-assert.ok(SIDECAR, "KILO_NOTIFY_TS is required");
+const BUILT = process.env.KILO_NOTIFY_DIR;
+assert.ok(BUILT, "KILO_NOTIFY_DIR is required");
 
-// permission.asked のときだけ遅らせ、後続の呼び出しが追い越さないことを確かめられるようにする
-const fakePython = `import json, os, sys, time
-data = sys.stdin.read()
-if json.loads(data).get("event") == "permission.asked":
-    time.sleep(0.3)
-with open(os.environ["RESULT"], "a", encoding="utf-8") as f:
-    f.write(data + "\\n")
+// 許可待ちの通知だけを遅らせ、後の呼び出しが追い越さないことを確かめられるようにする
+const wrapper = `import json, os, sys, time
+import real_notify as real
+
+def note(*values):
+    with open(os.environ["RESULT"], "a", encoding="utf-8") as f:
+        f.write(json.dumps(values) + "\\n")
+    return {"ok": True}
+
+def post(title, subtitle, body, **options):
+    if "許可" in title:
+        time.sleep(0.3)
+    return note("post", options["notification_id"], title, body)
+
+real.notify_post = post
+real.notify_remove = lambda notification_id, **options: note("remove", notification_id)
+with open(os.environ["RESULT"] + ".runs", "a") as f:
+    f.write("x")
+sys.exit(real.run_hook(real.hook, real.KILO))
 `;
 
 let dir;
@@ -25,8 +37,9 @@ let plugin;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "kilo-notify-"));
-  await copyFile(SIDECAR, join(dir, "notify.ts"));
-  await writeFile(join(dir, "notify.py"), fakePython);
+  await copyFile(join(BUILT, "notify.ts"), join(dir, "notify.ts"));
+  await copyFile(join(BUILT, "notify.py"), join(dir, "real_notify.py"));
+  await writeFile(join(dir, "notify.py"), wrapper);
   process.env.RESULT = join(dir, "result");
   ({ default: plugin } = await import(pathToFileURL(join(dir, "notify.ts")).href));
 });
@@ -71,7 +84,7 @@ const setup = async () => {
 };
 
 const results = async (n) => {
-  for (let i = 0; i < 250; i++) {
+  for (let i = 0; i < 500; i++) {
     const lines = await readFile(process.env.RESULT, "utf8").then(
       (s) => s.trim().split("\n").filter(Boolean),
       () => [],
@@ -79,78 +92,69 @@ const results = async (n) => {
     if (lines.length >= n) return lines.map((line) => JSON.parse(line));
     await sleep(20);
   }
-  assert.fail(`notify.py was not called ${n} times`);
+  assert.fail(`${n} notifications were expected`);
 };
+const runs = async () => (await readFile(`${process.env.RESULT}.runs`, "utf8")).length;
 
-// 無視されるイベントのあとに、必ず中継されるイベントを送って、それだけが届くことを確かめる
+// 無視されるイベントのあとに、必ず届くイベントを送って、それだけが届くことを確かめる
 const sentinel = (event) => event("question.replied", { sessionID: "ses_root", requestID: "sentinel" });
+const removed = ["remove", "ses_root"];
 
 test("plugin id is notify", () => {
   assert.equal(plugin.id, "notify");
 });
 
-test("idle is relayed for the root only, with the last assistant text as body", async () => {
-  const { event, calls } = await setup();
+test("only the root's idle is posted, with the last assistant text", async () => {
+  const { event } = await setup();
   await event("session.status", { sessionID: "ses_root", status: { type: "busy" } });
   await event("session.status", { sessionID: "ses_child", status: { type: "idle" } });
   await event("session.status", { sessionID: "ses_root", status: { type: "idle" } });
-  const [got] = await results(1);
-  assert.deepEqual(
-    { event: got.event, id: got.id, root: got.root, cwd: got.cwd, body: got.body },
-    { event: "session.status", id: "ses_root", root: true, cwd: "/project", body: "finished" },
-  );
   await sentinel(event);
-  assert.equal((await results(2)).length, 2);
-  assert.equal(calls.messages, 1);
+  assert.deepEqual(await results(2), [["post", "ses_root", "✅ 完了 [project]", "finished"], removed]);
 });
 
-test("descendant permission/question use the root ID", async () => {
+test("what a descendant asks is posted for the root", async () => {
   const { event } = await setup();
-  const permission = { id: "per_1", sessionID: "ses_grandchild", permission: "bash", patterns: ["git push"] };
-  await event("permission.asked", permission);
+  await event("permission.asked", {
+    id: "per_1",
+    sessionID: "ses_grandchild",
+    permission: "bash",
+    patterns: ["git push"],
+  });
   await event("question.asked", { id: "que_1", sessionID: "ses_child", questions: [{ question: "Q?" }] });
-  const [p, q] = await results(2);
-  assert.deepEqual(
-    { event: p.event, id: p.id, root: p.root, cwd: p.cwd, properties: p.properties },
-    { event: "permission.asked", id: "ses_root", root: false, cwd: "/project", properties: permission },
-  );
-  assert.deepEqual({ event: q.event, id: q.id, root: q.root }, { event: "question.asked", id: "ses_root", root: false });
+  assert.deepEqual(await results(2), [
+    ["post", "ses_root", "🔐 許可待ち [project]", "bash git push"],
+    ["post", "ses_root", "❓ 質問 [project]", "Q?"],
+  ]);
 });
 
 test("a remove right after a post does not overtake it", async () => {
-  const { event } = await setup();
+  const { hooks, event } = await setup();
   await event("permission.asked", { id: "per_1", sessionID: "ses_child", permission: "edit", patterns: ["a"] });
   await event("permission.replied", { sessionID: "ses_child", requestID: "per_1", reply: "once" });
   await event("question.rejected", { sessionID: "ses_root", requestID: "que_1" });
-  const got = await results(3);
-  assert.deepEqual(got.map((r) => [r.event, r.id]), [
-    ["permission.asked", "ses_root"],
-    ["permission.replied", "ses_root"],
-    ["question.rejected", "ses_root"],
-  ]);
+  await hooks["chat.message"]({ sessionID: "ses_root" }, { message: {}, parts: [] });
+  const got = await results(4);
+  assert.deepEqual(got.map(([action, id]) => [action, id]), [["post", "ses_root"], removed, removed, removed]);
 });
 
-test("chat.message is relayed with root (children are ignored by Python)", async () => {
-  const { hooks } = await setup();
+test("a message removes only when the user wrote it", async () => {
+  const { hooks, event } = await setup();
   await hooks["chat.message"]({ sessionID: "ses_child" }, { message: {}, parts: [] });
   await hooks["chat.message"]({ sessionID: "ses_root" }, { message: {}, parts: [] });
+  await event("question.asked", { sessionID: "ses_root", questions: [{ question: "end" }] });
   const got = await results(2);
-  assert.deepEqual(got.map((r) => [r.event, r.id, r.root]), [
-    ["chat.message", "ses_root", false],
-    ["chat.message", "ses_root", true],
-  ]);
+  assert.deepEqual(got.map(([action]) => action), ["remove", "post"]);
 });
 
 test("session.deleted is judged from info without get", async () => {
   const { event, calls } = await setup();
   await event("session.deleted", { sessionID: "ses_gone", info: { id: "ses_gone", directory: "/gone" } });
-  await event("session.deleted", { sessionID: "ses_gone_child", info: { id: "ses_gone_child", parentID: "ses_gone" } });
-  const got = await results(2);
-  assert.deepEqual(got.map((r) => [r.event, r.id, r.root, r.cwd]), [
-    ["session.deleted", "ses_gone", true, "/gone"],
-    ["session.deleted", "ses_gone_child", false, "/fallback"],
-  ]);
+  assert.deepEqual(await results(1), [["remove", "ses_gone"]]);
   assert.equal(calls.get, 0);
+  await event("session.deleted", { sessionID: "ses_gone_child", info: { id: "ses_gone_child", parentID: "ses_gone" } });
+  await sentinel(event);
+  assert.deepEqual(await results(2), [["remove", "ses_gone"], removed]);
 });
 
 test("session parents are cached", async () => {
@@ -161,26 +165,21 @@ test("session parents are cached", async () => {
   assert.equal(calls.get, 2); // ses_child と ses_root を 1 回ずつ
 });
 
-test("unrelated events are not relayed", async () => {
+test("unrelated events do not start Python", async () => {
   const { event } = await setup();
   await event("message.updated", { info: { sessionID: "ses_root", role: "user" } });
   await event("session.created", { info: { id: "ses_root" } });
+  await event("session.updated", { info: { id: "ses_root", directory: "/project" } });
+  await event("session.status", { sessionID: "ses_root", status: { type: "busy" } });
   await sentinel(event);
-  const got = await results(1);
-  assert.deepEqual(got.map((r) => r.event), ["question.replied"]);
+  assert.deepEqual(await results(1), [removed]);
+  assert.equal(await runs(), 1);
 });
 
 test("a failed lookup does not stop the queue or throw", async () => {
   const { event } = await setup();
-  const original = console.error;
-  console.error = () => {};
-  try {
-    await event("permission.asked", { id: "per_x", sessionID: "ses_unknown", permission: "edit" });
-    await event(undefined, undefined);
-    await sentinel(event);
-    const got = await results(1);
-    assert.deepEqual(got.map((r) => r.event), ["question.replied"]);
-  } finally {
-    console.error = original;
-  }
+  await event("permission.asked", { id: "per_x", sessionID: "ses_unknown", permission: "edit" });
+  await event(undefined, undefined);
+  await sentinel(event);
+  assert.deepEqual(await results(1), [removed]);
 });

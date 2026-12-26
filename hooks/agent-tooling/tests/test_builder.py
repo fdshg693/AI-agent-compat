@@ -226,7 +226,6 @@ def test_sourcemap_maps_every_generated_file_to_its_sources():
         for segment in record["segments"]
     }
     assert ("claude/agent_mailbox.py", "inlined") in kinds
-    assert ("claude/agent_mailbox.py", "adapter") in kinds
-    assert ("kilo/notify.ts", "copy") in kinds
+    assert ("claude/skill_usage_tracker.py", "adapter") in kinds
     assert ("claude/seed/inject_env_vars/config/inject_env_vars.yaml", "seed") in kinds
     assert ("claude/skill_usage_tracker.py", "metadata") in kinds

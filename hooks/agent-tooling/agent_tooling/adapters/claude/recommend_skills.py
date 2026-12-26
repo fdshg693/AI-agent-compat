@@ -75,7 +75,7 @@ import yaml
 
 from agent_tooling.core.fs_links import find_files
 
-from .common.paths import hook_dir, resolve_project_dir
+from agent_tooling.hooks.common.paths import hook_dir, resolve_project_dir
 from .common.runtime import env_int, init_hook_context
 from .common.skill_frontmatter import read_frontmatter
 
@@ -233,7 +233,7 @@ def main():
     if not prompt or not isinstance(prompt, str) or not prompt.strip():
         finish(0, reason="empty prompt")
 
-    project_dir = resolve_project_dir(payload)
+    project_dir = resolve_project_dir(payload.get("cwd"))
     config_path = hook_dir() / "config" / f"{SCRIPT_NAME}.yaml"
     if not config_path.is_file():
         finish(0, reason="config not found", path=str(config_path))

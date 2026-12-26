@@ -22,7 +22,7 @@ import json
 import os
 import sys
 
-from .hook_log import is_log_enabled, write_log
+from agent_tooling.hooks.common.hook_log import is_log_enabled, write_log
 
 
 def configure_utf8_stdio():

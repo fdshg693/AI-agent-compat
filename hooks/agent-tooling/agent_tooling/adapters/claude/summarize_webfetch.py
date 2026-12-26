@@ -51,7 +51,7 @@ import time
 import uuid
 
 from .common.aim_client import run_aim
-from .common.paths import hook_dir
+from agent_tooling.hooks.common.paths import hook_dir
 from .common.runtime import env_int, init_hook_context
 
 # Debug-log ON/OFF only (writes to logs/summarize_webfetch/ next to this hook) --

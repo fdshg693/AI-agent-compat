@@ -1,4 +1,4 @@
-"""Shared debug-logging helper for the Claude-only hooks.
+"""Shared debug-logging helper for hooks.
 
 This module controls only whether a hook writes a debug log of its own
 invocation -- it is unrelated to whether the hook itself runs at all (that

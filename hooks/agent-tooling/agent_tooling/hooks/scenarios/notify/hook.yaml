@@ -1,10 +1,10 @@
 # Hook definition read by build/build.py and aggregated into generated/catalog.json.
 # Keys are documented in ../../AGENTS.md ("hook.yaml"). Do not write command strings
 # here: the installer builds them from the install location.
-# One artifact per agent branches on the event name (adapters/<agent>/notify.py);
-# posting/removing/formatting lives in agent_tooling/notify/.
+# What to post and when to remove it is in body.py; how is in agent_tooling/notify/.
 id: notify
 description: ユーザーの操作が要るとき（質問・プラン承認・許可・入力要求・応答完了など。エージェントにより異なる）にセッション単位の通知を出し、応答したら消す（macOS は通知センター、WSL は Windows のトースト通知。stop_alert とは併用しない）
+module: agent_tooling.hooks.scenarios.notify.body
 distributable: true
 agents:
   claude:
@@ -24,7 +24,7 @@ agents:
       - event: PostToolUse
         matcher: AskUserQuestion|ExitPlanMode
         async: true
-      # SessionEnd は同期で予算が短い。アダプタ側もヘルパーを 2 秒で打ち切る
+      # SessionEnd は同期で予算が短い。本体もヘルパーを 2 秒で打ち切る
       - event: SessionEnd
         timeout: 3
   codex:
@@ -41,12 +41,12 @@ agents:
       - event: PostToolUse
         matcher: ^request_user_input$
         async: true
-      # Interrupt・SessionEnd は同期で予算が短い。アダプタ側もヘルパーを 2 秒で打ち切る
+      # Interrupt・SessionEnd は同期で予算が短い。本体もヘルパーを 2 秒で打ち切る
       - event: Interrupt
         timeout: 3
       - event: SessionEnd
         timeout: 3
-  # Antigravity のフックは同期（async が無い）。アダプタがヘルパー・osascript を 2 秒で打ち切る
+  # Antigravity のフックは同期（async が無い）。本体がヘルパー・osascript を 2 秒で打ち切る
   antigravity:
     registrations:
       - event: PreToolUse
@@ -59,7 +59,7 @@ agents:
         timeout: 5
       - event: Stop
         timeout: 5
-  # Copilot は notification 以外が同期。アダプタがヘルパー・osascript を 2 秒で打ち切る。
+  # Copilot は notification 以外が同期。本体がヘルパー・osascript を 2 秒で打ち切る。
   # preToolUse は非 0 終了で呼び出しを拒否する（fail-closed）ので登録しない
   copilot:
     registrations:
@@ -74,5 +74,5 @@ agents:
         timeout: 5
       - event: sessionEnd
         timeout: 5
-  # Kilo は登録を持たない（.kilo/plugin/ への配置で有効）。TS sidecar がルートセッションを解決する
+  # Kilo は登録を持たない（.kilo/plugin/ への配置で有効）。セッションの親はキットの橋渡しが調べる
   kilo: {}

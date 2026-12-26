@@ -158,12 +158,13 @@ def protect(event: BeforeTool) -> Deny | None:
 | Claude Code | `ClaudeCwdChanged`・`ClaudePromptExpansion`・`ClaudeNotification` | `ClaudeAllowWithInput`（実行前）、`ClaudeReplaceResult`・`ClaudeFeedback`（実行後） | `claude_read`・`claude_read_result`・`claude_web_fetch_result`・`claude_skill`・`claude_allow_with_command` |
 | Codex       | `CodexInterrupt`                                                  | —                                                                                   | —                                                                                                           |
 | Antigravity | `AntigravityModelCall`・`AntigravityStopped`                      | —                                                                                   | `antigravity_asks_review`                                                                                   |
-| Kilo Code   | `KiloSessionChanged`・`KiloAnswered`                              | —                                                                                   | `kilo_root_session`・`kilo_headless`                                                                        |
+| Kilo Code   | `KiloSessionChanged`・`KiloSessionDeleted`・`KiloAnswered`        | —                                                                                   | `kilo_root_session`・`kilo_headless`                                                                        |
 
 - `@hook.on(A, B)` のように、複数の型を 1 つの関数で受けられる。共通のイベントのデコレータと重ねるときは、`on` を一番上に書く。
 - 応答は、共通のイベントの関数から返す。ほかのツールもビルドするフックでは、その関数に `agents=("claude",)` を付ける。付けないとビルドエラーになる。
 - **`ClaudeAllowWithInput` は、ユーザーへの確認を省く。** Claude Code は、引数の書き換えを許可と一緒にしか受け取らない。確認を残すなら `Ask` と組にして返す。
 - 読む関数は、別のツールの呼び出しなら `None` を返す。
+- `KiloSessionChanged` は、1 回の発言の間に何度も届く更新のたびに Python を起動する。終わりだけでよければ `KiloSessionDeleted` を使う。
 - `KiloSessionChanged.pid` は Kilo 本体の PID。フックの親プロセスをたどらなくてよい。
 - `kilo_headless(event)` は、`kilo run` のように人に聞けない実行なら `True`、分からなければ `None`。
 - 型の無い値が要るときは、`claude_payload(event)` などが返す生ペイロード（`TypedDict`）か、`@hook.native("claude", "Event")` を使う。Kilo Code の生ペイロードは、Kilo の形ではなくキットの橋渡しが作る形になる。

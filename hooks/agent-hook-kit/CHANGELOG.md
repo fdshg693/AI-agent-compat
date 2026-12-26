@@ -10,7 +10,7 @@ agent-hook-kit の利用者から見た変更の記録。新しい版を上に�
 - 1 つの関数が、応答をタプルでまとめて返せる。
 - イベント `Question`（質問して待っている）と `PermissionRequest`（許可を待っている）。
 - 応答 `TellUser`。ユーザーにだけ見せる文で、Claude Code と Codex で使える。
-- 1 つのツールにしか無いイベントを型で受ける `hook.on(<型>)`。Claude Code・Codex・Antigravity・Kilo Code の型がある。
+- 1 つのツールにしか無いイベントを型で受ける `hook.on(<型>)`。Claude Code・Codex・Antigravity・Kilo Code の型がある。Kilo Code の `KiloSessionDeleted` は、セッションの削除だけを受ける。
 - Claude Code 固有の応答 `ClaudeAllowWithInput`・`ClaudeReplaceResult`・`ClaudeFeedback` と、`Read`・`WebFetch`・`Skill` の引数と結果を型で読む関数。
 - シェルのコマンドが始まるフォルダ `command_cwd`。
 - 共通の項目 `parent_session_id`・`folders`・`transcript_path`。
@@ -25,6 +25,7 @@ agent-hook-kit の利用者から見た変更の記録。新しい版を上に�
 - Kilo Code で、何も返さない発言の関数を待たない。何も返さない関数は、15 秒を過ぎても止めない。
 - Kilo Code の `session.created`・`updated`・`deleted` の `cwd` と親を、イベントの中身から決める。削除されたセッションでも分かる。
 - 引数からパスなどを読めなくても、`after_tool` の関数を呼ぶ。0.1.0 では呼ばれず、呼び出しを数えるフックが取りこぼした。
+- フックで `from datetime import datetime` と書ける。0.1.0 では、キットの import と名前が重なってビルドエラーになった。
 - 使わないツールの変換を、できたフックに入れない。
 
 ## 0.1.0 - 2026-12-26

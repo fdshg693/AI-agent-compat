@@ -45,6 +45,7 @@ from agent_hook_kit.codex import CodexInterrupt
 from agent_hook_kit.kilo import (
     KiloAnswered,
     KiloSessionChanged,
+    KiloSessionDeleted,
     kilo_headless,
     kilo_needs,
     kilo_root_session,
@@ -162,7 +163,7 @@ def stopped(event: AntigravityStopped) -> None:
     use(event.reason, event.error, event.last_message)
 
 
-@notify.on(AntigravityModelCall, CodexInterrupt, KiloAnswered, KiloSessionChanged)
+@notify.on(AntigravityModelCall, CodexInterrupt, KiloAnswered, KiloSessionDeleted)
 @notify.prompt_submit(agents=("claude", "codex", "copilot", "kilo"))
 @notify.after_tool(agents=("claude", "codex", "copilot", "antigravity"))
 @notify.session_end(agents=("claude", "codex", "copilot"))

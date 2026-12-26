@@ -68,8 +68,8 @@ from agent_tooling.notify import (
     suppression_reason,
 )
 
-from .common.hook_log import is_log_enabled, resolve_bool_flag
-from .common.paths import hook_dir
+from agent_tooling.hooks.common.hook_log import is_log_enabled, resolve_bool_flag
+from agent_tooling.hooks.common.paths import hook_dir
 from .common.runtime import configure_utf8_stdio, make_finish
 
 # Debug-log ON/OFF only (writes to logs/stop_alert/ next to this hook) --

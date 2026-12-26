@@ -22,8 +22,8 @@ import re
 import sys
 from datetime import datetime
 
-from .common.hook_log import is_log_enabled, write_log
-from .common.paths import resolve_project_dir
+from agent_tooling.hooks.common.hook_log import is_log_enabled, write_log
+from agent_tooling.hooks.common.paths import resolve_project_dir
 from .common.runtime import configure_utf8_stdio, read_json_stdin
 
 # Debug-log ON/OFF only (writes to logs/task_tracker_session/ next to this hook) --
@@ -94,7 +94,7 @@ def main():
     if not session_id:
         finish(0, reason="no session_id in payload")
 
-    project_dir = resolve_project_dir(payload)
+    project_dir = resolve_project_dir(payload.get("cwd"))
     task_dir = os.path.join(project_dir, ".claude", "tasks", task_name)
     os.makedirs(task_dir, exist_ok=True)
 

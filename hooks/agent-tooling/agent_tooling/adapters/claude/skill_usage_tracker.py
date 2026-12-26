@@ -36,7 +36,7 @@ from pathlib import Path
 
 import yaml
 
-from .common.paths import hook_dir, resolve_project_dir
+from agent_tooling.hooks.common.paths import hook_dir, resolve_project_dir
 from .common.runtime import init_hook_context
 from .common.skill_enquete_state import load_state, save_state, state_path
 from .common.skill_frontmatter import find_skill_dir_by_name, read_frontmatter
@@ -103,7 +103,7 @@ def main():
         finish(0, reason="no session_id in payload")
 
     tool_input = payload.get("tool_input") or {}
-    project_dir = resolve_project_dir(payload)
+    project_dir = resolve_project_dir(payload.get("cwd"))
 
     if tool_name == "Read":
         file_path = tool_input.get("file_path")

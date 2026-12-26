@@ -11,7 +11,7 @@ import pytest
 
 from agent_tooling import notify
 from agent_tooling.adapters.claude import stop_alert
-from agent_tooling.adapters.claude.common import paths
+from agent_tooling.hooks.common import paths
 from agent_tooling.adapters.claude.common.aim_client import run_aim
 from agent_tooling.adapters.claude.common.long_run_state import load_state, session_paths
 from agent_tooling.notify import windows as notify_windows
@@ -23,11 +23,11 @@ from agent_tooling.notify import windows as notify_windows
 
 def test_resolve_project_dir_prefers_env(tmp_path, monkeypatch):
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path / "env"))
-    assert paths.resolve_project_dir({"cwd": str(tmp_path / "cwd")}) == tmp_path / "env"
+    assert paths.resolve_project_dir(str(tmp_path / "cwd")) == tmp_path / "env"
 
 
 def test_resolve_project_dir_falls_back_to_payload_cwd(tmp_path, clean_hook_env):
-    assert paths.resolve_project_dir({"cwd": str(tmp_path)}) == tmp_path
+    assert paths.resolve_project_dir(str(tmp_path)) == tmp_path
 
 
 def test_resolve_project_dir_falls_back_to_git_toplevel(tmp_path, clean_hook_env, monkeypatch):

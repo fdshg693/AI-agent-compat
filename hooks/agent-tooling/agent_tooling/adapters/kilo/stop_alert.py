@@ -36,8 +36,8 @@ import os
 import sys
 from pathlib import Path
 
-from agent_tooling.adapters.claude.common.hook_log import is_log_enabled, resolve_bool_flag
-from agent_tooling.adapters.claude.common.paths import hook_dir
+from agent_tooling.hooks.common.hook_log import is_log_enabled, resolve_bool_flag
+from agent_tooling.hooks.common.paths import hook_dir
 from agent_tooling.adapters.claude.common.runtime import configure_utf8_stdio, make_finish
 from agent_tooling.adapters.common.popup_args import parse_popup_args
 from agent_tooling.notify import (

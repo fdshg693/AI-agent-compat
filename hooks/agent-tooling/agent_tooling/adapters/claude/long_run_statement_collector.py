@@ -30,7 +30,7 @@ import json
 import os
 
 from .common.long_run_state import append_log, load_state, save_state, session_paths
-from .common.paths import hook_dir
+from agent_tooling.hooks.common.paths import hook_dir
 from .common.runtime import init_hook_context
 
 # Debug-log ON/OFF only (writes to logs/long_run_statement_collector/ next to this hook) --

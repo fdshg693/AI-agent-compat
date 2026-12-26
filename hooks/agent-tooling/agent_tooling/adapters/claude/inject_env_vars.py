@@ -29,9 +29,9 @@ after the hook script (`<script_name>.yaml`); see the comments in
 import os
 import re
 
-from .common.dotenv import load_dotenv_value, strip_quotes
-from .common.hook_log import TRUTHY, resolve_bool_flag
-from .common.paths import hook_dir
+from agent_tooling.hooks.common.dotenv import load_dotenv_value, strip_quotes
+from agent_tooling.hooks.common.hook_log import TRUTHY, resolve_bool_flag
+from agent_tooling.hooks.common.paths import hook_dir
 from .common.runtime import init_hook_context
 
 # Debug-log ON/OFF only (writes to logs/inject_env_vars/ next to this hook) --

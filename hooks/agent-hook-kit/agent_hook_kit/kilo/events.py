@@ -11,6 +11,8 @@ from ..payload import _ahk_text
 
 @dataclasses.dataclass(frozen=True)
 class KiloSessionChanged(AgentEvent):
+    """Updates come many times per prompt, and each starts the hook."""
+
     only_agent = "kilo"
     names = ("session.created", "session.updated", "session.deleted")
 
@@ -31,6 +33,18 @@ class KiloSessionChanged(AgentEvent):
             "directory": directory or None,
             "pid": pid if isinstance(pid, int) else None,
         }
+
+
+@dataclasses.dataclass(frozen=True)
+class KiloSessionDeleted(AgentEvent):
+    """Only the end of ``KiloSessionChanged``, for a hook that must not start on every update."""
+
+    only_agent = "kilo"
+    names = ("session.deleted",)
+
+    @classmethod
+    def _ahk_fields(cls, name: str, raw: typing.Mapping[str, typing.Any]) -> dict[str, typing.Any]:
+        return {}
 
 
 @dataclasses.dataclass(frozen=True)

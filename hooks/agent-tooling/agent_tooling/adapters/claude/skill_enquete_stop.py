@@ -43,7 +43,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from .common.paths import hook_dir
+from agent_tooling.hooks.common.paths import hook_dir
 from .common.runtime import env_int, init_hook_context
 from .common.skill_enquete_state import load_state, save_state, state_path
 
