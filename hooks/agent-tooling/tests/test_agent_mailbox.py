@@ -7,13 +7,10 @@ CLI（tools/agent-mailbox）と同じ規則のテストは、入力と期待値�
 
 from __future__ import annotations
 
-import importlib.util
-import io
 import json
 import os
 import shutil
 import subprocess
-import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,10 +19,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from agent_tooling.hooks.scenarios.agent_mailbox import place, settings, text
+from agent_hook_kit.antigravity import ANTIGRAVITY
+from agent_hook_kit.claude import CLAUDE
+from agent_hook_kit.codex import CODEX
+from agent_hook_kit.kilo import KILO
+from agent_hook_kit.testing import HookTester
+from agent_tooling.hooks.scenarios.agent_mailbox import body, check, place, settings, text
 
 GENERATED = Path(__file__).resolve().parents[1] / "agent_tooling" / "hooks" / "generated"
-AGENTS = ("claude", "codex", "antigravity", "kilo")
+AGENTS = {"claude": CLAUDE, "codex": CODEX, "antigravity": ANTIGRAVITY, "kilo": KILO}
 TOKEN = "mac." + "A" * 43
 URL = "https://d1.example.net"
 AI = "https://github.com/fdshg693/AI.git"
@@ -492,15 +494,12 @@ def server():
     http.server_close()
 
 
-class Hook:
-    def __init__(self, agent, folder, monkeypatch, capsys):
+class Mailbox:
+    def __init__(self, agent, folder, monkeypatch):
         self.agent, self.folder = agent, folder
-        self._patch, self._capsys = monkeypatch, capsys
-        script = folder / "agent_mailbox.py"
-        shutil.copy(GENERATED / agent / "agent_mailbox.py", script)
-        spec = importlib.util.spec_from_file_location(f"generated_{agent}_mailbox", script)
-        self.module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.module)
+        self.tester = HookTester(body.hook, AGENTS[agent], cwd=folder)
+        # The log goes next to the installed file.
+        monkeypatch.setattr(check, "__file__", str(folder / "agent_mailbox.py"))
 
     @property
     def log(self):
@@ -508,31 +507,20 @@ class Hook:
         return path.read_text(encoding="utf-8") if path.is_file() else ""
 
     def run(self, payload):
-        raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-        self._patch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8"))
-        assert self.module.main() == 0
-        out = self._capsys.readouterr()
-        assert out.err == ""
-        return json.loads(out.out) if out.out else None
-
-    def said(self, output):
         """(line for the user, text for the agent)"""
-        if self.agent in ("claude", "codex"):
-            specific = (output or {}).get("hookSpecificOutput", {})
-            assert not specific or specific["hookEventName"] == "SessionStart"
-            return (output or {}).get("systemMessage"), specific.get("additionalContext")
         if self.agent == "antigravity":
-            steps = output.get("injectSteps")
-            return None, steps[0]["systemMessage"]["systemMessage"] if steps else None
-        return None, output["additionalContext"] or None
+            payload = {"workspacePaths": [payload["cwd"]], **payload}
+        result = self.tester.session_start(**payload)
+        assert result.error is None
+        return result.user_text, result.context
 
 
 @pytest.fixture
-def make_hook(tmp_path, monkeypatch, capsys):
+def make_hook(tmp_path, monkeypatch):
     def make(agent):
         folder = tmp_path / "hooks" / agent
         folder.mkdir(parents=True)
-        return Hook(agent, folder, monkeypatch, capsys)
+        return Mailbox(agent, folder, monkeypatch)
 
     return make
 
@@ -545,13 +533,13 @@ def hook(request, make_hook):
 @pytest.fixture
 def connected(hook, server, monkeypatch):
     # Only the tests may talk http; test_refused_urls covers the real check.
-    monkeypatch.setattr(hook.module, "check_url", lambda value: value)
+    monkeypatch.setattr(settings, "check_url", lambda value: value)
     write_config(f'device = "mac"\nurl = "{server.url}"\ntoken = "{TOKEN}"\n')
     return hook
 
 
 def test_arrived(connected, server, repo):
-    user, context = connected.said(connected.run({"cwd": str(repo)}))
+    user, context = connected.run({"cwd": str(repo)})
     if connected.agent in ("claude", "codex"):
         assert user == "📬 依頼 1 件"
     assert "依頼その1" in context and "依頼 1 件" in context
@@ -566,25 +554,25 @@ def test_arrived(connected, server, repo):
 
 def test_nothing_arrived(connected, server, tmp_path):
     server.body = inbox()
-    assert connected.said(connected.run({"cwd": str(tmp_path)})) == (None, None)
+    assert connected.run({"cwd": str(tmp_path)}) == (None, None)
     assert len(server.calls) == 1 and connected.log == ""
 
 
 def test_not_set_up(hook, tmp_path):
-    assert hook.said(hook.run({"cwd": str(tmp_path)})) == (None, None)
+    assert hook.run({"cwd": str(tmp_path)}) == (None, None)
     assert hook.log == ""
 
 
 def test_disabled(connected, server, monkeypatch):
     monkeypatch.setenv("AGENT_MAILBOX_DISABLE", "1")
-    assert connected.said(connected.run({"cwd": "/"})) == (None, None)
+    assert connected.run({"cwd": "/"}) == (None, None)
     assert server.calls == []
 
 
 @pytest.mark.parametrize("status", [401, 403])
 def test_refused_token_is_told_in_one_line(connected, server, tmp_path, status):
     server.status, server.body = status, {"error": {"code": "unauthorized", "message": "no"}}
-    user, context = connected.said(connected.run({"cwd": str(tmp_path)}))
+    user, context = connected.run({"cwd": str(tmp_path)})
     told = user or context
     assert "トークンが無効" in told and TOKEN not in told
     if user:
@@ -593,7 +581,7 @@ def test_refused_token_is_told_in_one_line(connected, server, tmp_path, status):
 
 def test_broken_settings_are_told(hook, tmp_path):
     write_config("device = ")
-    user, context = hook.said(hook.run({"cwd": str(tmp_path)}))
+    user, context = hook.run({"cwd": str(tmp_path)})
     assert "設定ファイルの形式" in (user or context)
 
 
@@ -610,30 +598,31 @@ def test_broken_settings_are_told(hook, tmp_path):
 )
 def test_server_trouble_is_only_logged(connected, server, tmp_path, status, body, headers):
     server.status, server.body, server.headers = status, body, headers
-    assert connected.said(connected.run({"cwd": str(tmp_path)})) == (None, None)
+    assert connected.run({"cwd": str(tmp_path)}) == (None, None)
     assert len(server.calls) == 1  # neither retried nor redirected
     assert connected.log.count("\n") == 1 and TOKEN not in connected.log
 
 
 def test_slow_server_is_given_up(connected, server, tmp_path, monkeypatch):
     server.delay = 20
-    monkeypatch.setattr(connected.module, "TOTAL_SECONDS", 0.3)
+    monkeypatch.setattr(check, "TOTAL_SECONDS", 0.3)
     started = time.monotonic()
-    assert connected.said(connected.run({"cwd": str(tmp_path)})) == (None, None)
+    assert connected.run({"cwd": str(tmp_path)}) == (None, None)
     assert time.monotonic() - started < 5
     assert connected.log
 
 
 def test_offline(hook, tmp_path, monkeypatch):
-    monkeypatch.setattr(hook.module, "check_url", lambda value: value)
+    monkeypatch.setattr(settings, "check_url", lambda value: value)
     write_config(f'device = "mac"\nurl = "http://127.0.0.1:1"\ntoken = "{TOKEN}"\n')
-    assert hook.said(hook.run({"cwd": str(tmp_path)})) == (None, None)
+    assert hook.run({"cwd": str(tmp_path)}) == (None, None)
     assert "ConnectionRefusedError" in hook.log
 
 
 def test_unusable_input(hook):
-    assert hook.said(hook.run(b"not json")) == (None, None)
-    assert hook.said(hook.run([])) == (None, None)
+    for stdin in ("not json", "[]"):
+        result = hook.tester.send_text(stdin)
+        assert (result.user_text, result.context) == (None, None)
 
 
 @pytest.mark.parametrize(
@@ -651,12 +640,12 @@ def test_unusable_input(hook):
 )
 def test_claude_headless(make_hook, server, monkeypatch, attended, entrypoint, expected):
     hook = make_hook("claude")
-    monkeypatch.setattr(hook.module, "check_url", lambda value: value)
+    monkeypatch.setattr(settings, "check_url", lambda value: value)
     write_config(f'device = "mac"\nurl = "{server.url}"\ntoken = "{TOKEN}"\n')
     for name, value in (("SESSION_ATTENDED", attended), ("ENTRYPOINT", entrypoint)):
         if value is not None:
             monkeypatch.setenv(f"CLAUDE_CODE_{name}", value)
-    assert bool(hook.run({"cwd": "/"})) is expected
+    assert any(hook.run({"cwd": "/"})) is expected
     assert bool(server.calls) is expected
 
 
@@ -674,36 +663,36 @@ def test_claude_headless(make_hook, server, monkeypatch, attended, entrypoint, e
 )
 def test_codex_headless(make_hook, server, monkeypatch, tmp_path, first_line, expected):
     hook = make_hook("codex")
-    monkeypatch.setattr(hook.module, "check_url", lambda value: value)
+    monkeypatch.setattr(settings, "check_url", lambda value: value)
     write_config(f'device = "mac"\nurl = "{server.url}"\ntoken = "{TOKEN}"\n')
     path = tmp_path / "rollout.jsonl"
     if first_line is not None:
         path.write_text(first_line + '\n{"payload": {"source": "exec"}}\n', encoding="utf-8")
-    assert bool(hook.run({"cwd": "/", "transcript_path": str(path)})) is expected
+    assert any(hook.run({"cwd": "/", "transcript_path": str(path)})) is expected
     assert bool(server.calls) is expected
 
 
 def test_antigravity_subagent_and_workspace(make_hook, server, monkeypatch, repo):
     hook = make_hook("antigravity")
-    monkeypatch.setattr(hook.module, "check_url", lambda value: value)
+    monkeypatch.setattr(settings, "check_url", lambda value: value)
     write_config(f'device = "mac"\nurl = "{server.url}"\ntoken = "{TOKEN}"\n')
     ids = {"conversationId": "child", "rootConversationId": "root"}
-    assert hook.run({"workspacePaths": [str(repo)], **ids}) == {}
+    assert hook.run({"workspacePaths": [str(repo)], "cwd": "/", **ids}) == (None, None)
     assert server.calls == []
     ids["conversationId"] = "root"
-    assert hook.run({"workspacePaths": [str(repo)], "cwd": "/", **ids})["injectSteps"]
+    assert hook.run({"workspacePaths": [str(repo)], "cwd": "/", **ids})[1]
     assert server.calls[0][1]["session"]["origin"] == AI
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
-def test_kilo_ts_sidecar_behaviour():
-    """TS sidecar を node で動かす（Node 22.18+ の型除去で .ts を直接 import する）。"""
+def test_kilo_in_node():
+    """生成した .ts を node で動かし、隣の本物の Python につなぐ（Node 22.18+ で .ts を直接 import する）。"""
     result = subprocess.run(
         ["node", "--test", str(Path(__file__).parent / "kilo" / "agent_mailbox.test.mjs")],
         capture_output=True,
         text=True,
         check=False,
-        env=os.environ | {"KILO_MAILBOX_TS": str(GENERATED / "kilo" / "agent_mailbox.ts")},
+        env=os.environ | {"KILO_MAILBOX_DIR": str(GENERATED / "kilo")},
         timeout=120,
     )
     assert result.returncode == 0, result.stdout + result.stderr

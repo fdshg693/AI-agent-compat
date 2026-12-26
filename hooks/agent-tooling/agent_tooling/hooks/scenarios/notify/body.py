@@ -26,7 +26,6 @@ from agent_hook_kit import (
     PermissionRequest,
     PromptSubmit,
     Question,
-    SessionEnd,
     Stop,
 )
 from agent_hook_kit.antigravity import (

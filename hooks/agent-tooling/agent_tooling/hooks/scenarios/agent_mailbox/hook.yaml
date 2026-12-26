@@ -5,6 +5,7 @@
 # a git or a Python that hangs.
 id: agent_mailbox
 description: セッション開始時に agent-mailbox の受信箱を確かめ、この環境宛の作業依頼・返信・着手中の依頼があればユーザーと AI に知らせる（端末ごとの設定 ~/.config/agent-mailbox/config.toml が無ければ何もしない）
+module: agent_tooling.hooks.scenarios.agent_mailbox.body
 distributable: true
 agents:
   # compact・fork は同じ作業の途中なので除く
@@ -25,5 +26,5 @@ agents:
     registrations:
       - event: SessionStart
         timeout: 15
-  # Kilo は登録を持たない（.kilo/plugin/ への配置で有効）。TS sidecar が最初の入力に文脈を足す
+  # Kilo は登録を持たない（.kilo/plugin/ への配置で有効）。キットの橋渡しが最初の入力に文脈を足す
   kilo: {}

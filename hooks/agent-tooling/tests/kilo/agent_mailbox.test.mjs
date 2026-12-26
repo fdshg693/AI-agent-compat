@@ -1,5 +1,5 @@
-// generated/kilo/agent_mailbox.ts（TS sidecar）の単体テスト。test_agent_mailbox.py から `node --test` で起動する。
-// sidecar を一時ディレクトリへコピーし、隣に偽の agent_mailbox.py（stdin を RESULT に追記）を置く。
+// generated/kilo/agent_mailbox.ts と、その隣の本物の Python を動かす。test_agent_mailbox.py から `node --test` で起動する。
+// 受信箱への問い合わせだけを差し替え、尋ねたフォルダを RESULT に 1 行ずつ書く。
 import { strict as assert } from "node:assert";
 import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,23 +7,29 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, test } from "node:test";
 
-const SIDECAR = process.env.KILO_MAILBOX_TS;
-assert.ok(SIDECAR, "KILO_MAILBOX_TS is required");
+const BUILT = process.env.KILO_MAILBOX_DIR;
+assert.ok(BUILT, "KILO_MAILBOX_DIR is required");
 
-const fakePython = (output) => `import os, sys
-with open(os.environ["RESULT"], "a", encoding="utf-8") as f:
-    f.write(sys.stdin.read() + "\\n")
-sys.stdout.buffer.write(${JSON.stringify(output)}.encode("utf-8"))
+const wrapper = (notice) => `import json, os, sys
+import real_mailbox as real
+
+def check_inbox(agent, cwd):
+    with open(os.environ["RESULT"], "a", encoding="utf-8") as f:
+        f.write(json.dumps({"agent": agent, "cwd": cwd}) + "\\n")
+    return ${notice}
+
+real.check_inbox = check_inbox
+sys.exit(real.run_hook(real.hook, real.KILO))
 `;
-const ANSWER = JSON.stringify({ additionalContext: "📬 依頼" });
 
 let dir;
 let plugin;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "kilo-mailbox-"));
-  await copyFile(SIDECAR, join(dir, "agent_mailbox.ts"));
-  await writeFile(join(dir, "agent_mailbox.py"), fakePython(ANSWER));
+  await copyFile(join(BUILT, "agent_mailbox.ts"), join(dir, "agent_mailbox.ts"));
+  await copyFile(join(BUILT, "agent_mailbox.py"), join(dir, "real_mailbox.py"));
+  await writeFile(join(dir, "agent_mailbox.py"), wrapper('real.Notice("1", "📬 依頼")'));
   process.env.RESULT = join(dir, "result");
   ({ default: plugin } = await import(pathToFileURL(join(dir, "agent_mailbox.ts")).href));
 });
@@ -88,10 +94,10 @@ test("the first message of a session gets one synthetic part", async () => {
     synthetic: true,
   });
   assert.deepEqual(await send("ses_root"), []);
-  assert.deepEqual(await asked(), [{ cwd: "/project" }]);
+  assert.deepEqual(await asked(), [{ agent: "kilo", cwd: "/project" }]);
 });
 
-test("subagents and headless runs never start Python", async () => {
+test("subagents and headless runs never ask the inbox", async () => {
   const send = await start();
   assert.deepEqual(await send("ses_child"), []);
   assert.deepEqual(await send("ses_run"), []);
@@ -103,15 +109,14 @@ test("anything that does not deny questions counts as interactive", async () => 
   for (const id of ["ses_allowed", "ses_other", "ses_unknown", "ses_broken"]) {
     assert.equal((await send(id)).length, 1, id);
   }
-  assert.deepEqual((await asked()).at(-1), { cwd: "/fallback" });
+  assert.deepEqual((await asked()).at(-1), { agent: "kilo", cwd: "/fallback" });
 });
 
-test("no text or a broken answer leaves the message alone", async () => {
-  for (const output of [JSON.stringify({ additionalContext: "" }), "", "broken", "null"]) {
-    await writeFile(join(dir, "agent_mailbox.py"), fakePython(output));
-    const send = await start();
-    assert.deepEqual(await send("ses_root"), [], output);
-  }
+test("nothing arrived leaves the message alone", async () => {
+  await writeFile(join(dir, "agent_mailbox.py"), wrapper("None"));
+  const send = await start();
+  assert.deepEqual(await send("ses_root"), []);
+  assert.equal((await asked()).length, 1);
 });
 
 test("a message without Python next to the plugin is left alone", async () => {
