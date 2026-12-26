@@ -20,6 +20,7 @@ from agent_hook_kit.kilo import KILO
 from agent_hook_kit.testing import HookTester
 
 from agent_tooling.hooks.scenarios.nested_agents_md.body import hook
+from agent_tooling.hooks.scenarios.scoped_rules.body import hook as scoped_hook
 
 AGENTS = {agent.name: agent for agent in (CLAUDE, CODEX, CURSOR, ANTIGRAVITY, KILO)}
 
@@ -444,6 +445,7 @@ def test_scoped_codex_apply_patch_accepts_new_path(tmp_path: Path):
         {
             "cwd": str(repo),
             "session_id": f"scoped-codex-{tmp_path}",
+            "hook_event_name": "PreToolUse",
             "tool_name": "apply_patch",
             "tool_input": {"command": "*** Add File: new.py\n"},
         },
@@ -460,6 +462,7 @@ def test_scoped_claude_read_uses_additional_context(tmp_path: Path):
         {
             "cwd": str(repo),
             "session_id": f"scoped-claude-{tmp_path}",
+            "hook_event_name": "PreToolUse",
             "tool_name": "Read",
             "tool_input": {"file_path": "pkg/file.py"},
         },
@@ -471,13 +474,17 @@ def test_scoped_claude_read_uses_additional_context(tmp_path: Path):
 
 def test_scoped_cursor_and_kilo_output_contracts(tmp_path: Path):
     repo = _rule_fixture(tmp_path)
-    for agent, key in (("cursor", "additional_context"), ("kilo", "additionalContext")):
+    for agent, key, event, tool in (
+        ("cursor", "additional_context", "postToolUse", "Read"),
+        ("kilo", "additionalContext", "tool.execute.after", "read"),
+    ):
         code, stdout = run_complete(
             agent,
             {
                 "cwd": str(repo),
                 "session_id": f"scoped-{agent}-{tmp_path}",
-                "tool_name": "read",
+                "hook_event_name": event,
+                "tool_name": tool,
                 "tool_input": {"path": "pkg/file.py", "filePath": "pkg/file.py"},
             },
             "scoped_rules",
@@ -494,7 +501,11 @@ def test_scoped_antigravity_buffers_until_invocation(tmp_path: Path):
         {
             "conversationId": session,
             "workspacePaths": [str(repo)],
-            "toolCall": {"args": {"TargetFile": str(repo / "pkg/file.py")}},
+            "hookEventName": "PreToolUse",
+            "toolCall": {
+                "name": "write_to_file",
+                "args": {"TargetFile": str(repo / "pkg/file.py")},
+            },
         },
         "scoped_rules",
     )
@@ -502,11 +513,17 @@ def test_scoped_antigravity_buffers_until_invocation(tmp_path: Path):
     assert json.loads(stdout) == {"decision": "allow"}
     code, stdout = run_complete(
         "antigravity",
-        {"conversationId": session, "workspacePaths": [str(repo)], "invocationNum": 1},
+        {
+            "conversationId": session,
+            "workspacePaths": [str(repo)],
+            "hookEventName": "PreInvocation",
+            "invocationNum": 1,
+        },
         "scoped_rules",
     )
     assert code == 0
-    assert "scoped-rule" in json.loads(stdout)["injectSteps"][0]["ephemeralMessage"]
+    # The model reads a systemMessage; the hook used the deprecated ephemeralMessage before.
+    assert "scoped-rule" in json.loads(stdout)["injectSteps"][0]["systemMessage"]["systemMessage"]
 
 
 def test_scoped_bash_with_no_recognizable_path_is_silent(tmp_path: Path):
@@ -516,6 +533,7 @@ def test_scoped_bash_with_no_recognizable_path_is_silent(tmp_path: Path):
         {
             "cwd": str(repo),
             "session_id": f"scoped-codex-empty-{tmp_path}",
+            "hook_event_name": "PreToolUse",
             "tool_name": "Bash",
             "tool_input": {"command": "echo 'not a file read'"},
         },
@@ -523,3 +541,56 @@ def test_scoped_bash_with_no_recognizable_path_is_silent(tmp_path: Path):
     )
     assert code == 0
     assert stdout.strip() == ""
+
+
+RULE_HEADINGS = {
+    "claude": "The following Claude Rules apply to paths you are about to read or edit:",
+    "codex": "The following Claude Rules apply to paths you are about to read or edit:",
+    "cursor": "The following Claude Rules apply to the paths just touched:",
+    "antigravity": (
+        "The following Claude Rules apply to paths touched since the last model invocation:"
+    ),
+    "kilo": "The following Claude Rules apply to the tool call that just ran:",
+}
+
+
+@pytest.fixture
+def scoped(tmp_path: Path, monkeypatch):
+    """A repository with one Rule, and a tester per agent with an isolated session cache."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    repo = _rule_fixture(tmp_path)
+    return repo, lambda agent: HookTester(scoped_hook, AGENTS[agent], cwd=repo)
+
+
+@pytest.mark.parametrize("agent", sorted(RULE_HEADINGS))
+def test_scoped_rule_is_added_once_per_session_and_again_when_it_changes(agent, scoped):
+    repo, tester_for = scoped
+    tester = tester_for(agent)
+    call = tester.samples.shell("cat pkg/file.py")
+    matched = ".claude/rules/python.md (matched pkg/file.py):\n"
+    assert tester.before(call).context == (f"{RULE_HEADINGS[agent]}\n\n{matched}scoped-rule\n")
+    assert tester.before(call).no_opinion
+    _write(repo / ".claude/rules/python.md", '---\npaths:\n  - "**/*.py"\n---\nchanged\n')
+    assert "changed" in (tester.before(call).context or "")
+
+
+@pytest.mark.parametrize("agent", sorted(RULE_HEADINGS))
+def test_scoped_rules_over_the_limit_are_left_out(agent, scoped):
+    repo, tester_for = scoped
+    limit = 10_000 if agent == "claude" else 16_000
+    body = "x" * limit
+    _write(repo / ".claude/rules/python.md", f'---\npaths:\n  - "**/*.py"\n---\n{body}\n')
+    tester = tester_for(agent)
+    assert tester.before(tester.samples.write("new.py", "x")).context == (
+        f"{RULE_HEADINGS[agent]}\n\n(truncated: remaining Rules omitted, over {limit} chars)"
+    )
+
+
+@pytest.mark.parametrize("agent", sorted(RULE_HEADINGS))
+def test_scoped_rules_failure_lets_the_tool_run(agent, scoped):
+    repo, tester_for = scoped
+    _write(repo / ".claude/rules/python.md", "no frontmatter\n")
+    tester = tester_for(agent)
+    result = tester.before(tester.samples.write("new.py", "x"))
+    assert result.no_opinion
+    assert "missing YAML frontmatter" in (result.error or "")

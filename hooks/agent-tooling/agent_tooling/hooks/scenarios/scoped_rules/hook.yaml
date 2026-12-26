@@ -3,6 +3,7 @@
 # here: the installer builds them from the install location.
 id: scoped_rules
 description: 触ったパスに paths が一致する Claude Rule（.claude/rules/**/*.md）を注入する
+module: agent_tooling.hooks.scenarios.scoped_rules.body
 distributable: true
 agents:
   claude:
