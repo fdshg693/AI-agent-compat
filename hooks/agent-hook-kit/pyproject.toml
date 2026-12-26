@@ -27,7 +27,7 @@ where = ["."]
 include = ["agent_hook_kit*"]
 
 [tool.setuptools.package-data]
-agent_hook_kit = ["py.typed", "templates/**/*.txt"]
+agent_hook_kit = ["py.typed", "templates/**/*.txt", "kilo/bridge.ts"]
 
 [tool.pytest.ini_options]
 pythonpath = ["tests"]

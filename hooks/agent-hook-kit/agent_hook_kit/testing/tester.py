@@ -2,59 +2,24 @@
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import os
 import typing
+import uuid
 
 from ..agent import Agent
-from ..events import BeforeTool, PromptSubmit, SessionEnd, SessionStart, Stop
+from ..declared import late_handlers
+from ..events import BeforeTool, NativeEvent, Stop
 from ..hook import Hook
 from ..runtime import _ahk_process
-from .samples import ToolCall, samples_for
+from .samples import HookResult, Payload, ToolCall, samples_for
 
 
-@dataclasses.dataclass(frozen=True)
-class HookResult:
-    """What the agent would do, read back from the output JSON.
+class Step(typing.NamedTuple):
+    """One payload, and the positions of the hook's functions it is meant for."""
 
-    A handler's exception does not reach the test; look at stderr (``capsys``) for it.
-    """
-
-    output: dict[str, typing.Any] | None
-    # True for the result of a Stop event, where "block" means "continue".
-    _stops: bool = False
-
-    @property
-    def _specific(self) -> dict[str, typing.Any]:
-        return (self.output or {}).get("hookSpecificOutput") or {}
-
-    @property
-    def deny_reason(self) -> str | None:
-        """Why the tool call or prompt is blocked, or None when it goes through."""
-        if self._specific.get("permissionDecision") == "deny":
-            return typing.cast(str, self._specific["permissionDecisionReason"])
-        return None if self._stops else self._block_reason
-
-    @property
-    def ask_reason(self) -> str | None:
-        if self._specific.get("permissionDecision") == "ask":
-            return typing.cast(str, self._specific["permissionDecisionReason"])
-        return None
-
-    @property
-    def context(self) -> str | None:
-        return typing.cast("str | None", self._specific.get("additionalContext"))
-
-    @property
-    def continue_reason(self) -> str | None:
-        """Why the agent keeps working, or None when it stops."""
-        return self._block_reason if self._stops else None
-
-    @property
-    def _block_reason(self) -> str | None:
-        output = self.output or {}
-        return output.get("reason") if output.get("decision") == "block" else None
+    payload: Payload
+    handlers: frozenset[int]
 
 
 class HookTester:
@@ -65,46 +30,91 @@ class HookTester:
         self.agent = agent
         self.cwd = os.fspath(cwd)
         self.samples = samples_for(agent)
+        # Unique, because some hooks (and the Antigravity adapter) keep files per session.
+        self.session_id = f"test-{uuid.uuid4().hex}"
 
     def before(self, call: ToolCall, **extra: object) -> HookResult:
-        return self.send({**self._event(BeforeTool), **self._tool_fields(call), **extra})
+        """Everything the ``before_tool`` functions do about one call.
+
+        On Cursor and Copilot the ones that only add context run after the tool, and on
+        Antigravity the context arrives with the next model call. Those steps are included.
+        """
+        result = HookResult(None)
+        for step in self.before_steps(call, **extra):
+            following = self._run(json.dumps(step.payload), step.handlers, stop=False)
+            silent = following.no_opinion and result.output is not None
+            result = HookResult(
+                result.output if silent else following.output,
+                deny_reason=following.deny_reason or result.deny_reason,
+                ask_reason=following.ask_reason or result.ask_reason,
+                context=following.context or result.context,
+            )
+            if result.deny_reason is not None:
+                break
+        return result
+
+    def before_steps(self, call: ToolCall, **extra: object) -> list[Step]:
+        """The payloads the agent sends for one call, as far as before_tool functions go."""
+        late = late_handlers(self.hook, self.agent)
+        early = frozenset(
+            index
+            for index, handler in enumerate(self.hook.handlers)
+            if handler.event_type in (BeforeTool, NativeEvent) and index not in late
+        )
+        steps = []
+        if early or not late:
+            steps.append(Step(self._full({**self.samples.before(call), **extra}), early))
+        if late:
+            payload = self.samples.after(call, "", failed=False)
+            steps.append(Step(self._full({**payload, **extra}), late))
+        relayed = self.samples.relayed()
+        if relayed is not None:
+            steps.append(Step(self._full(relayed), frozenset()))
+        return steps
 
     def after(
         self, call: ToolCall, result: object = "", *, failed: bool = False, **extra: object
     ) -> HookResult:
-        return self.send(
-            {**self._tool_fields(call), **self.samples.after(call, result, failed), **extra}
-        )
+        """What the ``after_tool`` functions do. ``before`` covers the ``before_tool`` ones."""
+        payload = self._full({**self.samples.after(call, result, failed), **extra})
+        handlers = self._all - late_handlers(self.hook, self.agent)
+        return self._run(json.dumps(payload), handlers, stop=False)
 
     def session_start(self, source: str = "startup", **extra: object) -> HookResult:
-        return self.send({**self._event(SessionStart), "source": source, **extra})
+        return self.send({**self.samples.session_start(source), **extra})
 
     def session_end(self, reason: str = "other", **extra: object) -> HookResult:
-        return self.send({**self._event(SessionEnd), "reason": reason, **extra})
+        return self.send({**self.samples.session_end(reason), **extra})
 
     def prompt(self, text: str, **extra: object) -> HookResult:
-        return self.send({**self._event(PromptSubmit), "prompt": text, **extra})
+        return self.send({**self.samples.prompt(text), **extra})
 
     def stop(self, *, continued: bool = False, **extra: object) -> HookResult:
-        return self.send({**self._event(Stop), "stop_hook_active": continued, **extra})
+        payload = self._full({**self.samples.stop(continued), **extra})
+        return self._run(json.dumps(payload), self._all, stop=True)
 
     def send(self, payload: typing.Mapping[str, object]) -> HookResult:
-        """Send a payload; ``session_id`` and ``cwd`` are filled in when missing."""
-        full = {"session_id": "test-session", "cwd": self.cwd, **payload}
-        stop = full.get("hook_event_name") in self.agent.events[Stop]
-        return self._run(json.dumps(full), stop)
+        """Send a payload; the session and the folder are filled in when missing."""
+        stop = payload.get("hook_event_name") in self.agent.events[Stop]
+        return self._run(json.dumps(self._full(payload)), self._all, stop)
 
     def send_text(self, text: str) -> HookResult:
         """Send stdin as is, to test unreadable input."""
-        return self._run(text, stop=False)
+        return self._run(text, self._all, stop=False)
 
-    def _run(self, text: str, stop: bool) -> HookResult:
-        output = _ahk_process(self.hook, self.agent, text)
-        return HookResult(None if output is None else json.loads(output), _stops=stop)
+    @property
+    def _all(self) -> frozenset[int]:
+        return frozenset(range(len(self.hook.handlers)))
 
-    def _event(self, event_type: type) -> dict[str, object]:
-        return {"hook_event_name": self.agent.events[event_type][0]}
+    def _full(self, payload: typing.Mapping[str, object]) -> Payload:
+        return {**self.samples.base(self.session_id, self.cwd), **payload}
 
-    @staticmethod
-    def _tool_fields(call: ToolCall) -> dict[str, object]:
-        return {"tool_name": call.name, "tool_input": call.input, "tool_use_id": "test-call"}
+    def _run(self, text: str, handlers: frozenset[int], stop: bool) -> HookResult:
+        """Run only ``handlers``, so that a test sees one kind of function at a time."""
+        positions = sorted(handlers)
+        hook = Hook(self.hook.id, on_error=self.hook.on_error)
+        hook._handlers = [self.hook.handlers[index] for index in positions]
+        every_late = late_handlers(self.hook, self.agent)
+        late = {new for new, index in enumerate(positions) if index in every_late}
+        output = _ahk_process(hook, self.agent, text, late)
+        return self.samples.interpret(None if output is None else json.loads(output), stop)

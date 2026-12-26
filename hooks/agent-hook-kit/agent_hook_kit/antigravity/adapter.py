@@ -1,0 +1,153 @@
+"""Antigravity: payload -> common event, decision -> output JSON."""
+
+from __future__ import annotations
+
+import os
+import typing
+
+from ..agent import Agent, _ahk_Decision, _ahk_Parsed
+from ..events import (
+    AfterTool,
+    BeforeTool,
+    Event,
+    NativeEvent,
+    PromptSubmit,
+    SessionEnd,
+    SessionStart,
+    Stop,
+    SubagentState,
+)
+from ..payload import _ahk_text
+from ..responses import AddContext, Ask, Continue, Deny
+from ..tools import _ahk_tool_fields, _ahk_ToolTable
+from .relay import _ahk_antigravity_relay
+
+# The documentation lists the first name of each pair; older versions send the others.
+_ahk_ANTIGRAVITY_PATH = ("Path", "AbsolutePath", "TargetFile")
+_ahk_ANTIGRAVITY_TOOLS = _ahk_ToolTable(
+    files={
+        "read_file": ("read", _ahk_ANTIGRAVITY_PATH),
+        "view_file": ("read", _ahk_ANTIGRAVITY_PATH),
+        "write_file": ("write", _ahk_ANTIGRAVITY_PATH),
+        "write_to_file": ("write", _ahk_ANTIGRAVITY_PATH),
+        "edit_file": ("write", _ahk_ANTIGRAVITY_PATH),
+        "replace_file_content": ("write", _ahk_ANTIGRAVITY_PATH),
+        "multi_replace_file_content": ("write", _ahk_ANTIGRAVITY_PATH),
+    },
+    shells=("run_command",),
+    command_key="CommandLine",
+    shell_cwd_key="Cwd",
+)
+
+
+def _ahk_antigravity_cwd(raw: typing.Mapping[str, typing.Any]) -> str:
+    folders = raw.get("workspacePaths")
+    first = folders[0] if isinstance(folders, list) and folders else None
+    return _ahk_text(raw, "cwd") or (first if isinstance(first, str) else "") or os.getcwd()
+
+
+def _ahk_antigravity_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
+    name = _ahk_text(raw, "hookEventName")
+    if not name:
+        raise ValueError("the payload has no hookEventName")
+    session_id = _ahk_text(raw, "conversationId")
+    root_id = _ahk_text(raw, "rootConversationId")
+    subagent: SubagentState = "unknown"
+    if session_id and root_id:
+        subagent = "no" if session_id == root_id else "yes"
+    base: dict[str, typing.Any] = {
+        "agent": "antigravity",
+        "session_id": session_id,
+        "cwd": _ahk_antigravity_cwd(raw),
+        "subagent": subagent,
+        "subagent_id": session_id if subagent == "yes" else None,
+        "raw": raw,
+    }
+    event: Event | None = None
+    problems: tuple[str, ...] = ()
+    if name == "SessionStart":
+        event = SessionStart(**base, source=None)
+    elif name in ("PreToolUse", "PostToolUse"):
+        call = raw.get("toolCall")
+        if not isinstance(call, dict):
+            call = {}
+        fields, problems = _ahk_tool_fields(
+            _ahk_ANTIGRAVITY_TOOLS,
+            call.get("name"),
+            call.get("args"),
+            call.get("id"),
+            base["cwd"],
+        )
+        if name == "PreToolUse":
+            event = BeforeTool(**base, **fields)
+        else:
+            error = _ahk_text(raw, "error") or None
+            event = AfterTool(
+                **base,
+                **fields,
+                outcome="failed" if error else "succeeded",
+                result=raw.get("result"),
+                error=error,
+            )
+    elif name == "Stop":
+        event = Stop(**base, continued=raw.get("continuationActive") is True, last_message=None)
+    return _ahk_Parsed(NativeEvent(**base, name=name), event, problems)
+
+
+def _ahk_antigravity_render(event_name: str, decision: _ahk_Decision) -> dict[str, typing.Any]:
+    if decision.deny is not None:
+        return {"decision": "deny", "reason": decision.deny}
+    if decision.ask is not None:
+        return {"decision": "ask", "reason": decision.ask}
+    if decision.keep_going is not None:
+        return {"decision": "continue", "reason": decision.keep_going}
+    # Unlike in Claude Code, a systemMessage is for the model.
+    text = "\n\n".join(decision.contexts)
+    return {"injectSteps": [{"systemMessage": {"systemMessage": text}}]}
+
+
+_ahk_ANTIGRAVITY_NO_PROMPT = (
+    "Antigravity has no event for a submitted prompt. Use SessionStart or BeforeTool"
+)
+
+ANTIGRAVITY = Agent(
+    name="antigravity",
+    events={
+        SessionStart: ("SessionStart",),
+        SessionEnd: (),
+        PromptSubmit: (),
+        BeforeTool: ("PreToolUse",),
+        AfterTool: ("PostToolUse",),
+        Stop: ("Stop",),
+    },
+    responses={
+        SessionStart: (AddContext,),
+        SessionEnd: (),
+        PromptSubmit: (),
+        BeforeTool: (Deny, Ask, AddContext),
+        AfterTool: (),
+        Stop: (Continue,),
+    },
+    unsupported={
+        (PromptSubmit, Deny): _ahk_ANTIGRAVITY_NO_PROMPT,
+        (PromptSubmit, AddContext): _ahk_ANTIGRAVITY_NO_PROMPT,
+        (AfterTool, AddContext): "Antigravity can only replace the whole result. "
+        "Add the context in a BeforeTool function",
+    },
+    tool_names=_ahk_ANTIGRAVITY_TOOLS.names(),
+    output_keys={},
+    parse=_ahk_antigravity_parse,
+    render=_ahk_antigravity_render,
+    relay_events=("PreInvocation",),
+    relay=_ahk_antigravity_relay,
+    # "allow" keeps the normal permission check. Older versions require a decision.
+    silence={
+        "": {"decision": "allow"},
+        "PreToolUse": {"decision": "allow"},
+        "PostToolUse": {},
+        "SessionStart": {},
+        "PreInvocation": {},
+        "PostInvocation": {},
+        "Stop": {},
+    },
+)

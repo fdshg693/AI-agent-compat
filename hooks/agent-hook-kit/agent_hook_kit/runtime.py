@@ -26,6 +26,10 @@ _ahk_DEFAULT_CONTINUE = "A hook asked to continue. Check whether any work is lef
 _ahk_DENIABLE: tuple[typing.Type[Event], ...] = (BeforeTool, PromptSubmit)
 
 
+# handler, whether it is a late one, the event to call it with
+_ahk_Call = typing.Tuple[_ahk_Handler, bool, Event]
+
+
 class _ahk_ResponseError(Exception):
     """A handler returned something this event or agent cannot carry out."""
 
@@ -35,16 +39,34 @@ def _ahk_dump(output: typing.Mapping[str, typing.Any]) -> str:
     return json.dumps(output)
 
 
-def _ahk_matches(handler: _ahk_Handler, parsed: _ahk_Parsed, agent: Agent) -> bool:
+def _ahk_event_for(
+    handler: _ahk_Handler, late: bool, parsed: _ahk_Parsed, agent: Agent
+) -> Event | None:
+    """The event to call the handler with, or None when it is not meant for this one."""
     if handler.event_type is NativeEvent:
-        return handler.agent == agent.name and handler.native_name == parsed.native.name
-    event = parsed.event
+        ours = handler.agent == agent.name and handler.native_name == parsed.native.name
+        return parsed.native if ours else None
+    event = parsed.late if late else parsed.event
     if type(event) is not handler.event_type:
-        return False
-    if handler.tools is None or not isinstance(event, ToolEvent):
-        return True
+        return None
     # Without a tool name the kind is unknown; treat it as ours so on_error applies.
-    return event.kind in handler.tools or not event.tool_name
+    if handler.tools is None or not isinstance(event, ToolEvent) or not event.tool_name:
+        return event
+    return event if event.kind in handler.tools else None
+
+
+def _ahk_check_timing(response: object, late: bool, agent: Agent) -> None:
+    """A BeforeTool response that does not fit the moment the handler was given."""
+    if late and isinstance(response, (Deny, Ask)):
+        raise _ahk_ResponseError(
+            f"{agent.name}: the tool has already run, because the function's annotation "
+            f"does not say that it returns {type(response).__name__}"
+        )
+    if not late and agent.late_events and isinstance(response, AddContext):
+        raise _ahk_ResponseError(
+            f"{agent.name} takes no context before a tool runs; use a separate function "
+            "whose annotation is AddContext | None"
+        )
 
 
 def _ahk_merge(
@@ -87,6 +109,8 @@ def _ahk_check_native(
         raise _ahk_ResponseError(
             f"a native handler must return NativeOutput or None, not {type(response).__name__}"
         )
+    if not agent.native_output:
+        raise _ahk_ResponseError(f"{agent.name} takes no output from a native handler")
     output = dict(response.data)
     if event_name in agent.output_keys:
         top, specific = agent.output_keys[event_name]
@@ -121,7 +145,9 @@ def _ahk_deny_on_error(
     return _ahk_dump(agent.render(name, _ahk_Decision(deny=reason)))
 
 
-def _ahk_process(hook: Hook, agent: Agent, text: str) -> str | None:
+def _ahk_process(
+    hook: Hook, agent: Agent, text: str, late: typing.AbstractSet[int] = frozenset()
+) -> str | None:
     """Payload text in, output JSON (or None for no output) out. Never raises."""
     record: dict[str, object] = {"agent": agent.name}
     event: Event | None = None
@@ -137,9 +163,13 @@ def _ahk_process(hook: Hook, agent: Agent, text: str) -> str | None:
         record["event"] = name
         if isinstance(event, ToolEvent):
             record["tool"] = event.tool_name
-        handlers = [h for h in hook.handlers if _ahk_matches(h, parsed, agent)]
-        record["handlers"] = len(handlers)
-        output = _ahk_call(handlers, parsed, agent, problems, record)
+        calls: list[_ahk_Call] = []
+        for index, handler in enumerate(hook.handlers):
+            target = _ahk_event_for(handler, index in late, parsed, agent)
+            if target is not None:
+                calls.append((handler, index in late, target))
+        record["handlers"] = len(calls)
+        output = _ahk_call(hook.id, calls, parsed, agent, problems, record)
     except Exception as error:
         problems.append(f"{type(error).__name__}: {error}")
         record["traceback"] = traceback.format_exc()
@@ -152,11 +182,14 @@ def _ahk_process(hook: Hook, agent: Agent, text: str) -> str | None:
             output = _ahk_deny_on_error(hook, agent, event, name, "; ".join(problems)) or output
     record["output"] = output is not None
     _ahk_write_log(hook.id, record)
+    if output is None and (name or "") in agent.silence:
+        return _ahk_dump(agent.silence[name or ""])
     return output
 
 
 def _ahk_call(
-    handlers: list[_ahk_Handler],
+    hook_id: str,
+    calls: list[_ahk_Call],
     parsed: _ahk_Parsed,
     agent: Agent,
     problems: list[str],
@@ -164,21 +197,21 @@ def _ahk_call(
 ) -> str | None:
     decision = _ahk_Decision()
     native: dict[str, typing.Any] | None = None
-    if parsed.problems and any(h.event_type is not NativeEvent for h in handlers):
+    if parsed.problems and any(h.event_type is not NativeEvent for h, _, _ in calls):
         # The common event is incomplete, so its handlers could only guess.
         problems.extend(parsed.problems)
-        handlers = [h for h in handlers if h.event_type is NativeEvent]
-    for handler in handlers:
+        calls = [call for call in calls if call[0].event_type is NativeEvent]
+    for handler, late, event in calls:
         try:
             if handler.event_type is NativeEvent:
-                result = _ahk_check_native(
-                    handler.function(parsed.native), parsed.native.name, agent
-                )
+                result = _ahk_check_native(handler.function(event), parsed.native.name, agent)
                 if result is not None and native is not None:
                     raise _ahk_ResponseError("two native handlers returned output for one event")
                 native = native if result is None else result
             else:
-                response = handler.function(parsed.event)
+                response = handler.function(event)
+                if handler.event_type is BeforeTool:
+                    _ahk_check_timing(response, late, agent)
                 decision = _ahk_merge(decision, response, handler.event_type, agent)
         except (Exception, SystemExit) as error:
             problems.append(f"{type(error).__name__}: {error}")
@@ -189,6 +222,12 @@ def _ahk_call(
             break
     if decision.deny is not None:
         decision = _ahk_Decision(deny=decision.deny)
+    if agent.relay is not None:
+        try:
+            decision = agent.relay(hook_id, parsed, decision)
+        except (OSError, ValueError) as error:
+            problems.append(f"the context was lost: {type(error).__name__}: {error}")
+            decision = dataclasses.replace(decision, contexts=())
     if native is not None:
         if decision.empty:
             return _ahk_dump(native)
@@ -223,8 +262,12 @@ def _ahk_take_stdout() -> typing.Callable[[str], None]:
     return write_descriptor
 
 
-def run_hook(hook: Hook, agent: Agent) -> int:
-    """Handle one invocation. Use as ``sys.exit(run_hook(hook, CLAUDE))``; always returns 0."""
+def run_hook(hook: Hook, agent: Agent, *, late: typing.AbstractSet[int] = frozenset()) -> int:
+    """Handle one invocation. Use as ``sys.exit(run_hook(hook, CLAUDE))``; always returns 0.
+
+    ``late`` holds the positions of the handlers that run at ``agent.late_events``. The build
+    works them out from the return annotations, which Python 3.9 cannot evaluate.
+    """
     write = _ahk_take_stdout()
     try:
         # Bytes, because Windows may decode stdin with a legacy code page.
@@ -232,7 +275,7 @@ def run_hook(hook: Hook, agent: Agent) -> int:
     except Exception as error:
         _ahk_warn(hook.id, f"cannot read stdin: {error}")
         text = ""
-    output = _ahk_process(hook, agent, text)
+    output = _ahk_process(hook, agent, text, late)
     if output is not None:
         try:
             write(output)

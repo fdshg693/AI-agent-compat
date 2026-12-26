@@ -10,17 +10,23 @@ import sys
 import tempfile
 import typing
 from pathlib import Path
+from typing import Any
 
 if typing.TYPE_CHECKING:
     from .build.builder import Build
     from .build.project import Project
+    from .hook import Hook
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
 # agent -> (folder of its hooks, file the registration goes into)
 REGISTRATION = {
     "claude": (".claude/hooks", ".claude/settings.json"),
     "codex": (".codex/hooks", ".codex/hooks.json"),
+    "cursor": (".cursor/hooks", ".cursor/hooks.json"),
+    "antigravity": (".agents/hooks", ".agents/hooks.json"),
+    "copilot": (".github/hooks/agent-tooling", ".github/hooks/agent-tooling.json"),
 }
+KILO_PLUGINS = ".kilo/plugin"
 GIT_ROOT = "$(git rev-parse --show-toplevel)"
 RUN_TIMEOUT = 60
 
@@ -103,31 +109,33 @@ def _install(build: Build, key: tuple[str, str], directory: Path) -> Path:
     return Path(directory, record["main"])
 
 
-def _payload(args: argparse.Namespace) -> str:
-    from .build.kit_hooks import load_agent
+def _hook(project: Project, hook_id: str) -> Hook:
+    """The hook itself, or an empty one when it is not written with the common types."""
+    from .build.hook_specs import load_hook_specs
+    from .build.kit_hooks import load_hook
     from .hook import Hook
-    from .testing import HookResult, HookTester
+
+    spec = load_hook_specs(project).get(hook_id)
+    return Hook(hook_id) if spec is None or spec.module is None else load_hook(project, spec)
+
+
+def _payloads(args: argparse.Namespace, hook: Hook) -> list[str]:
+    """What the agent sends, in order. More than one when it delivers context in a later step."""
+    from .build.kit_hooks import load_agent
+    from .testing import HookTester
 
     if args.payload is not None:
         if args.payload == "-":
-            return sys.stdin.read()
-        return Path(args.payload).read_text(encoding="utf-8")
-
-    sent: list[str] = []
-
-    class Recorder(HookTester):
-        def _run(self, text: str, stop: bool) -> HookResult:
-            sent.append(text)
-            return HookResult(None)
-
-    tester = Recorder(Hook("sample"), load_agent(args.agent), cwd=args.cwd.resolve())
+            return [sys.stdin.read()]
+        return [Path(args.payload).read_text(encoding="utf-8")]
+    tester = HookTester(hook, load_agent(args.agent), cwd=args.cwd.resolve())
     samples = tester.samples
     if args.prompt is not None:
-        tester.prompt(args.prompt)
+        payload = samples.prompt(args.prompt)
     elif args.session_start:
-        tester.session_start()
+        payload = samples.session_start("startup")
     elif args.stop:
-        tester.stop()
+        payload = samples.stop(False)
     else:
         if args.write is not None:
             call = samples.write(args.write, "sample\n")
@@ -135,11 +143,45 @@ def _payload(args: argparse.Namespace) -> str:
             call = samples.read(args.read)
         else:
             call = samples.shell(args.shell)
-        if args.after:
-            tester.after(call, "sample result")
-        else:
-            tester.before(call)
-    return sent[0]
+        if not args.after:
+            return [json.dumps(step.payload) for step in tester.before_steps(call)]
+        payload = samples.after(call, "sample result", False)
+    return [json.dumps({**samples.base(tester.session_id, tester.cwd), **payload})]
+
+
+def _run_once(args: argparse.Namespace, script: Path, payload: str) -> tuple[int, str]:
+    """Run the hook on one payload and print what happened; return its exit code and stdout."""
+    try:
+        done = subprocess.run(
+            [args.python, str(script)],
+            input=payload.encode("utf-8"),
+            capture_output=True,
+            cwd=args.cwd,
+            timeout=RUN_TIMEOUT,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise _UsageError(f"cannot run the hook: {exc}") from exc
+    output = done.stdout.decode("utf-8", errors="replace")
+    try:
+        shown = json.dumps(json.loads(output), ensure_ascii=False, indent=2)
+    except ValueError:
+        shown = output
+    print(f"payload: {payload.strip()}")
+    print(f"exit code: {done.returncode}")
+    print(f"stdout: {shown.strip() or '(empty: no opinion)'}")
+    print(f"stderr: {done.stderr.decode('utf-8', errors='replace').strip() or '(empty)'}")
+    return done.returncode, output
+
+
+def _denied(agent: str, output: str) -> bool:
+    from .build.kit_hooks import load_agent
+    from .testing.samples import samples_for
+
+    try:
+        data = json.loads(output)
+    except ValueError:
+        return False
+    return samples_for(load_agent(agent)).interpret(data, False).deny_reason is not None
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -147,46 +189,43 @@ def _run(args: argparse.Namespace) -> int:
 
     if args.after and args.write is None and args.read is None and args.shell is None:
         raise _UsageError("--after needs --write, --read or --shell")
+    project = _load(args)
+    result = build_one(project, args.hook, args.agent)
     try:
-        payload = _payload(args)
+        payloads = _payloads(args, _hook(project, args.hook))
     except (OSError, ValueError) as exc:
         raise _UsageError(str(exc)) from exc
-    result = build_one(_load(args), args.hook, args.agent)
     _warn(result.warnings)
     with tempfile.TemporaryDirectory(prefix="agent-hook-kit-") as directory:
-        main = _install(result, (args.hook, args.agent), Path(directory))
-        try:
-            done = subprocess.run(
-                [args.python, str(main)],
-                input=payload.encode("utf-8"),
-                capture_output=True,
-                cwd=args.cwd,
-                timeout=RUN_TIMEOUT,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise _UsageError(f"cannot run the hook: {exc}") from exc
-    output = done.stdout.decode("utf-8", errors="replace")
-    try:
-        output = json.dumps(json.loads(output), ensure_ascii=False, indent=2)
-    except ValueError:
-        pass
-    print(f"payload: {payload.strip()}")
-    print(f"exit code: {done.returncode}")
-    print(f"stdout: {output.strip() or '(empty: no opinion)'}")
-    print(f"stderr: {done.stderr.decode('utf-8', errors='replace').strip() or '(empty)'}")
-    return 0 if done.returncode == 0 else 1
+        # For Kilo this is the Python side only; Kilo itself has to load the plugin.
+        script = _install(result, (args.hook, args.agent), Path(directory)).with_suffix(".py")
+        for number, payload in enumerate(payloads):
+            if number:
+                print()
+            code, output = _run_once(args, script, payload)
+            if code != 0:
+                return 1
+            if number + 1 < len(payloads) and _denied(args.agent, output):
+                break
+    return 0
 
 
 # --- snippet ---
 
 
-def _command(agent: str, path: str) -> dict[str, typing.Any]:
+def _command(agent: str, path: str) -> dict[str, Any]:
     if agent == "claude":
         return {
             "type": "command",
             "command": "python" if sys.platform == "win32" else "python3",
             "args": [f"${{CLAUDE_PROJECT_DIR}}/{path}"],
         }
+    if agent != "codex":
+        # These run hooks from the top of the repository.
+        entry = {"command": f"{'python' if sys.platform == 'win32' else 'python3'} {path}"}
+        if agent != "cursor":
+            entry = {"type": "command", **entry}
+        return {**entry, "cwd": "."} if agent == "copilot" else entry
     # Codex runs hooks in the session's folder, so start from the top of the repository.
     windows = f"python (Join-Path (git rev-parse --show-toplevel) '{path}')"
     return {
@@ -196,25 +235,39 @@ def _command(agent: str, path: str) -> dict[str, typing.Any]:
     }
 
 
+def _document(agent: str, hook_id: str, path: str, registrations: list[dict[str, Any]]) -> Any:
+    """The registration in the layout of the agent's own file."""
+    events: dict[str, list[dict[str, Any]]] = {}
+    for registration in registrations:
+        options = {k: v for k, v in registration.items() if k not in ("event", "matcher")}
+        matcher = {k: v for k, v in registration.items() if k == "matcher"}
+        entry = {**_command(agent, path), **options}
+        if agent in ("cursor", "copilot"):
+            entry = {**_command(agent, path), **matcher, **options}
+        elif matcher or agent != "antigravity":
+            entry = {**matcher, "hooks": [entry]}
+        events.setdefault(registration["event"], []).append(entry)
+    if agent == "antigravity":
+        return {hook_id.replace("_", "-"): events}
+    return {"version": 1, "hooks": events} if agent in ("cursor", "copilot") else {"hooks": events}
+
+
 def _snippet(args: argparse.Namespace) -> int:
     from .build import build_one
 
-    if args.agent not in REGISTRATION:
-        raise _UsageError(f"snippet knows {', '.join(REGISTRATION)}, not {args.agent}")
     result = build_one(_load(args), args.hook, args.agent)
     _warn(result.warnings)
     record = result.records[args.hook, args.agent]
+    copied = ", ".join(item["path"] for item in (*record["files"], *record["seedFiles"]))
+    if args.agent == "kilo":
+        print(f"Copy {copied} to {KILO_PLUGINS}/. Kilo needs no registration.", file=sys.stderr)
+        return 0
     if record["runner"] != "python":
         raise _UsageError(f"snippet only covers runner python, not {record['runner']}")
     directory, settings = REGISTRATION[args.agent]
-    hooks: dict[str, list[dict[str, typing.Any]]] = {}
-    for registration in record["registrations"]:
-        options = {k: v for k, v in registration.items() if k not in ("event", "matcher")}
-        group = {"matcher": registration["matcher"]} if "matcher" in registration else {}
-        entry = {**_command(args.agent, f"{directory}/{record['main']}"), **options}
-        hooks.setdefault(registration["event"], []).append({**group, "hooks": [entry]})
-    print(json.dumps({"hooks": hooks}, ensure_ascii=False, indent=2))
-    copied = ", ".join(item["path"] for item in (*record["files"], *record["seedFiles"]))
+    path = f"{directory}/{record['main']}"
+    document = _document(args.agent, args.hook, path, record["registrations"])
+    print(json.dumps(document, ensure_ascii=False, indent=2))
     print(f"Copy {copied} to {directory}/ and merge this into {settings}.", file=sys.stderr)
     return 0
 

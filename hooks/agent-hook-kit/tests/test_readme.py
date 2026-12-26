@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from agent_hook_kit.antigravity import ANTIGRAVITY
 from agent_hook_kit.claude import CLAUDE
 from agent_hook_kit.codex import CODEX
+from agent_hook_kit.copilot import COPILOT
+from agent_hook_kit.cursor import CURSOR
+from agent_hook_kit.kilo import KILO
 
 README = Path(__file__).resolve().parents[1] / "README.md"
 MARK = "<!-- support-table:"
@@ -16,7 +20,7 @@ def test_support_table_matches_the_code() -> None:
     table = lines[: lines.index("")]
     header, _, *rows = [[cell.strip() for cell in row.strip("|").split("|")] for row in table]
 
-    agents = [CLAUDE, CODEX]
+    agents = [CLAUDE, CODEX, CURSOR, COPILOT, ANTIGRAVITY, KILO]
     assert header[1:] == [agent.name for agent in agents]
     # Every pair some agent supports or refuses, so a new response cannot be left out.
     pairs = {(e, r) for a in agents for e, responses in a.responses.items() for r in responses}

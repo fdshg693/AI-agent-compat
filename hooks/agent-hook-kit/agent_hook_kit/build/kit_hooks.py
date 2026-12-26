@@ -5,11 +5,11 @@ from __future__ import annotations
 import importlib
 import json
 import sys
-import types
 import typing
 from pathlib import Path
 
 from ..agent import Agent, _ahk_Decision
+from ..declared import adds_context_before_tool, declared_responses, handler_name, late_handlers
 from ..events import BeforeTool, NativeEvent, PromptSubmit
 from ..hook import Hook, _ahk_Handler
 from ..responses import Deny, NativeOutput
@@ -21,6 +21,17 @@ from .project import KIT_NAME, Project
 KIT_AGENTS = {
     "claude": (f"{KIT_NAME}.claude", "CLAUDE"),
     "codex": (f"{KIT_NAME}.codex", "CODEX"),
+    "cursor": (f"{KIT_NAME}.cursor", "CURSOR"),
+    "antigravity": (f"{KIT_NAME}.antigravity", "ANTIGRAVITY"),
+    "copilot": (f"{KIT_NAME}.copilot", "COPILOT"),
+    "kilo": (f"{KIT_NAME}.kilo", "KILO"),
+}
+# How version_guard finds the event's name, for agents that do not send hook_event_name.
+_GUARD_EVENT = {
+    "antigravity": '_ahk_guard_payload["hookEventName"]',
+    # Only preToolUse can be denied, so nothing else needs a name.
+    "copilot": '"" if "toolName" not in _ahk_guard_payload or '
+    '{"toolResult", "error", "toolInput"} & set(_ahk_guard_payload) else "preToolUse"',
 }
 
 
@@ -68,30 +79,24 @@ def load_hook(project: Project, spec: HookSpec) -> Hook:
     return hook
 
 
-def _handler_name(handler: _ahk_Handler) -> str:
-    return getattr(handler.function, "__name__", repr(handler.function))
-
-
-def _responses(handler: _ahk_Handler) -> list[type]:
-    """The responses a handler declares in its return annotation."""
-    name = _handler_name(handler)
+def _declared(handler: _ahk_Handler) -> list[type]:
     try:
-        hints = typing.get_type_hints(handler.function)
-    except Exception as exc:
-        raise BuildError(f"{name}: cannot read its annotations: {exc}") from exc
-    if "return" not in hints:
-        raise BuildError(f"{name}: annotate what it returns, for example -> Deny | None")
-    hint = hints["return"]
-    union = typing.get_origin(hint) in (typing.Union, types.UnionType)
-    return [
-        item for item in (typing.get_args(hint) if union else (hint,)) if item is not type(None)
-    ]
+        return declared_responses(handler)
+    except ValueError as exc:
+        raise BuildError(str(exc)) from exc
+
+
+def late_positions(hook: Hook, agent: Agent) -> frozenset[int]:
+    try:
+        return late_handlers(hook, agent)
+    except ValueError as exc:
+        raise BuildError(f"{hook.id}: {exc}") from exc
 
 
 def _check_responses(handler: _ahk_Handler, agent: Agent, hook_id: str) -> None:
-    for response in _responses(handler):
+    for response in _declared(handler):
         if handler.event_type is NativeEvent:
-            supported: tuple[type, ...] = (NativeOutput,)
+            supported: tuple[type, ...] = (NativeOutput,) if agent.native_output else ()
         else:
             supported = agent.responses.get(handler.event_type, ())
         if response in supported:
@@ -100,40 +105,53 @@ def _check_responses(handler: _ahk_Handler, agent: Agent, hook_id: str) -> None:
             (handler.event_type, response), "this event does not take that response"
         )
         raise BuildError(
-            f"{hook_id}: {_handler_name(handler)} cannot return "
+            f"{hook_id}: {handler_name(handler)} cannot return "
             f"{getattr(response, '__name__', response)} for {handler.event_type.__name__} "
             f"on {agent.name}: {why}"
         )
 
 
-def _derive_registrations(
-    handlers: list[_ahk_Handler], agent: Agent, hook_id: str, warnings: list[str]
-) -> list[dict[str, typing.Any]]:
-    # event name -> tool names in the matcher; None: every call
+def _derive_events(
+    hook: Hook, handlers: list[_ahk_Handler], agent: Agent, warnings: list[str]
+) -> dict[str, dict[str, None] | None]:
+    """Event name -> tool names in the matcher; None: every call."""
+    late = {hook.handlers[index] for index in late_positions(hook, agent)}
     events: dict[str, dict[str, None] | None] = {}
     for handler in handlers:
         tools: dict[str, None] | None = None
         if handler.native_name is not None:
             names: tuple[str, ...] = (handler.native_name,)
         else:
-            names = agent.events.get(handler.event_type, ())
+            names = agent.late_events if handler in late else agent.events[handler.event_type]
+            if not names:
+                warnings.append(
+                    f"{hook.id}: {agent.name} never calls {handler_name(handler)}: "
+                    f"it has no {handler.event_type.__name__} event"
+                )
             # The names of "other" tools are not known, so that kind needs every call.
             if handler.tools is not None and "other" not in handler.tools:
                 kinds = handler.tools
                 tools = {tool: None for kind in kinds for tool in agent.tool_names[kind]}
                 if not tools:
                     warnings.append(
-                        f"{hook_id}: {agent.name} never calls {_handler_name(handler)}: "
+                        f"{hook.id}: {agent.name} never calls {handler_name(handler)}: "
                         f"it has no {' or '.join(kinds)} tool"
                     )
                     continue
         for name in names:
             known = events.get(name, {})
             events[name] = None if tools is None or known is None else {**known, **tools}
-    return [
-        {"event": name} if tools is None else {"event": name, "matcher": f"^({'|'.join(tools)})$"}
-        for name, tools in events.items()
-    ]
+        if agent.relay_events and adds_context_before_tool(handler):
+            events.update(dict.fromkeys(agent.relay_events))
+    return events
+
+
+def _registration(event: str, tools: dict[str, None] | None) -> dict[str, typing.Any]:
+    return {"event": event} if tools is None else {"event": event, "matcher": _matcher(tools)}
+
+
+def _matcher(tools: dict[str, None]) -> str:
+    return f"^({'|'.join(tools)})$"
 
 
 def _denials(hook: Hook, agent: Agent, events: list[str]) -> dict[str, str]:
@@ -148,27 +166,40 @@ def _denials(hook: Hook, agent: Agent, events: list[str]) -> dict[str, str]:
     }
 
 
-def registrations(
-    hook: Hook, spec: AgentSpec, agent: Agent, warnings: list[str]
-) -> tuple[dict[str, typing.Any], ...]:
-    """Check the hook against one agent and return where to register it.
-
-    ``hook.yaml`` wins over what the handlers say, for matchers and options they cannot express.
-    """
+def wanted_events(
+    hook: Hook, agent: Agent, warnings: list[str]
+) -> dict[str, dict[str, None] | None]:
+    """Check the hook against one agent; return its events and their tools (None: all)."""
     handlers = [h for h in hook.handlers if h.agent in (None, agent.name)]
     for handler in handlers:
         _check_responses(handler, agent, hook.id)
-    derived = _derive_registrations(handlers, agent, hook.id, warnings)
-    if not derived:
+    events = _derive_events(hook, handlers, agent, warnings)
+    if not events:
         raise BuildError(f"{hook.id}: {agent.name} would never call this hook")
-    handled = {item["event"] for item in derived}
-    unhandled = [r["event"] for r in spec.registrations if r["event"] not in handled]
+    return events
+
+
+def registrations(
+    hook: Hook, spec: AgentSpec, agent: Agent, events: dict[str, dict[str, None] | None]
+) -> tuple[dict[str, typing.Any], ...]:
+    """Where to register the hook.
+
+    ``hook.yaml`` wins over what the handlers say, for matchers and options they cannot express.
+    """
+    unhandled = [r["event"] for r in spec.registrations if r["event"] not in events]
     if unhandled:
         raise BuildError(
             f"{hook.id}: hook.yaml registers {', '.join(unhandled)} on {agent.name}, "
             "but no function handles it"
         )
-    result = spec.registrations or tuple(derived)
+    result = spec.registrations or tuple(_registration(*item) for item in events.items())
+    names = {r["event"] for r in result}
+    lost = [name for name in agent.relay_events if name in events and name not in names]
+    if lost:
+        raise BuildError(
+            f"{hook.id}: hook.yaml must also register {', '.join(lost)} on {agent.name}; "
+            "the context of a BeforeTool function is delivered there"
+        )
     if hook.on_error == "deny" and not _denials(hook, agent, [r["event"] for r in result]):
         raise BuildError(
             f'{hook.id}: on_error="deny" does nothing on {agent.name}: the hook is not called '
@@ -177,8 +208,10 @@ def registrations(
     return result
 
 
-def entry_source(spec: HookSpec, agent: Agent) -> str:
+def entry_source(spec: HookSpec, hook: Hook, agent: Agent) -> str:
     """The module that connects the hook's body to one agent."""
+    late = sorted(late_positions(hook, agent))
+    option = f", late={{{', '.join(map(str, late))}}}" if late else ""
     module, constant = KIT_AGENTS[agent.name]
     description = spec.description.replace("\\", "\\\\").replace('"', '\\"')
     return f'''#!/usr/bin/env python3
@@ -193,7 +226,7 @@ from {module} import {constant}
 from {spec.module} import hook
 
 if __name__ == "__main__":
-    sys.exit(run_hook(hook, {constant}))
+    sys.exit(run_hook(hook, {constant}{option}))
 '''
 
 
@@ -208,6 +241,7 @@ def version_guard(hook: Hook, agent: Agent, events: list[str], min_python: tuple
     denials = _denials(hook, agent, events) if hook.on_error == "deny" else {}
     if denials:
         message = f"[{hook.id}] needs Python {version} or newer; blocking the operation"
+    outputs = {name: json.dumps(data) for name, data in agent.silence.items()} | denials
     lines = [
         "",
         "import sys as _ahk_guard_sys",
@@ -215,18 +249,21 @@ def version_guard(hook: Hook, agent: Agent, events: list[str], min_python: tuple
         f"if _ahk_guard_sys.version_info < {min_python!r}:",
         f"    _ahk_guard_sys.stderr.write({message + chr(10)!r})",
     ]
-    if denials:
+    if outputs:
+        fallback = next(iter(denials), "")
+        event = _GUARD_EVENT.get(agent.name, '_ahk_guard_payload["hook_event_name"]')
         lines += [
             "    import json as _ahk_guard_json",
             "",
-            f"    _ahk_guard_denials = {denials!r}",
+            f"    _ahk_guard_outputs = {outputs!r}",
             "    try:",
-            "        _ahk_guard_event = _ahk_guard_json.loads(",
+            "        _ahk_guard_payload = _ahk_guard_json.loads(",
             '            _ahk_guard_sys.stdin.buffer.read().decode("utf-8-sig")',
-            '        )["hook_event_name"]',
+            "        )",
+            f"        _ahk_guard_event = {event}",
             "    except Exception:",
-            f"        _ahk_guard_event = {next(iter(denials))!r}",
-            '    _ahk_guard_sys.stdout.write(_ahk_guard_denials.get(_ahk_guard_event, ""))',
+            f"        _ahk_guard_event = {fallback!r}",
+            '    _ahk_guard_sys.stdout.write(_ahk_guard_outputs.get(_ahk_guard_event, ""))',
         ]
     lines += ["    raise SystemExit(0)", "", ""]
     return "\n".join(lines)

@@ -14,7 +14,7 @@ CONFIG_NAME = "agent-hook-kit.toml"
 KIT_NAME = "agent_hook_kit"
 KIT_ROOT = Path(__file__).resolve().parents[1]
 # Folders and files of the kit that never go into a hook.
-KIT_AUTHORING = ("build", "testing", "templates", "cli.py")
+KIT_AUTHORING = ("build", "testing", "templates", "cli.py", "declared.py")
 # The kit's own modules do not run on anything older.
 OLDEST_PYTHON = (3, 9)
 _PATH_KEYS = ("package", "hooks", "adapters", "generated", "source_prefix", "generated_by")

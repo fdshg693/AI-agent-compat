@@ -23,11 +23,17 @@ from agent_hook_kit import (
     SessionStart,
     Stop,
 )
+from agent_hook_kit.antigravity import ANTIGRAVITY, antigravity_payload
 from agent_hook_kit.claude import CLAUDE, claude_payload
 from agent_hook_kit.codex import CODEX, codex_payload
+from agent_hook_kit.copilot import COPILOT, copilot_payload
+from agent_hook_kit.cursor import CURSOR, cursor_payload
+from agent_hook_kit.kilo import KILO, kilo_payload
 from agent_hook_kit.testing import HookTester, ToolCall
 
-AGENTS = [CLAUDE, CODEX]
+AGENTS = [CLAUDE, CODEX, CURSOR, COPILOT, ANTIGRAVITY, KILO]
+# They share one payload and output format.
+CLAUDE_LIKE = pytest.mark.parametrize("agent", [CLAUDE, CODEX], ids=lambda agent: agent.name)
 # What the type of each decorator allows.
 RESPONSES = {
     SessionStart: {AddContext},
@@ -50,7 +56,8 @@ def test_support_table_covers_every_combination(agent: Agent) -> None:
         refused = {response for (e, response) in agent.unsupported if e is event}
         assert supported | refused == allowed
         assert not supported & refused
-        assert agent.events[event]
+        # An event the agent does not have takes no response either.
+        assert agent.events[event] or not supported
 
 
 def test_protected_file_is_denied_and_others_pass(agent: Agent, tmp_path: Path) -> None:
@@ -67,9 +74,9 @@ def test_protected_file_is_denied_and_others_pass(agent: Agent, tmp_path: Path) 
     target = str(tmp_path / "generated" / "a.py")
     assert tester.before(tester.samples.write(target, "x")).deny_reason == f"{target} is generated"
     assert tester.before(tester.samples.edit("generated/a.py", "x", "y")).deny_reason
-    assert tester.before(tester.samples.write("src/a.py", "x")).output is None
+    assert tester.before(tester.samples.write("src/a.py", "x")).no_opinion
     # Another kind of tool does not reach the handler.
-    assert tester.before(tester.samples.shell("cat generated/a.py")).output is None
+    assert tester.before(tester.samples.shell("cat generated/a.py")).no_opinion
 
 
 def test_context_for_a_file_read_through_the_shell(agent: Agent, tmp_path: Path) -> None:
@@ -85,7 +92,7 @@ def test_context_for_a_file_read_through_the_shell(agent: Agent, tmp_path: Path)
     result = tester.before(tester.samples.shell("cd pkg && cat a.py"))
     assert result.context == str(tmp_path / "pkg" / "a.py")
     assert result.deny_reason is None
-    assert tester.before(tester.samples.shell("ls")).output is None
+    assert tester.before(tester.samples.shell("ls")).no_opinion
 
 
 def test_every_common_event_and_response(agent: Agent, tmp_path: Path) -> None:
@@ -94,37 +101,67 @@ def test_every_common_event_and_response(agent: Agent, tmp_path: Path) -> None:
 
     @hook.session_start()
     def start(event: SessionStart) -> AddContext:
-        return AddContext(f"source={event.source}")
+        return AddContext(f"started in {event.cwd}")
 
     @hook.session_end()
     def end(event: SessionEnd) -> None:
         seen.append(event.reason)
 
     @hook.prompt_submit()
-    def prompt(event: PromptSubmit) -> Deny | AddContext:
-        return Deny("secret") if "password" in event.prompt else AddContext("ok")
+    def prompt(event: PromptSubmit) -> Deny | AddContext | None:
+        seen.append(event.prompt)
+        if Deny in agent.responses[PromptSubmit] and "password" in event.prompt:
+            return Deny("secret")
+        return AddContext("ok") if AddContext in agent.responses[PromptSubmit] else None
 
     @hook.after_tool(tools=("shell",))
-    def after(event: AfterTool) -> AddContext:
-        return AddContext(f"{event.command}: {event.result}")
+    def after(event: AfterTool) -> AddContext | None:
+        seen.append((event.command, event.outcome))
+        return AddContext("after") if AddContext in agent.responses[AfterTool] else None
 
     @hook.stop()
     def stop(event: Stop) -> Continue | None:
-        return None if event.continued else Continue("run the tests")
+        seen.append(event.continued)
+        if event.continued or Continue not in agent.responses[Stop]:
+            return None
+        return Continue("run the tests")
+
+    def take() -> object:
+        (value,) = seen
+        seen.clear()
+        return value
+
+    def supported(event: type, response: type) -> bool:
+        return response in agent.responses[event]
 
     tester = HookTester(hook, agent, cwd=tmp_path)
-    assert tester.session_start("resume").context == "source=resume"
-    assert tester.session_end("other").output is None
-    assert seen == ["other"]
-    assert tester.prompt("my password").deny_reason == "secret"
-    assert tester.prompt("hello").context == "ok"
-    assert tester.after(tester.samples.shell("ls"), "a.py").context == "ls: a.py"
+    assert tester.session_start().context == f"started in {tmp_path}"
+    if agent.events[SessionEnd]:
+        assert tester.session_end("other").no_opinion
+        assert take() == "other"
+    else:
+        with pytest.raises(ValueError, match="has no SessionEnd event"):
+            tester.session_end()
+    if agent.events[PromptSubmit]:
+        denied = tester.prompt("my password").deny_reason
+        assert denied == ("secret" if supported(PromptSubmit, Deny) else None)
+        assert take() == "my password"
+        context = tester.prompt("hello").context
+        assert context == ("ok" if supported(PromptSubmit, AddContext) else None)
+        assert take() == "hello"
+    context = tester.after(tester.samples.shell("ls"), "a.py").context
+    assert context == ("after" if supported(AfterTool, AddContext) else None)
+    assert take() == ("ls", "unknown" if agent in (CODEX, KILO) else "succeeded")
     first = tester.stop()
-    assert first.continue_reason == "run the tests"
+    assert first.continue_reason == ("run the tests" if supported(Stop, Continue) else None)
     assert first.deny_reason is None
-    assert tester.stop(continued=True).output is None
+    assert take() is False
+    if agent is not KILO:  # A Kilo session never goes on because of a hook.
+        assert tester.stop(continued=True).no_opinion
+        assert take() is True
 
 
+@CLAUDE_LIKE
 def test_output_uses_only_keys_codex_accepts(agent: Agent, tmp_path: Path) -> None:
     hook = Hook("keys")
     responses: list[object] = []
@@ -190,8 +227,9 @@ def test_blank_reasons_get_a_default_and_blank_context_is_nothing(
 
     tester = HookTester(hook, agent, cwd=tmp_path)
     assert (tester.before(tester.samples.shell("ls")).deny_reason or "").strip()
-    assert (tester.stop().continue_reason or "").strip()
-    assert tester.session_start().output is None
+    if Continue in agent.responses[Stop]:
+        assert (tester.stop().continue_reason or "").strip()
+    assert tester.session_start().no_opinion
 
 
 def test_several_handlers_are_merged(agent: Agent, tmp_path: Path) -> None:
@@ -203,19 +241,23 @@ def test_several_handlers_are_merged(agent: Agent, tmp_path: Path) -> None:
         return AddContext("one")
 
     @hook.before_tool(tools=("shell",))
-    def two(event: BeforeTool) -> AddContext | Deny:
-        return Deny("no") if event.command == "rm" else AddContext("two")
+    def two(event: BeforeTool) -> AddContext:
+        return AddContext("two")
 
     @hook.before_tool()
-    def three(event: BeforeTool) -> None:
-        calls.append("three")
+    def deny(event: BeforeTool) -> Deny | None:
+        return Deny("no") if event.command == "rm" else None
+
+    @hook.before_tool()
+    def last(event: BeforeTool) -> None:
+        calls.append("last")
 
     tester = HookTester(hook, agent, cwd=tmp_path)
     assert tester.before(tester.samples.shell("ls")).context == "one\n\ntwo"
     denied = tester.before(tester.samples.shell("rm"))
     assert denied.deny_reason == "no"
     assert denied.context is None
-    assert calls == ["three"]
+    assert calls == ["last"]
 
 
 @pytest.mark.parametrize("error", [RuntimeError("boom"), SystemExit(2)])
@@ -238,10 +280,13 @@ def test_exception_follows_on_error(
             raise error
 
         tester = HookTester(hook, agent, cwd=tmp_path)
-        for result in (tester.before(tester.samples.shell("ls")), tester.prompt("x")):
+        results = [tester.before(tester.samples.shell("ls"))]
+        if Deny in agent.responses[PromptSubmit]:
+            results.append(tester.prompt("x"))
+        for result in results:
             assert (result.deny_reason is not None) == (mode == "deny")
         # A failing hook must never keep the agent running.
-        assert tester.stop().output is None
+        assert tester.stop().no_opinion
         assert "[broken]" in capsys.readouterr().err
 
 
@@ -276,18 +321,9 @@ def test_unreadable_input_follows_on_error(agent: Agent, tmp_path: Path, text: s
         assert (result.deny_reason is not None) == (mode == "deny")
 
 
-BROKEN_TOOL_FIELDS = [
-    {"tool_input": {"command": "ls"}},
-    {"tool_name": 3, "tool_input": {"command": "ls"}},
-    {"tool_name": "Bash"},
-    {"tool_name": "Bash", "tool_input": "ls"},
-    {"tool_name": "Bash", "tool_input": {}},
-]
-
-
-@pytest.mark.parametrize("fields", BROKEN_TOOL_FIELDS, ids=range(len(BROKEN_TOOL_FIELDS)))
+@pytest.mark.parametrize("broken", ["no name", "odd name", "no input", "odd input", "no command"])
 def test_incomplete_tool_payload_follows_on_error(
-    agent: Agent, tmp_path: Path, fields: dict[str, object]
+    agent: Agent, tmp_path: Path, broken: str
 ) -> None:
     for mode in ("pass", "deny"):
         hook = Hook("incomplete", on_error=mode)  # type: ignore[arg-type]
@@ -296,10 +332,16 @@ def test_incomplete_tool_payload_follows_on_error(
         def before(event: BeforeTool) -> None:
             raise AssertionError("must not be called")
 
-        result = HookTester(hook, agent, cwd=tmp_path).send(
-            {"hook_event_name": "PreToolUse", **fields}
-        )
-        assert (result.deny_reason is not None) == (mode == "deny")
+        tester = HookTester(hook, agent, cwd=tmp_path)
+        good = tester.samples.shell("ls")
+        call = {
+            "no name": ToolCall("", good.input),
+            "odd name": ToolCall(3, good.input),  # type: ignore[arg-type]
+            "no input": ToolCall(good.name, None),  # type: ignore[arg-type]
+            "odd input": ToolCall(good.name, "ls"),  # type: ignore[arg-type]
+            "no command": ToolCall(good.name, {}),
+        }[broken]
+        assert (tester.before(call).deny_reason is not None) == (mode == "deny")
 
 
 def test_incomplete_payload_of_another_tool_is_not_denied(agent: Agent, tmp_path: Path) -> None:
@@ -310,7 +352,7 @@ def test_incomplete_payload_of_another_tool_is_not_denied(agent: Agent, tmp_path
         return None
 
     tester = HookTester(hook, agent, cwd=tmp_path)
-    assert tester.before(ToolCall("Bash", {})).output is None
+    assert tester.before(ToolCall(tester.samples.shell("").name, {})).no_opinion
 
 
 def test_unknown_event_and_unknown_tool_pass(agent: Agent, tmp_path: Path) -> None:
@@ -322,11 +364,14 @@ def test_unknown_event_and_unknown_tool_pass(agent: Agent, tmp_path: Path) -> No
         kinds.append(event.kind)
 
     tester = HookTester(hook, agent, cwd=tmp_path)
-    assert tester.send({"hook_event_name": "BrandNew"}).output is None
-    assert tester.before(ToolCall("mcp__x__y", {"a": 1})).output is None
+    if agent is not COPILOT:  # It sends no name; test_agents.py covers its events.
+        name = {"hook_event_name": "BrandNew", "hookEventName": "BrandNew"}
+        assert tester.send(name).no_opinion
+    assert tester.before(ToolCall("mcp__x__y", {"a": 1})).no_opinion
     assert kinds == ["other"]
 
 
+@CLAUDE_LIKE
 def test_optional_fields_of_the_wrong_type_are_ignored(agent: Agent, tmp_path: Path) -> None:
     hook = Hook("types")
     events: list[Stop] = []
@@ -351,6 +396,7 @@ def test_optional_fields_of_the_wrong_type_are_ignored(agent: Agent, tmp_path: P
     assert event.raw["new_key"] == [1]
 
 
+@CLAUDE_LIKE
 def test_subagent_id_is_kept_next_to_the_session_id(agent: Agent, tmp_path: Path) -> None:
     hook = Hook("subagent")
     seen: list[tuple[str, str | None]] = []
@@ -366,6 +412,7 @@ def test_subagent_id_is_kept_next_to_the_session_id(agent: Agent, tmp_path: Path
     assert seen == [("yes", "a1"), ("no", None)]
 
 
+@CLAUDE_LIKE
 def test_native_handler_runs_only_for_its_agent(agent: Agent, tmp_path: Path) -> None:
     hook = Hook("native")
     output = {"systemMessage": "hi"}
@@ -382,13 +429,16 @@ def test_native_handler_runs_only_for_its_agent(agent: Agent, tmp_path: Path) ->
 def test_native_output_never_replaces_a_common_response(
     agent: Agent, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    if not agent.native_output:
+        pytest.skip("takes no native output")
+    name = agent.events[BeforeTool][0]
     hook = Hook("both")
 
     @hook.before_tool()
     def before(event: BeforeTool) -> Deny:
         return Deny("policy")
 
-    @hook.native(agent.name, "PreToolUse")
+    @hook.native(agent.name, name)
     def native(event: NativeEvent) -> NativeOutput:
         return NativeOutput({"systemMessage": "hi"})
 
@@ -400,7 +450,7 @@ def test_native_output_never_replaces_a_common_response(
     assert tester.before(tester.samples.shell("ls")).deny_reason == "policy"
 
     reversed_order = Hook("both")
-    reversed_order.native(agent.name, "PreToolUse")(native)
+    reversed_order.native(agent.name, name)(native)
     reversed_order.before_tool()(before)
     tester = HookTester(reversed_order, agent, cwd=tmp_path)
     assert tester.before(tester.samples.shell("ls")).deny_reason == "policy"
@@ -408,15 +458,23 @@ def test_native_output_never_replaces_a_common_response(
 
 
 def test_typed_payload_is_only_for_its_agent(agent: Agent, tmp_path: Path) -> None:
+    readers = [
+        claude_payload,
+        codex_payload,
+        cursor_payload,
+        copilot_payload,
+        antigravity_payload,
+        kilo_payload,
+    ]
     hook = Hook("payload")
-    seen: list[tuple[bool, bool]] = []
+    seen: list[list[bool]] = []
 
     @hook.session_start()
     def start(event: SessionStart) -> None:
-        seen.append((claude_payload(event) is not None, codex_payload(event) is not None))
+        seen.append([reader(event) is not None for reader in readers])
 
     HookTester(hook, agent, cwd=tmp_path).session_start()
-    assert seen == [(agent is CLAUDE, agent is CODEX)]
+    assert seen == [[other is agent for other in AGENTS]]
 
 
 def test_bad_registration_is_an_error() -> None:

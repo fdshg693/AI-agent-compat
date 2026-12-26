@@ -24,7 +24,15 @@ from .inliner import (
     read_script_metadata,
     render,
 )
-from .kit_hooks import entry_source, load_agent, load_hook, registrations, version_guard
+from .kilo_bridge import render_bridge
+from .kit_hooks import (
+    entry_source,
+    load_agent,
+    load_hook,
+    registrations,
+    version_guard,
+    wanted_events,
+)
 from .project import Project
 from .sourcemap import (
     Origin,
@@ -51,6 +59,17 @@ if _copilot_guard_os.environ.get("COPILOT_CLI") == "1" and not _copilot_guard_os
     "CLAUDECODE"
 ):
     # Started by GitHub Copilot CLI, not Claude Code: do nothing.
+    raise SystemExit(0)
+"""
+# Put into the Claude Code output of a kit hook. Cursor also runs the hooks in
+# ``.claude/settings.json``, but with its own payload; a hook for Cursor has its own output.
+CURSOR_GUARD = """
+import os as _cursor_guard_os
+
+if _cursor_guard_os.environ.get("CURSOR_VERSION") and not _cursor_guard_os.environ.get(
+    "CLAUDECODE"
+):
+    # Started by Cursor, not Claude Code: do nothing.
     raise SystemExit(0)
 """
 
@@ -102,19 +121,24 @@ def _adapter_entry(
 
 def _kit_entry(
     project: Project, spec: HookSpec, name: str, warnings: list[str]
-) -> tuple[Entry, tuple[dict[str, Any], ...]]:
+) -> tuple[Entry, tuple[dict[str, Any], ...], tuple[str, list[Origin]] | None]:
+    """The entry, its registrations, and the plugin that calls it (Kilo only)."""
     agent = load_agent(name)
     hook = load_hook(project, spec)
-    registered = registrations(hook, spec.agents[name], agent, warnings)
+    events = wanted_events(hook, agent, warnings)
+    registered = registrations(hook, spec.agents[name], agent, events)
     guard = version_guard(hook, agent, [r["event"] for r in registered], project.min_python)
     entry = Entry(
         project.package.root / "__hook_entry__.py",
-        text=entry_source(spec, agent),
+        text=entry_source(spec, hook, agent),
         allowed=frozenset(),
-        # Copilot must not read the denial of an old Python either, so its guard is first.
-        before_imports=(COPILOT_GUARD if name == "claude" else "") + guard,
+        # Other agents must not read the denial of an old Python either, so theirs are first.
+        before_imports=(COPILOT_GUARD + CURSOR_GUARD if name == "claude" else "") + guard,
     )
-    return entry, registered
+    if name != "kilo":
+        return entry, registered, None
+    # Placing the plugin enables it, so its events are in the plugin and not in the catalog.
+    return entry, (), render_bridge(project, hook, events)
 
 
 def _run_ruff(command: str, *arguments: str) -> str:
@@ -190,8 +214,9 @@ class _Builder:
         agent_spec = spec.agents[agent]
         metadata = None
         registered = agent_spec.registrations
+        bridge = None
         if spec.module is not None:
-            entry, registered = _kit_entry(self.project, spec, agent, self.build.warnings)
+            entry, registered, bridge = _kit_entry(self.project, spec, agent, self.build.warnings)
         else:
             entry, metadata = _adapter_entry(self.project, spec, agent)
         text, origins = render(entry, self.packages)
@@ -199,7 +224,11 @@ class _Builder:
         outputs = [f"{agent}/{spec.id}.py"]
         plain = agent_spec.runner == "python"
         self.scripts.append(_Script(outputs[0], text, origins, plain))
-        if agent == "kilo":
+        if bridge is not None:
+            outputs.append(f"{agent}/{spec.id}.ts")
+            self.build.files[outputs[1]] = bridge[0].encode("utf-8")
+            self.segments[outputs[1]] = line_segments(bridge[1])
+        elif agent == "kilo":
             sidecar = adapter_path(self.project, spec, agent).with_suffix(".ts")
             if not sidecar.is_file():
                 raise BuildError(f"{spec.id}: kilo needs a .ts plugin: {sidecar}")

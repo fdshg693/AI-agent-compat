@@ -14,55 +14,30 @@ from ..events import (
     SessionEnd,
     SessionStart,
     Stop,
-    ToolKind,
     ToolOutcome,
-    TouchedPath,
 )
 from ..payload import _ahk_base_fields, _ahk_render_shared, _ahk_text
 from ..responses import AddContext, Ask, Continue, Deny
-from ..shell import _ahk_shell_paths
-from .patch import _ahk_patch_paths
+from ..tools import _ahk_tool_fields, _ahk_ToolTable
 
 _ahk_CODEX_COMMON_KEYS = frozenset({"systemMessage", "continue", "stopReason"})
 _ahk_CODEX_CONTEXT_KEYS = frozenset({"hookEventName", "additionalContext"})
 
 
+# Codex reads files through the shell; see TouchedPath.certain.
+_ahk_CODEX_TOOLS = _ahk_ToolTable(files={}, patches={"apply_patch": "command"}, shells=("Bash",))
+
+
 def _ahk_codex_tool_fields(
     raw: typing.Mapping[str, typing.Any], cwd: str
 ) -> tuple[dict[str, typing.Any], tuple[str, ...]]:
-    problems: list[str] = []
-    name = _ahk_text(raw, "tool_name")
-    if not name:
-        problems.append("the payload has no tool_name")
-    tool_input = raw.get("tool_input")
-    if not isinstance(tool_input, dict):
-        problems.append("tool_input is not an object")
-        tool_input = {}
-    kind: ToolKind = "other"
-    paths: tuple[TouchedPath, ...] = ()
-    command: str | None = None
-    if name in ("apply_patch", "Bash"):
-        text = _ahk_text(tool_input, "command")
-        if text is None:
-            problems.append(f"{name} has no command")
-        if name == "Bash":
-            kind = "shell"
-            command = text
-            paths = _ahk_shell_paths(text or "", cwd)
-        else:
-            kind = "write"
-            paths = _ahk_patch_paths(text or "", cwd)
-            if text is not None and not paths:
-                problems.append("no file path found in the patch")
-    fields = {
-        "tool_name": name or "",
-        "kind": kind,
-        "tool_input": tool_input,
-        "tool_use_id": _ahk_text(raw, "tool_use_id"),
-        "paths": paths,
-        "command": command,
-    }
-    return fields, tuple(problems)
+    return _ahk_tool_fields(
+        _ahk_CODEX_TOOLS,
+        raw.get("tool_name"),
+        raw.get("tool_input"),
+        raw.get("tool_use_id"),
+        cwd,
+    )
 
 
 def _ahk_codex_outcome(result: object) -> ToolOutcome:
@@ -129,12 +104,7 @@ CODEX = Agent(
         (BeforeTool, Ask): "Codex runs the tool without asking. Return Deny, "
         "or leave the confirmation to Codex's approval policy",
     },
-    tool_names={
-        # Codex reads files through the shell; see TouchedPath.certain.
-        "read": (),
-        "write": ("apply_patch",),
-        "shell": ("Bash",),
-    },
+    tool_names=_ahk_CODEX_TOOLS.names(),
     # Codex discards the whole output, denial included, over one key it does not know or
     # does not support for that event.
     output_keys={

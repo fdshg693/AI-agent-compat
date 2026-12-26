@@ -4,23 +4,25 @@
 
 ### どこに何があるか
 
-| パス（`agent_hook_kit/`）   | 中身                                                                            |
-| --------------------------- | ------------------------------------------------------------------------------- |
-| `events.py`・`responses.py` | 共通のイベントと応答の型                                                        |
-| `hook.py`                   | `Hook` とデコレータ。イベントごとの型変数で、合わない応答を型エラーにする       |
-| `agent.py`                  | `Agent`。ツール 1 つ分の対応表と変換の関数を持つデータ                          |
-| `runtime.py`・`log.py`      | 実行部（読み取り・分岐・出力・失敗時の扱い）とデバッグログ                      |
-| `payload.py`・`shell.py`    | Claude Code と Codex に共通の JSON の読み書き、シェルのコマンドからのパスの推定 |
-| `claude/`・`codex/`         | ツール別の変換（`adapter.py`）と生ペイロードの型（`payloads.py`）               |
-| `testing/`                  | フックの作者向けのテスト補助。フックには入らない                                |
-| `build/`                    | 1 ファイルにまとめるビルダー。フックには入らない（下の「ビルドの契約」）        |
-| `cli.py`・`templates/`      | コマンドと、`init` が書くひな形。フックには入らない                             |
+| パス（`agent_hook_kit/`）          | 中身                                                                                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `events.py`・`responses.py`        | 共通のイベントと応答の型                                                                                                                          |
+| `hook.py`                          | `Hook` とデコレータ。イベントごとの型変数で、合わない応答を型エラーにする                                                                         |
+| `agent.py`                         | `Agent`。ツール 1 つ分の対応表と変換の関数を持つデータ                                                                                            |
+| `runtime.py`・`log.py`             | 実行部（読み取り・分岐・出力・失敗時の扱い）とデバッグログ                                                                                        |
+| `tools.py`・`patch.py`・`shell.py` | ツールの引数の読み取り（ツール名とキーの表）、パッチとシェルのコマンドからのパスの取り出し                                                        |
+| `payload.py`                       | Claude Code と Codex に共通の JSON の読み書き                                                                                                     |
+| `claude/` など 6 つ                | ツール別の変換（`adapter.py`）と生ペイロードの型（`payloads.py`）。`antigravity/relay.py` は文脈の受け渡し、`kilo/bridge.ts` はプラグインのひな形 |
+| `declared.py`                      | 戻り値の注釈を読む。ビルドとテスト補助用で、フックには入らない                                                                                    |
+| `testing/`                         | フックの作者向けのテスト補助。フックには入らない                                                                                                  |
+| `build/`                           | 1 ファイルにまとめるビルダー。フックには入らない（下の「ビルドの契約」）                                                                          |
+| `cli.py`・`templates/`             | コマンドと、`init` が書くひな形。フックには入らない                                                                                               |
 
 ### 守ること
 
 - **依存の向き**: フック → キット。`agent_tooling` も `skill_tools` も import しない。共通の部分からツール別のサブパッケージを import しない（使わないツールの変換がフックに入る）。
 - **標準ライブラリだけを使う。** `dependencies = []` を保つ。`pyyaml` と `ruff` を使ってよいのは `build/` だけで、extra の `build` に置く。
-- **フックに入る部分（`testing/`・`build/`・`cli.py`・`templates/` 以外）は Python 3.9 で動かす。** 登録は `python3` で起動し、macOS では 3.9.6 になりうる。`match`、`dataclass(slots=)`、実行時に評価される `X | Y` を使わない。`requires-python` が 3.11 以上なのは、開発とビルドのため。
+- **フックに入る部分（`testing/`・`build/`・`cli.py`・`declared.py`・`templates/` 以外）は Python 3.9 で動かす。** 登録は `python3` で起動し、macOS では 3.9.6 になりうる。`match`、`dataclass(slots=)`、実行時に評価される `X | Y` を使わない。`requires-python` が 3.11 以上なのは、開発とビルドのため。
 - **1 ファイルにまとめても壊れない書き方にする。** 全モジュールが利用者のコードと同じ名前空間に入る。
   - 公開 API（`__init__.py` から出す名前）以外のトップレベルの名前は `_ahk_` で始め、モジュールの間でも重ねない
   - 標準ライブラリは `import json` の形だけで import する。`from dataclasses import field` は利用者の `field` と衝突する
@@ -36,15 +38,38 @@
 
 - 終了コードは使わず、JSON で返す。出すキーは、そのイベントで許されたものだけにする。Codex は、知らないキーが 1 つあると拒否ごと捨てる。
 - 判断に要る項目（ツール名・引数・パス・プロンプト）が無ければ `problems` に入れる。そのほかの欠落と型違いは `None` にして進める。例外にするのは、イベント名が読めないときだけ。
-- 契約が変わっていないかは、`skills/plugins/` の知識スキル（`writing-hooks`・`codex-hooks`）と公式文書で確かめる。
+- 契約が変わっていないかは、`skills/plugins/` の知識スキル（`writing-hooks`・`codex-hooks` など）と公式文書で確かめる。
+
+### ツールの癖の置き場所
+
+癖は `Agent` のデータとして書き、実行部とビルドにツール名の分岐を足さない。
+
+| 癖                                                   | 書く場所                                                               |
+| ---------------------------------------------------- | ---------------------------------------------------------------------- |
+| 実行の前に文脈を足せず、後のイベントで足す           | `late_events`（Cursor・Copilot）。どの関数を後に回すかは `declared.py` |
+| 文脈を貯めて、別のイベントで渡す                     | `relay`・`relay_events`（Antigravity）                                 |
+| 「判断しない」でも JSON が要る                       | `silence`（Antigravity）                                               |
+| `native` の応答を受け取れない                        | `native_output=False`（Kilo）                                          |
+| ツール名、引数のキー、省ける引数、パッチを渡すツール | `adapter.py` の `_ahk_ToolTable`                                       |
+
+- 後に回す関数の位置は、ビルドが入口の `run_hook(..., late=...)` に書く。Python 3.9 は `Deny | None` の注釈を評価できないので、実行時には決められない。
+- Kilo の JSON は `bridge.ts` と `kilo/adapter.py` の間だけの約束。片方を変えたら両方を直す。`bridge.ts` は、拒否の throw を try の中に入れない。Python を同期で呼ばない。
+
+### ツールを足す手順
+
+1. `<agent>/` に `adapter.py`・`payloads.py`・`__init__.py` を書く
+2. `build/kit_hooks.py` の `KIT_AGENTS` に足す。ペイロードに `hook_event_name` が無ければ `_GUARD_EVENT` にも足す（古い Python の判定が使う）
+3. `build/hook_specs.py` の `AGENTS`・`REGISTRATION_KEYS`、`cli.py` の `REGISTRATION`・`_command`・`_document` に足す。配置と登録は `skill-tools` が行うので、そちらの対応が先に要る
+4. `testing/samples.py` にペイロードの見本と、出力の読み方を書く
+5. `tests/test_shared_hook.py`・`test_readme.py`・`test_kit_hooks.py` の一覧に足し、README の表と「ツールごとの違い」を書く
 
 ### ビルドの契約
 
 `build/` の役割: `project.py`（設定 `agent-hook-kit.toml`）、`hook_specs.py`（`hook.yaml`）、`kit_hooks.py`（共通の型で書いたフックの検査・登録の導出・入口）、`inliner.py`（1 ファイル化）、`sourcemap.py`、`builder.py`（組み立て・整形・書き出しと照合）。
 
-- **フックの一覧は `hook.yaml` の `agents` だけ。** `module` があれば、その `hook` をツールごとの入口につなぐ。無ければ `<adapters>/<agent>/<id>.py` を入口にする（Kilo は隣の `.ts` も要る）。
+- **フックの一覧は `hook.yaml` の `agents` だけ。** `module` があれば、その `hook` をツールごとの入口につなぐ。無ければ `<adapters>/<agent>/<id>.py` を入口にする（Kilo は隣の `.ts` も要る）。`module` のフックの `.ts` は、`build/kilo_bridge.py` が `kilo/bridge.ts` から作る。カタログの `registrations` は空のままで、イベントと対象のツールは `.ts` に書く。
 - **`catalog.json` と `sourcemap.json` の形は `skill-tools` との契約。** 変えるなら `schemaVersion` を上げる。版を上げると、入れ済みの古い `skill-tools` では読めなくなる。
-- **成果物の先頭**は、shebang、（あれば）PEP 723 のブロック、docstring、生成物の印、`__future__` の順。Claude Code 用には Copilot CLI の判定が入る（`COPILOT_CLI=1` で `CLAUDECODE` が無ければ、何もせずに終わる）。`module` のフックには、その次に Python の版の判定が入る。
+- **成果物の先頭**は、shebang、（あれば）PEP 723 のブロック、docstring、生成物の印、`__future__` の順。Claude Code 用には Copilot CLI の判定が入る（`COPILOT_CLI=1` で `CLAUDECODE` が無ければ、何もせずに終わる）。`module` のフックには、その次に Cursor の判定（Claude Code 用だけ。`CURSOR_VERSION` があり `CLAUDECODE` が無ければ終わる）と、Python の版の判定が入る。
 - **1 つの名前空間に平らにするので、次はエラーにする。** 黙って壊れる書き方を見つけたら、直すよりも先にここへ足す。
   - 別のモジュールと重なるトップレベルの名前と、束縛の違う import（`import datetime` と `from datetime import datetime`）
   - モジュールそのものの import（`import pkg.mod`・`from pkg import mod`）、`*`、関数やブロックの中のパッケージの import
@@ -60,5 +85,7 @@
 ### テスト
 
 `just test`（`just test -n 4` で並列）。型検査もテストに入る。型を変えたら、`tests/typing/right.py`（通る例）と `wrong.py`（`# E:` の行だけが型エラーになる例）も直す。
+
+`test_kilo_bridge.py` は、ビルドしたプラグインを node で読み込み、本物の Python のフックにつなぐ（node が無ければ飛ばす）。TS の型検査はテストに無い。`bridge.ts` を変えたら、`@kilocode/plugin` を入れた一時フォルダで `tsc --noEmit --strict` を流す。
 
 このパッケージは uv workspace のメンバーではない（[uv-workspace](../../../maintenance/docs/uv-workspace.md#メンバーにしないパッケージ)）。`uv run pytest` を直接使うとここに `uv.lock` と `.venv` ができるので、`justfile` のレシピを使う。

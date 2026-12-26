@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 
-from ..events import PathOperation, TouchedPath
+from .events import PathOperation, TouchedPath
 
 _ahk_PATCH_HEADER_RE = re.compile(r"\*\*\* (Add File|Update File|Delete File|Move to): (.+)")
 

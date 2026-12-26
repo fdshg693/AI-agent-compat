@@ -23,7 +23,10 @@ Third-party imports may remain only when the entry declares them: PEP 723
 `dependencies` (the block is kept right after the shebang, before the
 docstring; run with `uv run --script`) or `project_imports` for a
 `runner: uv-project` hook. Kilo's TypeScript sidecars are copied from each
-scenario target as part of the same build.
+scenario target as part of the same build. For a hook with a `module` in its
+`hook.yaml` there is no sidecar to copy: the build writes the plugin from
+`kilo/bridge.ts` of `agent-hook-kit`, with the hook's events and tools filled
+in.
 
 ## `catalog.json`
 
@@ -64,7 +67,7 @@ every hook.
   source lines one for one; `kind` is `inlined` (a module pulled in by import),
   `adapter` (the entry module's body), `docstring` and `metadata` (the entry's
   docstring and PEP 723 block), `copy` (a Kilo sidecar) or `seed`. Lines of
-  `agent-hook-kit` are `inlined` too and point into its folder. Ranges
+  `agent-hook-kit`, the Kilo bridge included, are `inlined` too and point into its folder. Ranges
   without them were written by the builder and point at `build.py`: `imports`
   (stdlib and third-party imports merged from every module; an edit there has
   no single place to go back to), `build` (shebang, markers, the Copilot guard,

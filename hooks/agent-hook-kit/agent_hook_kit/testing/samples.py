@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import typing
 
 from ..agent import Agent
+from ..events import BeforeTool, PromptSubmit, SessionEnd, SessionStart, Stop
 
 
 @dataclasses.dataclass(frozen=True)
@@ -14,40 +16,134 @@ class ToolCall:
     input: dict[str, typing.Any]
 
 
-class Samples(typing.Protocol):
-    """How one agent writes each tool call. Raises ValueError for a tool it does not have."""
+@dataclasses.dataclass(frozen=True)
+class HookResult:
+    """What the agent would do, read back from the output JSON.
 
-    def read(self, path: str) -> ToolCall: ...
-    def write(self, path: str, content: str) -> ToolCall: ...
-    def edit(self, path: str, old: str, new: str) -> ToolCall: ...
-    def shell(self, command: str) -> ToolCall: ...
-    def after(self, call: ToolCall, result: object, failed: bool) -> dict[str, typing.Any]: ...
+    A handler's exception does not reach the test; look at stderr (``capsys``) for it.
+    """
+
+    output: dict[str, typing.Any] | None
+    # Why the tool call or prompt is blocked, or None when it goes through.
+    deny_reason: str | None = None
+    ask_reason: str | None = None
+    context: str | None = None
+    # Why the agent keeps working, or None when it stops.
+    continue_reason: str | None = None
+
+    @property
+    def no_opinion(self) -> bool:
+        """The hook leaves everything to the agent. ``output`` may still be a JSON that says so."""
+        answers = (self.deny_reason, self.ask_reason, self.context, self.continue_reason)
+        return all(answer is None for answer in answers)
 
 
-class ClaudeSamples:
+Payload = dict[str, typing.Any]
+
+
+class Samples:
+    """How one agent writes tool calls and events, and how it reads the output.
+
+    Methods raise ValueError for a tool or an event the agent does not have.
+    """
+
+    # The agent's own tool and argument names.
+    read_tool: tuple[str, str] = ("", "")
+    write_tool: tuple[str, str, str] = ("", "", "")
+    edit_tool: tuple[str, str, str, str] = ("", "", "", "")
+    shell_tool: tuple[str, str] = ("", "")
+
+    def __init__(self, agent: Agent) -> None:
+        self.agent = agent
+
     def read(self, path: str) -> ToolCall:
-        return ToolCall("Read", {"file_path": path})
+        name, key = self.read_tool
+        return ToolCall(name, {key: path})
 
     def write(self, path: str, content: str) -> ToolCall:
-        return ToolCall("Write", {"file_path": path, "content": content})
+        name, key, text = self.write_tool
+        return ToolCall(name, {key: path, text: content})
 
     def edit(self, path: str, old: str, new: str) -> ToolCall:
-        return ToolCall("Edit", {"file_path": path, "old_string": old, "new_string": new})
+        name, key, before, after = self.edit_tool
+        return ToolCall(name, {key: path, before: old, after: new})
 
     def shell(self, command: str) -> ToolCall:
-        return ToolCall("Bash", {"command": command})
+        name, key = self.shell_tool
+        return ToolCall(name, {key: command})
 
-    def after(self, call: ToolCall, result: object, failed: bool) -> dict[str, typing.Any]:
+    def base(self, session_id: str, cwd: str) -> Payload:
+        """The fields every payload has."""
+        return {"session_id": session_id, "cwd": cwd}
+
+    def event(self, event_type: type) -> Payload:
+        names = self.agent.events[event_type]
+        if not names:
+            raise ValueError(f"{self.agent.name} has no {event_type.__name__} event")
+        return {"hook_event_name": names[0]}
+
+    def call(self, call: ToolCall) -> Payload:
+        return {"tool_name": call.name, "tool_input": call.input, "tool_use_id": "test-call"}
+
+    def before(self, call: ToolCall) -> Payload:
+        return {**self.event(BeforeTool), **self.call(call)}
+
+    def after(self, call: ToolCall, result: object, failed: bool) -> Payload:
+        raise NotImplementedError
+
+    def relayed(self) -> Payload | None:
+        """The event that delivers the context of BeforeTool, if it is another one."""
+        return None
+
+    def session_start(self, source: str) -> Payload:
+        return {**self.event(SessionStart), "source": source}
+
+    def session_end(self, reason: str) -> Payload:
+        return {**self.event(SessionEnd), "reason": reason}
+
+    def prompt(self, text: str) -> Payload:
+        return {**self.event(PromptSubmit), "prompt": text}
+
+    def stop(self, continued: bool) -> Payload:
+        return {**self.event(Stop), "stop_hook_active": continued}
+
+    def interpret(self, output: Payload | None, stop: bool) -> HookResult:
+        """``stop``: the output answers a Stop event."""
+        raise NotImplementedError
+
+
+class ClaudeSamples(Samples):
+    read_tool = ("Read", "file_path")
+    write_tool = ("Write", "file_path", "content")
+    edit_tool = ("Edit", "file_path", "old_string", "new_string")
+    shell_tool = ("Bash", "command")
+
+    def after(self, call: ToolCall, result: object, failed: bool) -> Payload:
         if failed:
-            return {
-                "hook_event_name": "PostToolUseFailure",
-                "error": str(result),
-                "is_interrupt": False,
-            }
-        return {"hook_event_name": "PostToolUse", "tool_response": result}
+            error = {"error": str(result), "is_interrupt": False}
+            return {"hook_event_name": "PostToolUseFailure", **self.call(call), **error}
+        return {
+            "hook_event_name": "PostToolUse",
+            **self.call(call),
+            "tool_response": result,
+        }
+
+    def interpret(self, output: Payload | None, stop: bool) -> HookResult:
+        data = output or {}
+        specific = data.get("hookSpecificOutput") or {}
+        decision = specific.get("permissionDecision")
+        reason = specific.get("permissionDecisionReason")
+        blocked = data.get("reason") if data.get("decision") == "block" else None
+        return HookResult(
+            output,
+            deny_reason=reason if decision == "deny" else (None if stop else blocked),
+            ask_reason=reason if decision == "ask" else None,
+            context=specific.get("additionalContext"),
+            continue_reason=blocked if stop else None,
+        )
 
 
-class CodexSamples:
+class CodexSamples(ClaudeSamples):
     def read(self, path: str) -> ToolCall:
         raise ValueError("Codex has no read tool; test with shell('cat ...') instead")
 
@@ -60,22 +156,192 @@ class CodexSamples:
         added = "".join(f"+{line}\n" for line in new.splitlines())
         return self._patch(f"*** Update File: {path}\n@@\n{removed}{added}")
 
-    def shell(self, command: str) -> ToolCall:
-        return ToolCall("Bash", {"command": command})
-
-    def after(self, call: ToolCall, result: object, failed: bool) -> dict[str, typing.Any]:
+    def after(self, call: ToolCall, result: object, failed: bool) -> Payload:
         if failed and call.name.startswith("mcp__"):
             result = {"content": [{"type": "text", "text": str(result)}], "isError": True}
         # A failed shell command arrives like a successful one.
-        return {"hook_event_name": "PostToolUse", "tool_response": result}
+        return super().after(call, result, failed=False)
 
     @staticmethod
     def _patch(body: str) -> ToolCall:
         return ToolCall("apply_patch", {"command": f"*** Begin Patch\n{body}*** End Patch\n"})
 
 
-_SAMPLES: dict[str, Samples] = {"claude": ClaudeSamples(), "codex": CodexSamples()}
+class CursorSamples(Samples):
+    read_tool = ("Read", "path")
+    write_tool = ("Write", "path", "contents")
+    edit_tool = ("StrReplace", "path", "old_string", "new_string")
+    shell_tool = ("Shell", "command")
+
+    def base(self, session_id: str, cwd: str) -> Payload:
+        return {
+            "conversation_id": session_id,
+            "generation_id": "test-generation",
+            "cursor_version": "0.0.0",
+            "workspace_roots": [cwd],
+        }
+
+    def after(self, call: ToolCall, result: object, failed: bool) -> Payload:
+        if failed:
+            error = {"error_message": str(result), "failure_type": "error", "is_interrupt": False}
+            return {"hook_event_name": "postToolUseFailure", **self.call(call), **error}
+        text = result if isinstance(result, str) else json.dumps(result)
+        return {"hook_event_name": "postToolUse", **self.call(call), "tool_output": text}
+
+    def session_start(self, source: str) -> Payload:
+        # Cursor does not say why the session started.
+        return self.event(SessionStart)
+
+    def stop(self, continued: bool) -> Payload:
+        return {**self.event(Stop), "status": "completed", "loop_count": int(continued)}
+
+    def interpret(self, output: Payload | None, stop: bool) -> HookResult:
+        data = output or {}
+        denied = data.get("permission") == "deny" or data.get("continue") is False
+        return HookResult(
+            output,
+            deny_reason=data.get("user_message") if denied else None,
+            context=data.get("additional_context"),
+            continue_reason=data.get("followup_message"),
+        )
+
+
+class CopilotSamples(Samples):
+    read_tool = ("view", "path")
+    write_tool = ("create", "path", "file_text")
+    edit_tool = ("edit", "path", "old_str", "new_str")
+    shell_tool = ("bash", "command")
+
+    def base(self, session_id: str, cwd: str) -> Payload:
+        return {"sessionId": session_id, "timestamp": 0, "cwd": cwd}
+
+    def event(self, event_type: type) -> Payload:
+        # Copilot does not send the name; still refuse an event it does not have.
+        super().event(event_type)
+        return {}
+
+    def call(self, call: ToolCall) -> Payload:
+        return {"toolName": call.name, "toolArgs": call.input}
+
+    def after(self, call: ToolCall, result: object, failed: bool) -> Payload:
+        if failed:
+            return {**self.call(call), "error": str(result)}
+        content = {"resultType": "success", "textResultForLlm": result}
+        return {**self.call(call), "toolResult": content}
+
+    def stop(self, continued: bool) -> Payload:
+        return {"stopReason": "end_turn", "stop_hook_active": continued}
+
+    def interpret(self, output: Payload | None, stop: bool) -> HookResult:
+        data = output or {}
+        decision = data.get("permissionDecision")
+        reason = data.get("permissionDecisionReason")
+        return HookResult(
+            output,
+            deny_reason=reason if decision == "deny" else None,
+            ask_reason=reason if decision == "ask" else None,
+            context=data.get("additionalContext"),
+            continue_reason=data.get("reason") if data.get("decision") == "block" else None,
+        )
+
+
+class AntigravitySamples(Samples):
+    read_tool = ("read_file", "Path")
+    write_tool = ("write_file", "Path", "Content")
+    edit_tool = ("edit_file", "Path", "Target", "Replacement")
+    shell_tool = ("run_command", "CommandLine")
+
+    def base(self, session_id: str, cwd: str) -> Payload:
+        return {
+            "conversationId": session_id,
+            "rootConversationId": session_id,
+            "cwd": cwd,
+            "workspacePaths": [cwd],
+        }
+
+    def event(self, event_type: type) -> Payload:
+        return {"hookEventName": super().event(event_type)["hook_event_name"]}
+
+    def call(self, call: ToolCall) -> Payload:
+        return {"toolCall": {"name": call.name, "args": call.input, "id": "test-call"}}
+
+    def after(self, call: ToolCall, result: object, failed: bool) -> Payload:
+        text = result if isinstance(result, str) else json.dumps(result)
+        outcome = {"result": "", "error": text} if failed else {"result": text, "error": ""}
+        return {"hookEventName": "PostToolUse", **self.call(call), **outcome}
+
+    def relayed(self) -> Payload:
+        return {"hookEventName": "PreInvocation", "invocationNum": 1, "initialNumSteps": 1}
+
+    def session_start(self, source: str) -> Payload:
+        # Antigravity does not say why the session started.
+        return self.event(SessionStart)
+
+    def stop(self, continued: bool) -> Payload:
+        return {
+            **self.event(Stop),
+            "terminationReason": "NO_TOOL_CALL",
+            "continuationActive": continued,
+            "fullyIdle": True,
+        }
+
+    def interpret(self, output: Payload | None, stop: bool) -> HookResult:
+        data = output or {}
+        decision, reason = data.get("decision"), data.get("reason")
+        steps = data.get("injectSteps") or []
+        return HookResult(
+            output,
+            deny_reason=reason if decision == "deny" else None,
+            ask_reason=reason if decision == "ask" else None,
+            context="\n\n".join(s["systemMessage"]["systemMessage"] for s in steps) or None,
+            continue_reason=reason if decision == "continue" else None,
+        )
+
+
+class KiloSamples(Samples):
+    """What ``kilo/bridge.ts`` sends to Python and does with the answer."""
+
+    read_tool = ("read", "filePath")
+    write_tool = ("write", "filePath", "content")
+    edit_tool = ("edit", "filePath", "oldString", "newString")
+    shell_tool = ("bash", "command")
+
+    def base(self, session_id: str, cwd: str) -> Payload:
+        return {"session_id": session_id, "cwd": cwd, "parent_id": None}
+
+    def after(self, call: ToolCall, result: object, failed: bool) -> Payload:
+        if failed and call.name != "bash":
+            raise ValueError("Kilo calls no hook for a failed tool")
+        # A command that exits with an error is a finished call to Kilo.
+        return {
+            "hook_event_name": "tool.execute.after",
+            **self.call(call),
+            "tool_response": result,
+        }
+
+    def session_start(self, source: str) -> Payload:
+        # The first message of a session stands for its start.
+        return {**self.event(SessionStart), "prompt": ""}
+
+    def stop(self, continued: bool) -> Payload:
+        return {**self.event(Stop), "properties": {"status": {"type": "idle"}}}
+
+    def interpret(self, output: Payload | None, stop: bool) -> HookResult:
+        data = output or {}
+        return HookResult(
+            output, deny_reason=data.get("deny"), context=data.get("additionalContext")
+        )
+
+
+_SAMPLES: dict[str, type[Samples]] = {
+    "claude": ClaudeSamples,
+    "codex": CodexSamples,
+    "cursor": CursorSamples,
+    "copilot": CopilotSamples,
+    "antigravity": AntigravitySamples,
+    "kilo": KiloSamples,
+}
 
 
 def samples_for(agent: Agent) -> Samples:
-    return _SAMPLES[agent.name]
+    return _SAMPLES[agent.name](agent)

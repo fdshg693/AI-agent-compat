@@ -84,7 +84,7 @@ def test_run_with_a_payload_file(project: Path, capsys: pytest.CaptureFixture[st
     ("arguments", "message"),
     [
         (["--agent", "codex", "--read", "a"], "Codex has no read tool"),
-        (["--agent", "cursor", "--shell", "ls"], "cannot build for cursor"),
+        (["--agent", "cursor", "--shell", "ls"], "has no cursor in hook.yaml"),
     ],
 )
 def test_run_errors(
@@ -107,6 +107,88 @@ def test_snippet_only_prints(project: Path, capsys: pytest.CaptureFixture[str]) 
     assert "commandWindows" in entry
     assert sorted(project.rglob("*.json")) == before
     assert main(["snippet", "nothing", "--agent", "claude"]) == 1
+
+
+def every_agent(project: Path) -> None:
+    path = project / "agent_hooks/hooks/protect_generated/hook.yaml"
+    text = path.read_text(encoding="utf-8").split("agents:")[0]
+    agents = ("claude", "codex", "cursor", "antigravity", "copilot", "kilo")
+    path.write_text(text + "agents:\n" + "".join(f"  {a}: {{}}\n" for a in agents))
+
+
+@pytest.mark.parametrize("agent", ["cursor", "antigravity", "copilot", "kilo"])
+def test_run_on_the_other_agents(
+    project: Path, capsys: pytest.CaptureFixture[str], agent: str
+) -> None:
+    every_agent(project)
+    command = ["run", "protect_generated", "--agent", agent]
+    assert main([*command, "--write", "generated/a.py"]) == 0
+    out = capsys.readouterr().out
+    assert "is generated" in out
+    # A denied call has no later step.
+    assert out.count("payload:") == 1
+    assert main([*command, "--write", "src/a.py"]) == 0
+    assert "is generated" not in capsys.readouterr().out
+
+
+def test_run_shows_context_that_arrives_later(
+    project: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TMPDIR", str(project))
+    every_agent(project)
+    (project / "agent_hooks/hooks/protect_generated/body.py").write_text(
+        "from agent_hook_kit import AddContext, BeforeTool, Hook\n"
+        'hook = Hook("protect_generated")\n'
+        "@hook.before_tool()\n"
+        "def f(event: BeforeTool) -> AddContext:\n"
+        '    return AddContext("CONTEXT")\n'
+    )
+    for agent, steps in (("cursor", 1), ("antigravity", 2), ("kilo", 1)):
+        assert main(["run", "protect_generated", "--agent", agent, "--shell", "ls"]) == 0
+        out = capsys.readouterr().out
+        assert (out.count("payload:"), out.count("CONTEXT")) == (steps, 1)
+
+
+def test_kilo_snippet_only_says_where_to_copy(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    every_agent(project)
+    assert main(["snippet", "protect_generated", "--agent", "kilo"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "kilo/protect_generated.py, kilo/protect_generated.ts to .kilo/plugin/" in captured.err
+
+
+@pytest.mark.skipif(
+    not SKILL_TOOLS.is_dir() or shutil.which("uv") is None, reason="needs the umbrella and uv"
+)
+def test_installer_accepts_every_agent(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    every_agent(project)
+    assert main(["build"]) == 0
+    target = project.parent / "target"
+    target.mkdir()
+    subprocess.run(["git", "init", "-q", str(target)], check=True)
+    installed = subprocess.run(
+        ["uv", "run", "--frozen", "--project", str(SKILL_TOOLS), "skill-tools"]
+        + ["hooks", "install", "--source", "local", "--repo", str(project)]
+        + ["--project-dir", str(target), "--agent", "cursor,antigravity,copilot,kilo"]
+        + ["protect_generated"],
+        capture_output=True,
+        text=True,
+        cwd=target,
+    )
+    assert installed.returncode == 0, installed.stdout + installed.stderr
+    capsys.readouterr()
+    for agent, file in (
+        ("cursor", ".cursor/hooks.json"),
+        ("antigravity", ".agents/hooks.json"),
+        ("copilot", ".github/hooks/agent-tooling.json"),
+    ):
+        assert main(["snippet", "protect_generated", "--agent", agent]) == 0
+        printed = json.loads(capsys.readouterr().out)
+        assert json.loads((target / file).read_text(encoding="utf-8")) == printed
+    for name in ("protect_generated.py", "protect_generated.ts"):
+        assert (target / ".kilo/plugin" / name).is_file()
 
 
 def test_outside_a_project(

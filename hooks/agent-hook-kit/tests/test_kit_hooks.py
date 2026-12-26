@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -11,7 +12,11 @@ from pathlib import Path
 import pytest
 
 from agent_hook_kit.build import BuildError, build
+from agent_hook_kit.build.hook_specs import load_hook_specs
+from agent_hook_kit.build.kit_hooks import load_agent, load_hook
 from agent_hook_kit.build.project import KIT_ROOT
+from agent_hook_kit.testing import HookResult, HookTester
+from agent_hook_kit.testing.samples import samples_for
 from helpers import kit_project, place, write
 from test_process import payload, python39
 
@@ -148,7 +153,49 @@ START = handler("session_start()", "SessionStart", "None", "start")
             'on_error="deny" does nothing on claude',
         ),
         (body("Stop", ""), "{claude: {}}", "no handlers"),
-        (DENY, "{cursor: {}}", "cannot build for cursor"),
+        (
+            body("Ask, BeforeTool", handler("before_tool()", "BeforeTool", "Ask | None")),
+            "{cursor: {}}",
+            "cannot return Ask for BeforeTool on cursor: .*without asking",
+        ),
+        (
+            body(
+                "AddContext, BeforeTool, Deny",
+                handler("before_tool()", "BeforeTool", "Deny | AddContext | None"),
+            ),
+            "{copilot: {}}",
+            "demo: f cannot both stop a tool and add context on copilot.*Split it",
+        ),
+        (
+            body(
+                "AddContext, BeforeTool",
+                handler("before_tool()", "BeforeTool", "AddContext | None"),
+                ', on_error="deny"',
+            ),
+            "{cursor: {}}",
+            'on_error="deny" does nothing on cursor',
+        ),
+        (
+            body(
+                "AddContext, BeforeTool",
+                handler("before_tool()", "BeforeTool", "AddContext | None"),
+            ),
+            "{antigravity: {registrations: [{event: PreToolUse}]}}",
+            "must also register PreInvocation on antigravity",
+        ),
+        (
+            body(
+                "NativeEvent, NativeOutput",
+                handler('native("kilo", "permission.asked")', "NativeEvent", "NativeOutput"),
+            ),
+            "{kilo: {}}",
+            "cannot return NativeOutput for NativeEvent on kilo",
+        ),
+        (
+            body("SessionEnd", handler("session_end()", "SessionEnd", "None")),
+            "{kilo: {}}",
+            "kilo would never call this hook",
+        ),
         (DENY.replace('Hook("demo"', 'Hook("other"'), "{claude: {}}", "id is 'other'"),
         (
             DENY.replace("hook = ", "thing = ").replace("@hook", "@thing"),
@@ -181,6 +228,138 @@ def test_built_hook_runs_alone(tmp_path: Path, agent: str, old: bool) -> None:
     assert denied is not None and "no rm" in json.dumps(denied)
     assert run(script, payload("ls"), python) is None
     assert "failed" in json.dumps(run(script, b"{", python))
+
+
+ALL = "{claude: {}, codex: {}, cursor: {}, antigravity: {}, copilot: {}, kilo: {}}"
+AGENTS = ["claude", "codex", "cursor", "antigravity", "copilot", "kilo"]
+# One hook that stops some calls and explains others.
+BOTH = body(
+    "AddContext, BeforeTool, Deny",
+    '\n@hook.before_tool(tools=("shell",))\n'
+    "def protect(event: BeforeTool) -> Deny | None:\n"
+    '    return Deny(f"no {event.command}") if event.command == "rm" else None\n'
+    '\n@hook.before_tool(tools=("shell",))\n'
+    "def explain(event: BeforeTool) -> AddContext | None:\n"
+    '    return AddContext(f"about {event.command}")\n',
+    ', on_error="deny"',
+)
+
+
+def test_registrations_on_every_agent(tmp_path: Path) -> None:
+    registrations = registered(tmp_path, BOTH, ALL)
+    assert registrations == {
+        "claude": [{"event": "PreToolUse", "matcher": "^(Bash|PowerShell)$"}],
+        "codex": [{"event": "PreToolUse", "matcher": "^(Bash)$"}],
+        "cursor": [
+            {"event": "preToolUse", "matcher": "^(Shell)$"},
+            {"event": "postToolUse", "matcher": "^(Shell)$"},
+        ],
+        "antigravity": [
+            {"event": "PreToolUse", "matcher": "^(run_command)$"},
+            {"event": "PreInvocation"},
+        ],
+        "copilot": [
+            {"event": "preToolUse", "matcher": "^(bash|powershell)$"},
+            {"event": "postToolUse", "matcher": "^(bash|powershell)$"},
+        ],
+        # The plugin holds them.
+        "kilo": [],
+    }
+
+
+@pytest.mark.parametrize("agent", AGENTS)
+@pytest.mark.parametrize("old", [False, True])
+def test_one_hook_on_every_agent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agent: str, old: bool
+) -> None:
+    python = python39() if old else sys.executable
+    if python is None:
+        pytest.skip("no Python 3.9 on this machine")
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    project = kit_project(tmp_path, BOTH, ALL)
+    script = place(build(project), f"{agent}/demo.py", tmp_path)
+    tester = HookTester(
+        load_hook(project, load_hook_specs(project)["demo"]), load_agent(agent), cwd=tmp_path
+    )
+    samples = tester.samples
+
+    def answers(command: str) -> list[HookResult]:
+        """What the installed file prints for each payload of one call."""
+        return [
+            samples.interpret(run(script, json.dumps(step.payload).encode(), python), False)
+            for step in tester.before_steps(samples.shell(command))
+        ]
+
+    assert answers("rm")[0].deny_reason == "no rm"
+    explained = answers("ls")
+    assert [a.context for a in explained if a.context] == ["about ls"]
+    assert all(a.deny_reason is None for a in explained)
+    # Unreadable input: the hook asked for a denial.
+    assert samples.interpret(run(script, b"{", python), False).deny_reason
+
+
+@pytest.mark.parametrize("agent", ["cursor", "antigravity", "copilot", "kilo"])
+def test_old_python_on_the_other_agents(tmp_path: Path, agent: str) -> None:
+    project = kit_project(tmp_path, BOTH, ALL)
+    script = too_old(place(build(project), f"{agent}/demo.py", tmp_path))
+    samples = samples_for(load_agent(agent))
+    call = samples.shell("ls")
+    before = json.dumps(samples.before(call)).encode()
+    after = json.dumps(samples.after(call, "x", False)).encode()
+    assert samples.interpret(run(script, before), False).deny_reason
+    assert samples.interpret(run(script, b"{"), False).deny_reason
+    assert samples.interpret(run(script, after), False).no_opinion
+
+
+def test_old_python_still_answers_antigravity(tmp_path: Path) -> None:
+    text = DENY.replace(', on_error="deny"', "")
+    result = build(kit_project(tmp_path, text, "{antigravity: {}}"))
+    script = too_old(place(result, "antigravity/demo.py", tmp_path))
+    assert run(script, b'{"hookEventName": "PreToolUse"}') == {"decision": "allow"}
+    assert run(script, b"{") == {"decision": "allow"}
+
+
+def test_function_that_only_watches_stays_out_of_copilots_pre_tool_use(tmp_path: Path) -> None:
+    text = body("BeforeTool", handler("before_tool()", "BeforeTool", "None"))
+    assert registered(tmp_path, text, "{copilot: {}}") == {"copilot": [{"event": "postToolUse"}]}
+
+
+@pytest.mark.parametrize(
+    ("env", "runs"),
+    [
+        ({}, True),
+        ({"CURSOR_VERSION": "1"}, False),
+        ({"CURSOR_VERSION": "1", "CLAUDECODE": "1"}, True),
+        ({"COPILOT_CLI": "1"}, False),
+    ],
+)
+def test_claude_file_is_quiet_under_other_agents(
+    tmp_path: Path, env: dict[str, str], runs: bool
+) -> None:
+    script = place(build(kit_project(tmp_path, DENY)), "claude/demo.py", tmp_path)
+    variables = ("CURSOR_VERSION", "CLAUDECODE", "COPILOT_CLI")
+    clean = {k: v for k, v in os.environ.items() if k not in variables}
+    result = subprocess.run(
+        [sys.executable, str(script)], input=payload("rm"), capture_output=True, env=clean | env
+    )
+    assert result.returncode == 0
+    assert (b"no rm" in result.stdout) == runs
+    assert runs or not result.stdout
+
+
+def test_kilo_plugin_lines_in_the_sourcemap(tmp_path: Path) -> None:
+    project = kit_project(tmp_path, BOTH, "{kilo: {}}", config='kit_source = "kitsrc"\n')
+    files = build(project).files
+    lines = files["kilo/demo.ts"].decode().splitlines()
+    template = (KIT_ROOT / "kilo/bridge.ts").read_text(encoding="utf-8").splitlines()
+    (record,) = [
+        r for r in json.loads(files["sourcemap.json"])["files"] if r["path"] == "kilo/demo.ts"
+    ]
+    assert record["segments"][-1]["end"] == len(lines)
+    copied = [s for s in record["segments"] if "sourceStart" in s]
+    assert {s["source"] for s in copied} == {"kitsrc/kilo/bridge.ts"}
+    for s in copied:
+        assert lines[s["start"] - 1 : s["end"]] == template[s["sourceStart"] - 1 : s["sourceEnd"]]
 
 
 def test_only_the_used_agent_is_in_the_file(tmp_path: Path) -> None:

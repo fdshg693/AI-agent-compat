@@ -9,7 +9,7 @@ from __future__ import annotations
 import dataclasses
 import typing
 
-from .events import Event, NativeEvent, ToolKind
+from .events import BeforeTool, Event, NativeEvent, ToolKind
 
 
 @dataclasses.dataclass(frozen=True)
@@ -33,6 +33,8 @@ class _ahk_Parsed:
     event: Event | None
     # What a handler would need but the payload lacks. Non-empty means "cannot judge".
     problems: tuple[str, ...] = ()
+    # On one of ``Agent.late_events``: the call that has just run, for the late handlers.
+    late: BeforeTool | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -52,3 +54,15 @@ class Agent:
     parse: typing.Callable[[typing.Mapping[str, typing.Any]], _ahk_Parsed]
     # (the agent's event name, decision) -> output JSON
     render: typing.Callable[[str, _ahk_Decision], dict[str, typing.Any]]
+    # Where BeforeTool handlers that only add context run, on an agent that takes no context
+    # before a tool. They miss calls that were denied or failed.
+    late_events: tuple[str, ...] = ()
+    # Events that must also be registered for a BeforeTool handler's context to arrive, and
+    # the function that keeps the context until then: (hook id, parsed, decision) -> decision.
+    relay_events: tuple[str, ...] = ()
+    relay: typing.Callable[[str, _ahk_Parsed, _ahk_Decision], _ahk_Decision] | None = None
+    # Event name -> output that says "no opinion", for agents that want one JSON every time.
+    # "" is for input whose event cannot be read.
+    silence: typing.Mapping[str, dict[str, typing.Any]] = dataclasses.field(default_factory=dict)
+    # False: the agent takes nothing back from a native handler.
+    native_output: bool = True
