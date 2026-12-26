@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 from agent_tooling.core import sessions
 
@@ -127,11 +130,14 @@ def test_cursor_conversation_id_fallback(tmp_path: Path):
     assert entries(reg)[0]["session_id"] == "conv-1"
 
 
+ANTIGRAVITY = {"conversationId": "ag1", "rootConversationId": "ag1", "workspacePaths": ["/ws"]}
+
+
 def test_antigravity_pseudo_lifecycle(tmp_path: Path):
     reg = tmp_path / "reg"
     code, stdout = run_session(
         "antigravity",
-        {"conversationId": "ag1", "workspacePaths": ["/ws"], "invocationNum": 0},
+        {**ANTIGRAVITY, "hookEventName": "PreInvocation", "invocationNum": 0},
         reg,
     )
     assert code == 0
@@ -142,7 +148,7 @@ def test_antigravity_pseudo_lifecycle(tmp_path: Path):
 
     code, stdout = run_session(
         "antigravity",
-        {"conversationId": "ag1", "workspacePaths": ["/ws"], "invocationNum": 1},
+        {**ANTIGRAVITY, "hookEventName": "PreInvocation", "invocationNum": 1},
         reg,
     )
     assert code == 0 and json.loads(stdout) == {}
@@ -150,7 +156,11 @@ def test_antigravity_pseudo_lifecycle(tmp_path: Path):
 
     code, stdout = run_session(
         "antigravity",
-        {"conversationId": "ag1", "toolCall": {"args": {"Cwd": "/ws/dir"}}},
+        {
+            **ANTIGRAVITY,
+            "hookEventName": "PreToolUse",
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "ls", "Cwd": "/ws/dir"}},
+        },
         reg,
     )
     assert code == 0
@@ -159,7 +169,7 @@ def test_antigravity_pseudo_lifecycle(tmp_path: Path):
 
     code, stdout = run_session(
         "antigravity",
-        {"conversationId": "ag1", "fullyIdle": False, "terminationReason": "x"},
+        {**ANTIGRAVITY, "hookEventName": "Stop", "fullyIdle": False, "terminationReason": "x"},
         reg,
     )
     assert code == 0 and json.loads(stdout) == {}
@@ -167,7 +177,7 @@ def test_antigravity_pseudo_lifecycle(tmp_path: Path):
 
     code, stdout = run_session(
         "antigravity",
-        {"conversationId": "ag1", "fullyIdle": True, "terminationReason": "idle"},
+        {**ANTIGRAVITY, "hookEventName": "Stop", "fullyIdle": True, "terminationReason": "idle"},
         reg,
     )
     assert code == 0 and json.loads(stdout) == {}
@@ -210,27 +220,19 @@ def test_copilot_camel_case_start_and_end(tmp_path: Path):
     assert entries(reg) == []
 
 
-def test_copilot_resume_starts_and_pascal_case_is_accepted(tmp_path: Path):
+def test_copilot_resume_starts_and_pascal_case_is_ignored(tmp_path: Path):
     reg = tmp_path / "reg"
     code, _ = run_session("copilot", {**COPILOT_START, "source": "resume"}, reg)
     assert code == 0 and len(entries(reg)) == 1
 
+    # hook.yaml だけが登録の元で、camelCase 名しか使わない
     code, stdout = run_session(
         "copilot",
         {"hook_event_name": "SessionEnd", "session_id": "cp1", "reason": "complete"},
         reg,
     )
     assert code == 0 and stdout == ""
-    assert entries(reg) == []
-
-    code, _ = run_session(
-        "copilot",
-        {"hook_event_name": "SessionStart", "session_id": "cp2", "cwd": "/r2", "source": "startup"},
-        reg,
-    )
-    assert code == 0
-    assert entries(reg)[0]["session_id"] == "cp2"
-    assert entries(reg)[0]["hook_event"] == "sessionStart"
+    assert len(entries(reg)) == 1
 
 
 def test_copilot_ignores_subagents_and_other_events(tmp_path: Path):
@@ -273,58 +275,56 @@ def test_copilot_invalid_stdin_exits_zero(tmp_path: Path):
         assert result.returncode == 0 and result.stdout == ""
 
 
-def test_kilo_helper_actions(tmp_path: Path):
+def kilo(change: str, **info: str) -> dict:
+    return {
+        "hook_event_name": f"session.{change}",
+        "session_id": "k1",
+        "cwd": "/k",
+        "parent_id": None,
+        "headless": False,
+        "pid": os.getpid(),
+        "properties": {"info": {"id": "k1", **info}},
+    }
+
+
+def test_kilo_session_changes(tmp_path: Path):
     reg = tmp_path / "reg"
-    code, stdout = run_session(
-        "kilo",
-        {
-            "action": "start",
-            "session_id": "k1",
-            "cwd": "/k",
-            "pid": os.getpid(),
-            "pid_source": "host",
-        },
-        reg,
-    )
+    code, stdout = run_session("kilo", kilo("created", directory="/k"), reg)
     assert code == 0 and stdout == ""
     started = entries(reg)[0]
     assert started["agent"] == "kilo"
     assert started["pid_source"] == "host"
+    assert started["hook_event"] == "session.created"
     assert sessions.is_live(started) is True
 
-    run_session(
-        "kilo",
-        {"action": "cwd", "session_id": "k1", "cwd": "/k/sub", "pid_source": "host"},
-        reg,
-    )
+    run_session("kilo", kilo("updated", directory="/k/sub"), reg)
+    assert entries(reg)[0]["cwd"] == "/k/sub"
+    run_session("kilo", kilo("updated"), reg)
     assert entries(reg)[0]["cwd"] == "/k/sub"
 
-    run_session(
-        "kilo",
-        {"action": "end", "session_id": "k1", "pid_source": "host"},
-        reg,
-    )
+    run_session("kilo", kilo("deleted"), reg)
     assert entries(reg) == []
 
 
-def test_kilo_ignores_unknown_action(tmp_path: Path):
+def test_kilo_ignores_other_events(tmp_path: Path):
     reg = tmp_path / "reg"
-    code, _ = run_session("kilo", {"action": "idle", "session_id": "k2", "pid_source": "host"}, reg)
+    code, _ = run_session("kilo", kilo("status.idle"), reg)
     assert code == 0
     assert entries(reg) == []
 
 
-def test_kilo_ts_event_contract():
-    text = (GENERATED / "kilo" / "agent_sessions.ts").read_text(encoding="utf-8")
-    assert "spawnSync" in text
-    assert "session.created" in text
-    assert "session.deleted" in text
-    assert "session.updated" in text
-    assert "process.pid" in text
-    assert '"host"' in text
-    assert "agent_sessions.py" in text
-    assert "session.idle" not in text
-    assert "throw" not in text
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_kilo_in_node():
+    """生成した .ts を node で動かし、隣の本物の Python につなぐ（Node 22.18+ で .ts を直接 import する）。"""
+    result = subprocess.run(
+        ["node", "--test", str(Path(__file__).parent / "kilo" / "agent_sessions.test.mjs")],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=os.environ | {"KILO_SESSIONS_DIR": str(GENERATED / "kilo")},
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_all_adapters_exist():

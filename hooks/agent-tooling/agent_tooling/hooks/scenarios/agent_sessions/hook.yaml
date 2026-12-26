@@ -3,6 +3,7 @@
 # here: the installer builds them from the install location.
 id: agent_sessions
 description: AIエージェントのセッション開始/終了/CWD変更をユーザー単位のセッションレジストリへ反映する（注入しない）
+module: agent_tooling.hooks.scenarios.agent_sessions.body
 distributable: true
 agents:
   claude:
