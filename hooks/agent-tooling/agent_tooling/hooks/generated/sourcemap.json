@@ -7449,25 +7449,11 @@
         },
         {
           "start": 675,
-          "end": 744,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/kilo/adapter.py",
-          "sourceStart": 31,
-          "sourceEnd": 100
-        },
-        {
-          "start": 745,
-          "end": 747,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 748,
           "end": 812,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/kilo/adapter.py",
-          "sourceStart": 103,
-          "sourceEnd": 167
+          "sourceStart": 31,
+          "sourceEnd": 168
         },
         {
           "start": 813,
@@ -8013,25 +7999,11 @@
         },
         {
           "start": 687,
-          "end": 756,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/kilo/adapter.py",
-          "sourceStart": 31,
-          "sourceEnd": 100
-        },
-        {
-          "start": 757,
-          "end": 759,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 760,
           "end": 824,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/kilo/adapter.py",
-          "sourceStart": 103,
-          "sourceEnd": 167
+          "sourceStart": 31,
+          "sourceEnd": 168
         },
         {
           "start": 825,
