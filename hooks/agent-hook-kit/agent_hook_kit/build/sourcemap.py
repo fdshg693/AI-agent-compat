@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import difflib
 import json
+from typing import Any
 
-from agent_tooling.hooks.build.inliner import BUILT, FORMATTED, Origin
+from agent_hook_kit.build.inliner import BUILT, FORMATTED, Origin
 
 SOURCEMAP_SCHEMA_VERSION = 1
 # Paths and commands in sourcemap.json are relative to the source root: the
@@ -49,7 +50,7 @@ def _source_path(package_rel: str) -> str:
     return f"{SOURCE_ROOT_PREFIX}/{package_rel}"
 
 
-def line_segments(origins: list[Origin]) -> list[dict]:
+def line_segments(origins: list[Origin]) -> list[dict[str, Any]]:
     """Merge per-line origins into ``start``..``end`` ranges (1-based, inclusive).
 
     A range copies ``sourceStart``..``sourceEnd`` of ``source`` line for line;
@@ -57,7 +58,7 @@ def line_segments(origins: list[Origin]) -> list[dict]:
     formatter. Lines the builder dropped from a source (imports, the module
     docstring, ``__main__`` guards) show up as gaps between source ranges.
     """
-    segments: list[dict] = []
+    segments: list[dict[str, Any]] = []
     for number, origin in enumerate(origins, 1):
         source = _source_path(origin.source)
         last = segments[-1] if segments else None
@@ -82,7 +83,7 @@ def line_segments(origins: list[Origin]) -> list[dict]:
     return segments
 
 
-def whole_file_segments(data: bytes, kind: str, package_rel: str) -> list[dict] | None:
+def whole_file_segments(data: bytes, kind: str, package_rel: str) -> list[dict[str, Any]] | None:
     """One range for a file copied as is; None for a file that is not UTF-8 text."""
     try:
         count = len(data.decode("utf-8").splitlines())
@@ -91,7 +92,7 @@ def whole_file_segments(data: bytes, kind: str, package_rel: str) -> list[dict] 
     return line_segments([Origin(kind, package_rel, n) for n in range(1, count + 1)])
 
 
-def render_sourcemap(files: dict[str, list[dict]]) -> str:
+def render_sourcemap(files: dict[str, list[dict[str, Any]]]) -> str:
     """Render generated/sourcemap.json. ``files`` keys are relative to its directory."""
     sourcemap = {
         "schemaVersion": SOURCEMAP_SCHEMA_VERSION,

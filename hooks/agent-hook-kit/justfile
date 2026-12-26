@@ -2,7 +2,7 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 # The package is outside the umbrella's uv workspace (its `exclude`), so a plain `uv run`
 # here would create a lock file and a .venv of its own. `--no-project` avoids both.
-dev := "uv run --no-project --python 3.13 --with-editable '" + justfile_directory() + "' --with 'pytest>=9.1.1' --with 'mypy>=1.18,<3' --with 'ruff>=0.14.0'"
+dev := "uv run --no-project --python 3.13 --with-editable '" + justfile_directory() + "[build]' --with 'pytest>=9.1.1' --with 'mypy>=1.18,<3' --with 'types-PyYAML>=6.0'"
 
 # List available recipes
 default:

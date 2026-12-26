@@ -9,10 +9,15 @@ description = "Portable agent context sources and cross-tool hook adapters"
 requires-python = ">=3.11"
 dependencies = []
 
-# build/build.py reads scenarios/*/hook.yaml and tests import the yaml-using Claude hooks
+# agent-hook-kit builds generated/, and tests import the yaml-using Claude hooks
 # (recommend_skills, skill_usage_tracker). Distributed hooks declare their own deps (PEP 723).
 [dependency-groups]
-dev = ["pyyaml>=6.0"]
+dev = ["pyyaml>=6.0", "agent-hook-kit[build]"]
+
+# A path, not a workspace member, so that a clone of agent-compat alone resolves it too
+# (maintenance/docs/uv-workspace.md in the umbrella).
+[tool.uv.sources]
+agent-hook-kit = { path = "../agent-hook-kit", editable = true }
 
 [project.scripts]
 agent-context-check = "agent_tooling.cli:main"

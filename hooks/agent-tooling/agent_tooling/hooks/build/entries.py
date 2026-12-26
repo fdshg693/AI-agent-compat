@@ -2,22 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-
-@dataclass(frozen=True)
-class Entry:
-    name: str
-    source: str
-    output: str
-    copies: tuple[tuple[str, str], ...] = ()
-
-    @property
-    def key(self) -> tuple[str, str]:
-        """``(agent, hook id)`` parsed from ``name`` (``"<agent>:<hook id>"``)."""
-        agent, _, hook_id = self.name.partition(":")
-        return agent, hook_id
-
+from agent_hook_kit.build.hook_specs import Entry
 
 ENTRIES: tuple[Entry, ...] = (
     Entry(

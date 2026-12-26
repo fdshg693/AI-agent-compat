@@ -11,8 +11,13 @@ description = "Typed toolkit for writing one hook that runs on several AI coding
 requires-python = ">=3.11"
 dependencies = []
 
+# Building needs these; a built hook does not. ruff is pinned because another version may
+# format differently, and then `build --check` fails on another machine.
+[project.optional-dependencies]
+build = ["pyyaml>=6.0,<7", "ruff==0.16.2"]
+
 [dependency-groups]
-dev = ["pytest>=9.1.1", "mypy>=1.18,<3", "ruff>=0.14.0"]
+dev = ["pytest>=9.1.1", "mypy>=1.18,<3", "types-PyYAML>=6.0"]
 
 [tool.setuptools.packages.find]
 where = ["."]

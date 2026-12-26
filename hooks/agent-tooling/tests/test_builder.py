@@ -12,15 +12,16 @@ from pathlib import Path
 
 import pytest
 
-from agent_tooling.hooks.build.build import (
+from agent_hook_kit.build.builder import (
     CATALOG_OUTPUT,
     SOURCEMAP_OUTPUT,
     build_all,
     build_entry,
 )
-from agent_tooling.hooks.build.entries import ENTRIES, Entry
-from agent_tooling.hooks.build.hook_specs import load_hook_specs
-from agent_tooling.hooks.build.inliner import (
+from agent_tooling.hooks.build.entries import ENTRIES
+from agent_hook_kit.build.hook_specs import Entry
+from agent_hook_kit.build.hook_specs import load_hook_specs
+from agent_hook_kit.build.inliner import (
     BUILT,
     FORMATTED,
     InlineError,
@@ -29,7 +30,7 @@ from agent_tooling.hooks.build.inliner import (
     read_script_metadata,
     render_complete,
 )
-from agent_tooling.hooks.build.sourcemap import line_segments, map_formatted
+from agent_hook_kit.build.sourcemap import line_segments, map_formatted
 from agent_tooling.core.bash import extract_bash_dirs
 from agent_tooling.core.discovery import ancestor_chain, find_repo_root
 from agent_tooling.hooks.scenarios.nested_agents_md.discovery import collect_nested_agents_md
@@ -292,13 +293,13 @@ def test_catalog_matches_hook_yaml_and_generated_files():
 
 
 def test_build_all_is_deterministic():
-    build_all()
+    build_all(hooks_root=PACKAGE_ROOT, entries=ENTRIES)
     first = {
         path: path.read_bytes()
         for path in (HOOKS_ROOT / "generated").rglob("*")
         if path.is_file() and "__pycache__" not in path.parts
     }
-    build_all()
+    build_all(hooks_root=PACKAGE_ROOT, entries=ENTRIES)
     second = {
         path: path.read_bytes()
         for path in (HOOKS_ROOT / "generated").rglob("*")

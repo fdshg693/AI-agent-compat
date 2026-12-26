@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 import yaml
 
-from agent_tooling.hooks.build.entries import Entry
-from agent_tooling.hooks.build.inliner import InlineError, ScriptMetadata, read_script_metadata
+from agent_hook_kit.build.inliner import InlineError, ScriptMetadata, read_script_metadata
 
 SCENARIOS_DIR = "hooks/scenarios"
 AGENTS = ("claude", "codex", "cursor", "antigravity", "copilot", "kilo")
@@ -32,6 +32,20 @@ COMMAND_KEYS = frozenset({"command", "commandWindows", "args", "type", "hooks"})
 
 
 @dataclass(frozen=True)
+class Entry:
+    name: str
+    source: str
+    output: str
+    copies: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def key(self) -> tuple[str, str]:
+        """``(agent, hook id)`` parsed from ``name`` (``"<agent>:<hook id>"``)."""
+        agent, _, hook_id = self.name.partition(":")
+        return agent, hook_id
+
+
+@dataclass(frozen=True)
 class SeedFile:
     source: str
     path: str
@@ -40,7 +54,7 @@ class SeedFile:
 @dataclass(frozen=True)
 class AgentSpec:
     runner: str
-    registrations: tuple[dict, ...]
+    registrations: tuple[dict[str, Any], ...]
     seed_files: tuple[SeedFile, ...]
     project_imports: tuple[str, ...]
 
@@ -60,12 +74,12 @@ def _require(condition: bool, where: Path, message: str) -> None:
         raise InlineError(f"{where}: {message}")
 
 
-def _check_keys(data: dict, allowed: frozenset[str], where: Path, what: str) -> None:
+def _check_keys(data: dict[str, Any], allowed: frozenset[str], where: Path, what: str) -> None:
     unknown = sorted(set(data) - allowed)
     _require(not unknown, where, f"unknown {what} key(s): {', '.join(map(str, unknown))}")
 
 
-def _relative_posix(value: object, where: Path, what: str) -> str:
+def _relative_posix(value: Any, where: Path, what: str) -> str:
     _require(isinstance(value, str) and bool(value), where, f"{what} must be a non-empty string")
     path = PurePosixPath(value)
     _require(
@@ -79,7 +93,7 @@ def _relative_posix(value: object, where: Path, what: str) -> str:
     return path.as_posix()
 
 
-def _string_list(value: object, where: Path, what: str) -> tuple[str, ...]:
+def _string_list(value: Any, where: Path, what: str) -> tuple[str, ...]:
     if value is None:
         return ()
     _require(
@@ -90,7 +104,7 @@ def _string_list(value: object, where: Path, what: str) -> tuple[str, ...]:
     return tuple(value)
 
 
-def _parse_registration(agent: str, raw: object, where: Path) -> dict:
+def _parse_registration(agent: str, raw: Any, where: Path) -> dict[str, Any]:
     _require(isinstance(raw, dict), where, f"agents.{agent}.registrations[] must be a mapping")
     command_keys = sorted(set(raw) & COMMAND_KEYS)
     _require(
@@ -114,7 +128,7 @@ def _parse_registration(agent: str, raw: object, where: Path) -> dict:
     return dict(raw)
 
 
-def _parse_agent(agent: str, raw: object, distributable: bool, where: Path) -> AgentSpec:
+def _parse_agent(agent: str, raw: Any, distributable: bool, where: Path) -> AgentSpec:
     raw = {} if raw is None else raw
     _require(isinstance(raw, dict), where, f"agents.{agent} must be a mapping")
     _check_keys(raw, AGENT_KEYS, where, f"agents.{agent}")
