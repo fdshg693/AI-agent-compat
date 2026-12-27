@@ -2,7 +2,7 @@
 package = "agent_tooling"
 hooks = "hooks/scenarios"
 generated = "hooks/generated"
-min_python = "3.9"
+min_python = "3.11"
 
 # Paths and commands in the outputs start at the umbrella, whose registry/repo-hooks.yaml
 # points at the catalog.

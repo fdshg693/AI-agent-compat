@@ -22,7 +22,7 @@
 
 - **依存の向き**: フック → キット。`agent_tooling` も `skill_tools` も import しない。共通の部分からツール別のサブパッケージを import しない（使わないツールの変換がフックに入る）。
 - **標準ライブラリだけを使う。** `dependencies = []` を保つ。`pyyaml` と `ruff` を使ってよいのは `build/` だけで、extra の `build` に置く。
-- **フックに入る部分（`testing/`・`build/`・`cli.py`・`declared.py`・`templates/` 以外）は Python 3.9 で動かす。** 登録は `python3` で起動し、macOS では 3.9.6 になりうる。`match`、`dataclass(slots=)`、実行時に評価される `X | Y` を使わない。`requires-python` が 3.11 以上なのは、開発とビルドのため。
+- **フックに入る部分（`testing/`・`build/`・`cli.py`・`declared.py`・`templates/` 以外）は Python 3.11 で動かす。** 下限は `build/project.py` の `OLDEST_PYTHON` で、`requires-python` とそろえる。3.12 以降の構文と標準ライブラリを使わない。上げ下げは、アンブレラの `registry/versions.yaml` の方針で決め、手元の端末に入っている版では決めない。
 - **1 ファイルにまとめても壊れない書き方にする。** 全モジュールが利用者のコードと同じ名前空間に入る。
   - 公開 API（`__init__.py` から出す名前）以外のトップレベルの名前は `_ahk_` で始め、モジュールの間でも重ねない
   - 標準ライブラリは `import json` の形だけで import する。`from dataclasses import field` は利用者の `field` と衝突する
@@ -58,7 +58,7 @@
 | `native` の応答を受け取れない                        | `native_output=False`（Kilo）                                                |
 | ツール名、引数のキー、省ける引数、パッチを渡すツール | `adapter.py` の `_ahk_ToolTable`                                             |
 
-- 後に回す関数の位置は、ビルドが入口の `run_hook(..., late=...)` に書く。Python 3.9 は `Deny | None` の注釈を評価できないので、実行時には決められない。
+- 後に回す関数の位置は、ビルドが入口の `run_hook(..., late=...)` に書く。注釈を読む `declared.py` をフックに入れず、呼ばれるたびに評価もしないため。
 - Kilo の JSON は `bridge.ts` と `kilo/adapter.py` の間だけの約束。片方を変えたら両方を直す。`bridge.ts` は、拒否の throw を try の中に入れない。Python を同期で呼ばない。
 - 橋渡しがいつも渡すのは、セッションの `cwd`・`parent_id`・`headless` と `pid`。Kilo への問い合わせが増える項目は `kilo/session.py` の `KiloNeed` に足し、関数の `@kilo_needs` で宣言させる。ビルドが `CONFIG.needs` に書き、宣言が無ければキーごと送らない（読むと例外になる）。
 - セッションの作成・更新・削除は、イベントの中身から組み立てる。削除されたセッションは取得できない。
@@ -78,11 +78,11 @@
 
 - **フックの一覧は `hook.yaml` の `agents` だけ。** `module`（必須）の `hook` を、ビルドがツールごとの入口につなぐ。ツールごとの入口を自分で書く方法は無い（0.2.0 で廃止。ビルドだけを使う書き方に戻れるため）。Kilo の `.ts` は、`build/kilo_bridge.py` が `kilo/bridge.ts` から作る。カタログの `registrations` は空のままで、イベントと対象のツールは `.ts` に書く。
 - **`catalog.json` と `sourcemap.json` の形は `skill-tools` との契約。** 変えるなら `schemaVersion` を上げる。版を上げると、入れ済みの古い `skill-tools` では読めなくなる。
-- **成果物の先頭**は、shebang、（あれば）PEP 723 のブロック、docstring、生成物の印、`__future__` の順。その次に、Claude Code 用だけに入る Copilot CLI の判定（`COPILOT_CLI=1` で `CLAUDECODE` が無ければ、何もせずに終わる）と Cursor の判定（`CURSOR_VERSION` があり `CLAUDECODE` が無ければ終わる）、どのツールにも入る起動の判定（古い Python と、読み込み中の例外を `on_error` に従って終わらせる）が入る。
+- **成果物の先頭**は、shebang、（あれば）PEP 723 のブロック、docstring、生成物の印、`__future__` の順。その次に、Claude Code 用だけに入る Copilot CLI の判定（`COPILOT_CLI=1` で `CLAUDECODE` が無ければ、何もせずに終わる）と Cursor の判定（`CURSOR_VERSION` があり `CLAUDECODE` が無ければ終わる）、どのツールにも入る起動の判定（古い Python と、読み込み中の例外を `on_error` に従って終わらせる。古い Python が構文エラーにするファイルでは、判定も動かない）が入る。
 - **1 つの名前空間に平らにするので、次はエラーにする。** 黙って壊れる書き方を見つけたら、直すよりも先にここへ足す。
   - 別のモジュールと重なるトップレベルの名前と、束縛の違う import（`import datetime` と `from datetime import datetime`）
   - モジュールそのものの import（`import pkg.mod`・`from pkg import mod`）、`*`、関数やブロックの中のパッケージの import
-  - 宣言していない標準以外の import。`hook.yaml` の `dependencies`（`uv-script`）か `project_imports`（`uv-project`）で宣言する。PEP 723 のブロックは、ビルドが `dependencies` と `min_python` から作る（uv が Python を選ぶので、下限は 3.11 以上）。作者が書いた PEP 723 のブロック
+  - 宣言していない標準以外の import。`hook.yaml` の `dependencies`（`uv-script`）か `project_imports`（`uv-project`）で宣言する。PEP 723 のブロックは、ビルドが `dependencies` と `min_python` から作る。作者が書いた PEP 723 のブロック
   - 未定義の名前と、`min_python` より新しい構文（`ruff check` で見る）
   - キットの `__init__.py` からの import は、その名前を定義したモジュールだけをたどる。作者のパッケージは書いたとおりにたどる
   - `from .a import f as g` は、`g = f` に展開する。入口以外の `if __name__ == "__main__":` は落とす

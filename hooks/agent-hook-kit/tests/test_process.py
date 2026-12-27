@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from agent_hook_kit.build.project import OLDEST_PYTHON
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = """
@@ -32,23 +33,27 @@ sys.exit(run_hook(hook, {constant}))
 """
 
 
-def python39() -> str | None:
-    for candidate in ("python3.9", "/usr/bin/python3"):
-        path = shutil.which(candidate)
-        if path:
-            version = subprocess.run([path, "--version"], capture_output=True, text=True)
-            if version.stdout.startswith("Python 3.9."):
-                return path
-    return None
+def oldest_python() -> str | None:
+    """The oldest Python a built hook may be started with, if this machine has it."""
+    version = ".".join(map(str, OLDEST_PYTHON))
+    if path := shutil.which(f"python{version}"):
+        return path
+    if shutil.which("uv") is None:
+        return None
+    # Also finds the ones uv installed outside PATH. It downloads nothing.
+    found = subprocess.run(
+        ["uv", "python", "find", "--no-project", version], capture_output=True, text=True
+    )
+    return found.stdout.strip() if found.returncode == 0 else None
 
 
-@pytest.fixture(params=["current", "3.9"])
+@pytest.fixture(params=["current", "oldest"])
 def python(request: pytest.FixtureRequest) -> str:
     if request.param == "current":
         return sys.executable
-    path = python39()
+    path = oldest_python()
     if path is None:
-        pytest.skip("no Python 3.9 on this machine")
+        pytest.skip("the oldest supported Python is not on this machine")
     return path
 
 

@@ -164,11 +164,12 @@ def test_undefined_name_is_found(tmp_path: Path) -> None:
 
 
 def test_syntax_newer_than_the_oldest_python(tmp_path: Path) -> None:
-    with pytest.raises(BuildError, match="match"):
-        built_with(tmp_path / "a", "def f(x):\n    match x:\n        case _:\n            pass\n")
+    built_with(tmp_path / "ok", "def f(x):\n    match x:\n        case _:\n            pass\n")
+    with pytest.raises(BuildError, match="type"):
+        built_with(tmp_path / "a", "type Name = str\n")
     # Nested quotes are fixed by the formatter; a backslash in the braces cannot be.
     built_with(tmp_path / "b", "def f(d):\n    return f'{d['a']}'\n")
-    with pytest.raises(BuildError, match="Python 3.9"):
+    with pytest.raises(BuildError, match="Python 3.11"):
         built_with(tmp_path / "c", "def f():\n    return f\"{'\\n'.join([])}\"\n")
 
 

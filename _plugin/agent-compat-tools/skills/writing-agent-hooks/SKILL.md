@@ -13,7 +13,7 @@ meta:
   requires_skills: writing-hooks, skill-tools-cli
   status: experimental
   description: no description
-  version: 2.1.0
+  version: 2.1.1
 ---
 
 # agent_hook_kit でフックを書く
@@ -115,7 +115,6 @@ agents: # 使うツールだけ書く。cursor・copilot・antigravity・kilo �
 - `Deny` の理由はモデルが読む。代わりに何をすればよいかまで書く。
 - 1 つの関数で `Deny` と `AddContext` の両方を返さない。関数を 2 つに分ける。
 - 本体で import できるのは、`agent_hook_kit`・標準ライブラリ・自分のパッケージ（`agent_hooks`）だけ。外部ライブラリは `hook.yaml` に宣言すれば使えるが、動かす端末に `uv` が要る（api.md）。`from agent_hooks.common.git import git_lines` のように名前を import し、モジュールごと import しない。
-- 本体は Python 3.9 でも動く書き方にする。`from __future__ import annotations` を必ず書き、注釈の外で `str | None` や `match` を使わない。
 
 ## 4. テストする
 
@@ -152,11 +151,11 @@ uv run mypy agent_hooks         # イベントに合わない応答も、ここ�
 
 ```sh
 uv run agent-hook-kit build                                  # 成功すると何も出ない。警告が出たら読む
-uv run agent-hook-kit run guard_shell --agent claude --shell "git push --force" --python /usr/bin/python3
+uv run agent-hook-kit run guard_shell --agent claude --shell "git push --force"
 uv run agent-hook-kit snippet guard_shell --agent claude     # コピーするファイルと、設定に足す JSON を出す
 ```
 
-`run` は、できたファイルを本物と同じように 1 回起動する。`--python` は、その端末の `python3`（macOS では 3.9 のことがある）でも動くかを見るため。Windows では省く。
+`run` は、できたファイルを本物と同じように 1 回起動する。
 
 `snippet` は何も書き換えない。次の 2 つを行う。
 

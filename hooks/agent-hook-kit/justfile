@@ -8,7 +8,7 @@ dev := "uv run --no-project --python 3.13 --with-editable '" + justfile_director
 default:
     @just --list
 
-# Unit tests, type checks (right and wrong examples) and the Python 3.9 check (`-n 4`: in parallel)
+# Unit tests, type checks (right and wrong examples) and the check on the oldest Python (`-n 4`: in parallel)
 test *args:
     {{dev}} python -m pytest "{{justfile_directory()}}/tests" {{args}}
 

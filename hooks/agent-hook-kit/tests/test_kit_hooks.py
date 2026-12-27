@@ -18,7 +18,7 @@ from agent_hook_kit.build.project import KIT_ROOT
 from agent_hook_kit.testing import HookResult, HookTester
 from agent_hook_kit.testing.samples import samples_for
 from helpers import kit_project, place, write
-from test_process import payload, python39
+from test_process import oldest_python, payload
 
 HEAD = """\
 from __future__ import annotations
@@ -220,9 +220,9 @@ def run(script: Path, stdin: bytes, python: str = sys.executable) -> dict[str, o
 @pytest.mark.parametrize("agent", ["claude", "codex"])
 @pytest.mark.parametrize("old", [False, True])
 def test_built_hook_runs_alone(tmp_path: Path, agent: str, old: bool) -> None:
-    python = python39() if old else sys.executable
+    python = oldest_python() if old else sys.executable
     if python is None:
-        pytest.skip("no Python 3.9 on this machine")
+        pytest.skip("the oldest supported Python is not on this machine")
     script = place(build(kit_project(tmp_path, DENY)), f"{agent}/demo.py", tmp_path)
     denied = run(script, payload("rm"), python)
     assert denied is not None and "no rm" in json.dumps(denied)
@@ -272,9 +272,9 @@ def test_registrations_on_every_agent(tmp_path: Path) -> None:
 def test_one_hook_on_every_agent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agent: str, old: bool
 ) -> None:
-    python = python39() if old else sys.executable
+    python = oldest_python() if old else sys.executable
     if python is None:
-        pytest.skip("no Python 3.9 on this machine")
+        pytest.skip("the oldest supported Python is not on this machine")
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     project = kit_project(tmp_path, BOTH, ALL)
     script = place(build(project), f"{agent}/demo.py", tmp_path)
@@ -393,9 +393,9 @@ def test_only_the_used_agent_is_in_the_file(tmp_path: Path) -> None:
 def too_old(script: Path) -> Path:
     """Pretend that the running Python is older than the hook allows."""
     text = script.read_text(encoding="utf-8")
-    assert text.count("version_info < (3, 9)") == 1
+    assert text.count("version_info < (3, 11)") == 1
     # What an old Python would trip over must come after the guard.
-    text = text.replace("version_info < (3, 9)", "version_info < (3, 99)")
+    text = text.replace("version_info < (3, 11)", "version_info < (3, 99)")
     script.write_text(text.replace("\nimport json\n", "\nimport not_there\n"), encoding="utf-8")
     return script
 
@@ -415,7 +415,7 @@ def test_old_python_lets_everything_through_by_default(tmp_path: Path) -> None:
     result = subprocess.run([sys.executable, str(script)], input=payload("rm"), capture_output=True)
     assert (result.returncode, result.stdout) == (0, b"")
     assert result.stderr.decode().splitlines() == [
-        "[demo] needs Python 3.9 or newer; the hook did nothing"
+        "[demo] needs Python 3.11 or newer; the hook did nothing"
     ]
 
 

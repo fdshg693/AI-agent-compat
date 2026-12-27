@@ -16,7 +16,7 @@ KIT_ROOT = Path(__file__).resolve().parents[1]
 # Folders and files of the kit that never go into a hook.
 KIT_AUTHORING = ("build", "testing", "templates", "cli.py", "declared.py")
 # The kit's own modules do not run on anything older.
-OLDEST_PYTHON = (3, 9)
+OLDEST_PYTHON = (3, 11)
 _PATH_KEYS = ("package", "hooks", "generated", "source_prefix", "generated_by")
 _KEYS = frozenset({*_PATH_KEYS, "kit_source", "build", "check", "min_python"})
 
@@ -71,10 +71,10 @@ def _text(data: dict[str, Any], key: str, default: str) -> str:
 def _min_python(value: str) -> tuple[int, int]:
     match = re.fullmatch(r"3\.(\d+)", value)
     if match is None:
-        raise BuildError(f"{CONFIG_NAME}: min_python must look like '3.9', not {value!r}")
+        raise BuildError(f"{CONFIG_NAME}: min_python must look like '3.11', not {value!r}")
     version = (3, int(match.group(1)))
     if version < OLDEST_PYTHON:
-        raise BuildError(f"{CONFIG_NAME}: min_python must be 3.9 or newer")
+        raise BuildError(f"{CONFIG_NAME}: min_python must be 3.11 or newer")
     return version
 
 
@@ -141,5 +141,5 @@ def load_project(config: Path) -> Project:
         ),
         build_command=_text(data, "build", "agent-hook-kit build"),
         check_command=_text(data, "check", "agent-hook-kit build --check"),
-        min_python=_min_python(_text(data, "min_python", "3.9")),
+        min_python=_min_python(_text(data, "min_python", "3.11")),
     )

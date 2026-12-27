@@ -1,6 +1,6 @@
 """What handlers declare in their return annotations. For the build and the test helpers.
 
-Not part of a built hook: Python 3.9 cannot evaluate annotations such as ``Deny | None``.
+Not part of a built hook: the build reads the annotations once and writes the result into it.
 """
 
 from __future__ import annotations

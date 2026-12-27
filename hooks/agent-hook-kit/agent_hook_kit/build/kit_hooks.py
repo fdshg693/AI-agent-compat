@@ -211,17 +211,13 @@ def registrations(
     return result
 
 
-# uv picks the Python for a script, so it need not be as old as the ``python3`` other hooks get.
-UV_SCRIPT_PYTHON = (3, 11)
-
-
 def script_block(dependencies: tuple[str, ...], min_python: tuple[int, int]) -> str:
     """The PEP 723 block uv reads. Empty when there is nothing to install."""
     if not dependencies:
         return ""
     # A JSON string is also a TOML string.
     names = ", ".join(json.dumps(item) for item in dependencies)
-    version = ".".join(map(str, max(min_python, UV_SCRIPT_PYTHON)))
+    version = ".".join(map(str, min_python))
     return f'# /// script\n# requires-python = ">={version}"\n# dependencies = [{names}]\n# ///\n'
 
 
@@ -251,7 +247,8 @@ def start_guard(hook: Hook, agent: Agent, events: list[str], min_python: tuple[i
 
     That is a Python older than ``min_python``, or an exception while the file is loading. A
     crash would not deny anything on most agents, and would deny everything on Copilot. The
-    code runs before the other imports, so it only uses modules every Python 3 has.
+    code runs before the other imports, so it only uses modules every Python 3 has. It cannot
+    help when the old Python fails to parse the file (``match`` on 3.9, for example).
     """
     version = ".".join(map(str, min_python))
     denials = _denials(hook, agent, events) if hook.on_error == "deny" else {}

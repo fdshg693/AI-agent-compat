@@ -303,7 +303,7 @@ def run_hook(hook: Hook, agent: Agent, *, late: typing.AbstractSet[int] = frozen
     Returns 0, or the exit code of a command when the arguments name one.
 
     ``late`` holds the positions of the handlers that run at ``agent.late_events``. The build
-    works them out from the return annotations, which Python 3.9 cannot evaluate.
+    works them out from the return annotations, so that a hook need not evaluate them.
     """
     if hook.commands:
         # The build's excepthook hides failures from the agent; a command must show its own.

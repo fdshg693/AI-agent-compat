@@ -66,10 +66,10 @@ def test_imports_survive_flattening() -> None:
                 assert node.module == "__future__" or (node.level and node.module), where
 
 
-def test_syntax_is_valid_on_python_39() -> None:
+def test_syntax_is_valid_on_the_oldest_python() -> None:
     result = subprocess.run(
         [sys.executable, "-m", "ruff", "check", "--isolated", "--no-cache"]
-        + ["--select", "E9,F", "--ignore", "F401", "--target-version", "py39", *map(str, MODULES)],
+        + ["--select", "E9,F", "--ignore", "F401", "--target-version", "py311", *map(str, MODULES)],
         capture_output=True,
         text=True,
     )

@@ -192,7 +192,7 @@ def test_hook_yaml_errors(tmp_path: Path, old: str, new: str, message: str) -> N
         ('package = "kit_hooks"\nadapters = "adapters"', "adapters was removed in 0.2.0"),
         ('package = "../kit_hooks"', "without '..'"),
         ('package = "kit_hooks"\ngenerated = "."', "generated must not contain hooks"),
-        ('package = "kit_hooks"\nmin_python = "3.8"', "3.9 or newer"),
+        ('package = "kit_hooks"\nmin_python = "3.10"', "3.11 or newer"),
         ('package = "kit_hooks"\nmin_python = "4"', "must look like"),
     ],
 )
