@@ -319,6 +319,16 @@ def test_run_aim_passes_stripped_model(monkeypatch):
     assert seen["argv"] == ["aim", "--model", "some-alias"]
 
 
+def test_run_aim_can_leave_at_paths_alone(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(
+        "agent_tooling.hooks.common.aim_client.subprocess.run",
+        _fake_aim_run(seen),
+    )
+    assert run_aim("some-alias", "@a.py", 30, expand_paths=False) == "summary"
+    assert seen["argv"] == ["aim", "--model", "some-alias", "--no-expand"]
+
+
 # ---------------------------------------------------------------------------
 # stop_alert (sound/popup backends: agent_tooling/notify/, see tests/test_notify.py)
 # ---------------------------------------------------------------------------

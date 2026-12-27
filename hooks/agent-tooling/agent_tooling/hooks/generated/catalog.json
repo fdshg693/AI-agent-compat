@@ -774,9 +774,11 @@
     },
     {
       "id": "recommend_skills",
-      "description": "プロンプト送信ごとに config の roots 配下の SKILL.md を aim_cli で関連度判定し、関連しそうなスキルを提示する",
+      "description": "プロンプト送信ごとに config の roots 配下の SKILL.md を aim CLI で関連度判定し、関連しそうなスキルを提示する",
       "distributable": false,
-      "requiresTools": [],
+      "requiresTools": [
+        "aim"
+      ],
       "agents": {
         "claude": {
           "runner": "uv-project",

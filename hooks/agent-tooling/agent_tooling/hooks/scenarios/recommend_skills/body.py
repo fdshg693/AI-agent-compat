@@ -4,17 +4,18 @@
 repository to search for SKILL.md files. Skills of plugins that are not enabled count too, so
 the model gets paths to read, not names for the Skill tool.
 
-The names and descriptions go to the model in batches at the same time, through ``aim_cli``
-(tools/llm/aim) as a library. It is only importable from this repository's uv workspace, so
-hook.yaml sets ``runner: uv-project``. When something is missing or fails (no config, no
-skills, no OPENROUTER_API_KEY, timeout), nothing is added.
+The names and descriptions go to the model in batches at the same time, one run of the ``aim``
+CLI per batch. A batch that fails (no API key, unknown model, timeout) is only logged, and the
+skills found in the others are still named. Batches beyond the concurrency limit wait for a
+free slot, so ``TOTAL_TIMEOUT`` bounds the whole hook below the ``timeout`` in hook.yaml.
 
 環境変数（すべて省略可）:
-- `AIM_SKILL_RECOMMEND_MODEL`            `aim_cli.MODELS` のキー。未設定か一覧に無ければ、その PC の
-                                         `models.json` の default を使う。
+- `AIM_SKILL_RECOMMEND_MODEL`            aim のモデル略記。未設定なら、その PC の `models.json` の
+                                         default を使う。一覧に無い略記なら、何も提示しない。
 - `AIM_SKILL_RECOMMEND_BATCH_SIZE`       1 回の呼び出しに含めるスキルの数（既定 30）。
 - `AIM_SKILL_RECOMMEND_MAX_CONCURRENCY`  同時に呼び出す数（既定 4）。
-- `AIM_SKILL_RECOMMEND_TIMEOUT`          1 回を待つ秒数（既定 45）。登録の `timeout` より十分小さくする。
+- `AIM_SKILL_RECOMMEND_TIMEOUT`          1 回を待つ秒数（既定 45）。全体の上限（75 秒）の残りが
+                                         これより短ければ、残りの秒数で打ち切る。
 - `AIM_SKILL_RECOMMEND_MAX_PROMPT_CHARS` 送るプロンプトの上限。超えた分は末尾を切り捨てる（既定 4000）。
 - `AIM_SKILL_RECOMMEND_MAX_SKILLS`       集めるスキルの上限（既定 300）。
 - `HOOK_LOG`                             結果を配置先の `logs/recommend_skills/` に書き出すか
@@ -23,14 +24,18 @@ skills, no OPENROUTER_API_KEY, timeout), nothing is added.
 
 from __future__ import annotations
 
-import asyncio
 import os
+import shutil
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import yaml
 
 from agent_hook_kit import AddContext, Hook, PromptSubmit
 
 from agent_tooling.core.fs_links import find_files
+from agent_tooling.hooks.common.aim_client import run_aim
 from agent_tooling.hooks.common.env import env_int
 from agent_tooling.hooks.common.hook_log import debug_log
 from agent_tooling.hooks.common.paths import hook_dir, resolve_project_dir
@@ -39,6 +44,8 @@ from agent_tooling.hooks.common.skill_frontmatter import read_frontmatter
 DEFAULT_BATCH_SIZE = 30
 DEFAULT_MAX_CONCURRENCY = 4
 DEFAULT_TIMEOUT = 45
+# Seconds for the whole hook. The rest of the 90 seconds in hook.yaml is left for `uv run`.
+TOTAL_TIMEOUT = 75
 DEFAULT_MAX_PROMPT_CHARS = 4000
 DEFAULT_MAX_SKILLS = 300
 
@@ -56,7 +63,7 @@ JUDGE_INSTRUCTIONS = (
     "other text, no markdown, no numbering, no preamble:\n"
     "<skill_name> :: <short reason, one line, same language as the user's prompt>\n\n"
     "Use skill names EXACTLY as given in the list below -- never invent a name "
-    "that isn't listed. If no skill is relevant, output nothing at all."
+    "that isn't listed. If no skill is relevant, output exactly NONE."
 )
 
 hook = Hook("recommend_skills")
@@ -64,12 +71,16 @@ hook = Hook("recommend_skills")
 
 @hook.prompt_submit()
 def recommend_skills(event: PromptSubmit) -> AddContext | None:
+    deadline = time.monotonic() + TOTAL_TIMEOUT
     with debug_log(hook.id) as log:
         if not event.prompt.strip():
             log["reason"] = "empty prompt"
             return None
         roots = load_roots(log)
         if not roots:
+            return None
+        if shutil.which("aim") is None:
+            log["reason"] = "aim command not found on PATH"
             return None
         warnings: list[str] = []
         log["warnings"] = warnings
@@ -79,35 +90,26 @@ def recommend_skills(event: PromptSubmit) -> AddContext | None:
         if not skills:
             log.update(reason="no SKILL.md found under configured roots", roots=roots)
             return None
-        try:
-            from aim_cli import DEFAULT_MODEL, MODELS
-        except ImportError as error:
-            log.update(reason="aim_cli not importable (needs uv run --project)", error=str(error))
-            return None
 
-        model = choose_model(os.environ.get("AIM_SKILL_RECOMMEND_MODEL"), MODELS, DEFAULT_MODEL)
+        model = os.environ.get("AIM_SKILL_RECOMMEND_MODEL", "").strip()
+        label = f"aim/{model}" if model else "aim"
         batches = make_batches(
             skills, env_int("AIM_SKILL_RECOMMEND_BATCH_SIZE", DEFAULT_BATCH_SIZE)
         )
-        log.update(model=model, batch_count=len(batches))
-        try:
-            found = asyncio.run(
-                judge_all(
-                    shorten(event.prompt),
-                    batches,
-                    model,
-                    env_int("AIM_SKILL_RECOMMEND_TIMEOUT", DEFAULT_TIMEOUT),
-                    env_int("AIM_SKILL_RECOMMEND_MAX_CONCURRENCY", DEFAULT_MAX_CONCURRENCY),
-                    warnings,
-                )
-            )
-        except SystemExit as error:
-            # aim_cli exits by itself when OPENROUTER_API_KEY is not set.
-            log.update(reason="aim_cli exited (likely missing OPENROUTER_API_KEY)", code=error.code)
+        log.update(model=model or "default", batch_count=len(batches))
+        answers = judge_all(
+            shorten(event.prompt),
+            batches,
+            model,
+            env_int("AIM_SKILL_RECOMMEND_TIMEOUT", DEFAULT_TIMEOUT),
+            deadline,
+            env_int("AIM_SKILL_RECOMMEND_MAX_CONCURRENCY", DEFAULT_MAX_CONCURRENCY),
+            warnings,
+        )
+        if all(answer is None for answer in answers):
+            log["reason"] = "aim CLI failure"
             return None
-        except Exception as error:
-            log.update(reason="aim judging failed", error=repr(error))
-            return None
+        found = [skill for answer in answers for skill in answer or []]
 
         log["recommendations"] = [skill["name"] for skill in found]
         if not found:
@@ -116,8 +118,8 @@ def recommend_skills(event: PromptSubmit) -> AddContext | None:
         log["reason"] = "recommended"
         return AddContext(
             "[recommend-skills] このプロンプトに関連しそうなスキルを、設定済みの探索範囲"
-            "（フック配置先の config/recommend_skills.yaml のroots）からAI (aim/"
-            f"{model}) が選定しました。Skillツールに登録されていない可能性があるため、"
+            "（フック配置先の config/recommend_skills.yaml のroots）からAI "
+            f"({label}) が選定しました。Skillツールに登録されていない可能性があるため、"
             "まず対象のSKILL.mdをReadして内容を確認し、実際に関連していれば活用してください:\n\n"
             + "\n".join(
                 f"- {skill['path']} ({skill['name']}): {skill['reason']}" for skill in found
@@ -185,18 +187,6 @@ def collect_skills(project_dir, roots, max_skills, warnings):
     return list(by_name.values())
 
 
-def choose_model(requested, models, default):
-    """Use `requested` when it is a key of `models`; otherwise `default`.
-
-    `default` is the nickname `aim_cli` read from this PC's `models.json`.
-    An unset or unknown environment value must not fall back to a nickname
-    hardcoded in this hook.
-    """
-    if isinstance(requested, str) and requested.strip() in models:
-        return requested.strip()
-    return default
-
-
 def make_batches(skills, batch_size):
     ordered = sorted(skills, key=lambda s: s["name"])
     return [ordered[i : i + batch_size] for i in range(0, len(ordered), batch_size)]
@@ -230,31 +220,29 @@ def parse_recommendations(response_text, batch):
     return results
 
 
-async def judge_all(prompt_text, batches, model, timeout, max_concurrency, warnings):
-    from aim_cli import MODELS, AimError, call_async, create_client
+def judge_all(prompt_text, batches, model, timeout, deadline, max_concurrency, warnings):
+    """The skills picked from each batch, in order; None for a batch that failed.
 
-    model_id = MODELS[model]
-    semaphore = asyncio.Semaphore(max_concurrency)
+    ``deadline`` (``time.monotonic()``) bounds all the batches together.
+    """
 
-    async def judge_one(client, batch):
-        batch_prompt = build_batch_prompt(prompt_text, batch)
-        async with semaphore:
-            try:
-                text = await asyncio.wait_for(
-                    call_async(client, model_id, batch_prompt), timeout=timeout
-                )
-            except asyncio.TimeoutError:
-                warnings.append(f"batch of {len(batch)} skills timed out after {timeout}s")
-                return []
-            except AimError as e:
-                warnings.append(f"aim call failed for a batch of {len(batch)} skills: {e}")
-                return []
+    def judge_one(batch):
+        seconds = min(timeout, deadline - time.monotonic())
+        if seconds <= 0:
+            warnings.append(f"no time left for a batch of {len(batch)} skills")
+            return None
+        try:
+            # The user's prompt can contain `@path`, which aim must not read as a file.
+            text = run_aim(
+                model, build_batch_prompt(prompt_text, batch), seconds, expand_paths=False
+            )
+        except subprocess.TimeoutExpired:
+            warnings.append(f"batch of {len(batch)} skills timed out after {seconds:.0f}s")
+            return None
+        except (RuntimeError, OSError) as error:
+            warnings.append(f"aim call failed for a batch of {len(batch)} skills: {error}")
+            return None
         return parse_recommendations(text, batch)
 
-    async with create_client() as client:
-        batch_results = await asyncio.gather(*(judge_one(client, b) for b in batches))
-
-    merged = []
-    for batch_result in batch_results:
-        merged.extend(batch_result)
-    return merged
+    with ThreadPoolExecutor(max_workers=max(1, max_concurrency)) as executor:
+        return list(executor.map(judge_one, batches))

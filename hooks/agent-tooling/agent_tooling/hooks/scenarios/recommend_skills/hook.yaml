@@ -2,14 +2,15 @@
 # Keys are documented in ../../AGENTS.md ("hook.yaml"). Do not write command strings
 # here: the installer builds them from the install location.
 id: recommend_skills
-description: プロンプト送信ごとに config の roots 配下の SKILL.md を aim_cli で関連度判定し、関連しそうなスキルを提示する
+description: プロンプト送信ごとに config の roots 配下の SKILL.md を aim CLI で関連度判定し、関連しそうなスキルを提示する
 module: agent_tooling.hooks.scenarios.recommend_skills.body
 distributable: false
+requires_tools: [aim]
 agents:
   claude:
-    # aim_cli is only importable from this repository's uv workspace.
+    # PyYAML comes from this repository's uv workspace.
     runner: uv-project
-    project_imports: [aim_cli, yaml]
+    project_imports: [yaml]
     registration_defaults:
       timeout: 90
     seed_files:

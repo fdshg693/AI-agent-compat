@@ -53,7 +53,7 @@ requires_tools: [aim] # 任意。repo-tools.yaml のキー（存在しなけれ�
 agents:
   claude:
     runner: python # python（既定）/ uv-script（dependencies 必須）/ uv-project（distributable: false 必須）
-    project_imports: [aim_cli] # runner: uv-project のときだけ。残してよい非stdlib import
+    project_imports: [yaml] # runner: uv-project のときだけ。残してよい非stdlib import
     registrations: # 任意。省くと本体の関数から導く。kilo は書かない（配置だけで有効）
       - event: PreToolUse
         matcher: Read|Edit|Write|Bash # 任意（CwdChanged のように非対応なら省略）
