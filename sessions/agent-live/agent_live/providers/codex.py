@@ -13,6 +13,10 @@ in the process. In a terminal Codex ends at once and leaves its running commands
 While the app server daemon runs, most terminals only show a thread that lives in the daemon:
 its lock, and so its origin here, is the server's.
 
+Sending: ``codex queue`` for threads in a terminal or the extension. It claims success for any
+thread, also where the message is lost (``codex exec``, closed threads), so it is only used for
+those two. Closed threads continue with ``codex exec resume``, which runs until the answer.
+
 Not opened: ``auth.json``, and the app server's socket.
 """
 
@@ -21,24 +25,28 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import subprocess
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from agent_live import process
-from agent_live.model import Action, Session
+from agent_live.model import AVAILABLE, Action, Delivery, Saved, Session
 from agent_live.providers import registry
 from agent_live.providers.base import (
     Provider,
+    Watch,
     from_epoch,
     from_ms,
     home,
     modified,
     query,
+    run_to_the_end,
     shell_command,
     signal_action,
     text,
+    tool_env,
     tool_root,
 )
 
@@ -57,6 +65,15 @@ _NOT_STOPPABLE = {
     "server": "it runs in the Codex app server, which is not supported; "
     "interrupt it in the terminal or app that shows it",
 }
+
+_NO_MESSAGES = {
+    "print": "a message to `codex exec` gets lost; --restart stops it and continues with it",
+    "server": "it runs in the Codex app server, which is not supported; "
+    "send it in the terminal or app that shows it",
+}
+_QUEUE_SECONDS = 15.0
+_START_SECONDS = 15.0  # an idle thread takes about 5 s to begin
+_BUSY_SECONDS = 2.0
 
 
 class CodexProvider(Provider):
@@ -122,6 +139,52 @@ class CodexProvider(Provider):
     def after_stop(self, session: Session) -> list[str]:
         return [f"continue: {shell_command(session.cwd, 'codex', 'resume', session.id)}"]
 
+    def send_action(self, session: Session) -> Action:
+        if session.parent_id:
+            return Action(False, f"a subagent takes no messages; its parent is {session.parent_id}")
+        if session.origin in _NO_MESSAGES:
+            return Action(False, _NO_MESSAGES[session.origin])
+        if session.origin not in ("terminal", "vscode"):
+            return Action(False, "cannot tell how it was started; send it where it runs")
+        return AVAILABLE
+
+    def restart_action(self, session: Session) -> Action:
+        if self.send_action(session).available:
+            return Action(False, "it takes messages while it runs; leave out --restart")
+        return self.stop_action(session)
+
+    def send(self, session: Session, saved: Saved, message: str) -> Delivery:
+        watch = Watch(saved.path, message)
+        _queue(["codex", "queue", f"--thread={session.id}", f"--message={message}"], self._env())
+        idle = session.state == "idle"
+        if watch.wait(lambda r: _is_message(r, message), _START_SECONDS if idle else _BUSY_SECONDS):
+            return Delivery(True, "delivered")
+        if idle:
+            return Delivery(False, "accepted by `codex queue`, but the thread has not taken it")
+        return Delivery(False, "accepted; it is read when the current response ends")
+
+    def saved(self, session_id: str) -> Saved | None:
+        row = self._threads([session_id]).get(session_id, {})
+        rollout = self._rollout(session_id, row)
+        if rollout is None or _parent(row):
+            return None
+        return Saved(session_id, rollout, text(row.get("cwd")))
+
+    def resume_command(self, saved: Saved, message: str, extra: Sequence[str]) -> list[str]:
+        return ["codex", "exec", *extra, "resume", saved.id, "--", message]
+
+    def resume(self, saved: Saved, message: str, extra: Sequence[str]) -> Delivery:
+        return run_to_the_end(
+            self.resume_command(saved, message, extra),
+            saved,
+            self._env(),
+            Watch(saved.path, message),
+            lambda r: _is_message(r, message),
+        )
+
+    def _env(self) -> dict[str, str]:
+        return tool_env("CODEX_HOME", self.root, Path.home() / ".codex")
+
     def _threads(self, ids: list[str]) -> dict[str, dict[str, Any]]:
         native = os.environ.get("CODEX_SQLITE_HOME")
         moved = native and not os.environ.get("AGENT_LIVE_CODEX_DIR")
@@ -147,6 +210,36 @@ class CodexProvider(Provider):
         # <year>/<month>/<day>/rollout-<time>-<thread id>.jsonl
         matches = (self.root / "sessions").glob(f"*/*/*/rollout-*-{thread_id}.jsonl")
         return max(matches, default=None)
+
+
+def _queue(command: list[str], env: dict[str, str]) -> None:
+    try:
+        result = subprocess.run(
+            command,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+            timeout=_QUEUE_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise OSError("`codex queue` did not answer") from exc
+    if result.returncode:
+        said = " ".join(result.stderr.split())
+        raise OSError(f"`codex queue` failed: {said or result.returncode}")
+
+
+def _is_message(record: dict[str, Any], message: str) -> bool:
+    payload = record.get("payload")
+    if not isinstance(payload, dict) or payload.get("role") != "user":
+        return False
+    content = payload.get("content")
+    return isinstance(content, list) and any(
+        isinstance(part, dict) and part.get("text") == message for part in content
+    )
 
 
 def _parent(row: dict[str, Any]) -> str | None:

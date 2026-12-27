@@ -10,11 +10,14 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
+import select
 import signal
 import struct
 import subprocess
 import sys
-from collections.abc import Iterable, Iterator, Mapping
+import time
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -239,6 +242,65 @@ def ask_to_end(pid: int) -> None:
     if pid <= 1:  # 0 and below address whole process groups
         raise ValueError(f"not the PID of a session: {pid}")
     os.kill(pid, signal.SIGTERM)
+
+
+# ---------------------------------------------------------------- a screen of our own
+
+_SCREEN_SIZE = (40, 140)  # rows, columns
+_SCREEN_END_SECONDS = 5.0
+_ESCAPES = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|.)", re.DOTALL)
+
+
+def run_on_screen(
+    arguments: Sequence[str],
+    *,
+    cwd: str,
+    env: Mapping[str, str],
+    until: Callable[[], bool],
+    timeout: float,
+) -> tuple[bool, str]:
+    """Run a program that insists on a terminal until ``until()`` holds, then end it.
+
+    Returns whether it held in time, and what the program had printed.
+    """
+    if sys.platform == "win32":
+        raise OSError("not possible on this operating system")
+    import fcntl
+    import pty
+    import termios
+
+    pid, screen = pty.fork()
+    if pid == 0:
+        try:
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", *_SCREEN_SIZE, 0, 0))
+            os.chdir(cwd)
+            os.execvpe(arguments[0], list(arguments), {**env, "TERM": "xterm-256color"})
+        finally:
+            os._exit(127)
+    printed = b""
+    held = False
+    try:
+        deadline = time.monotonic() + timeout
+        while not (held := until()) and time.monotonic() < deadline:
+            # Unread output would block the program.
+            if select.select([screen], [], [], 0.1)[0]:
+                try:
+                    chunk = os.read(screen, 65536)
+                except OSError:  # how Linux says that it has ended
+                    chunk = b""
+                if not chunk:
+                    held = until()
+                    break
+                printed += chunk
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGTERM)
+        # Before waiting: a program with output nobody reads never finishes ending.
+        os.close(screen)
+        deadline = time.monotonic() + _SCREEN_END_SECONDS
+        while os.waitpid(pid, os.WNOHANG)[0] == 0 and time.monotonic() < deadline:
+            time.sleep(0.05)
+    return held, _ESCAPES.sub(" ", printed.decode("utf-8", "replace"))
 
 
 # ---------------------------------------------------------------- file locks

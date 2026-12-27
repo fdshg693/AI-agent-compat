@@ -1,4 +1,5 @@
-"""Stopping one session: check it, check it again right before acting, then watch the result.
+"""Stopping one session, or sending it a message: check, check again right before acting,
+then watch the result.
 
 A list is out of date as soon as it is printed. The session can be closed and its PID given
 to another process, so everything is looked up again after the user has answered, and any
@@ -9,19 +10,23 @@ signal could be sent.
 from __future__ import annotations
 
 import os
+import shutil
 import time
+import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from agent_live import process
-from agent_live.model import Session
-from agent_live.providers.base import Provider
+from agent_live.model import Delivery, Saved, Session
+from agent_live.providers.base import ArrivedError, Provider, shell_command
 from agent_live.query import Snapshot, collect
 
 STOP_TIMEOUT_SECONDS = 10.0
 _LEFTOVER_SECONDS = 3.0  # what a session started can take a moment longer to end
 _POLL_SECONDS = 0.2
-_OWN_SESSION = "CLAUDE_CODE_SESSION_ID"  # set for every command that Claude Code runs
+# Set by the tool for every command that it runs.
+_OWN_SESSION = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}
+MESSAGE_MAX_BYTES = 100_000  # it becomes one argument of a command; Linux allows 128 KiB
 
 
 class RefusedError(Exception):
@@ -29,7 +34,15 @@ class RefusedError(Exception):
 
 
 class FailedError(Exception):
-    """The session was asked to end, or should have been, and is still open."""
+    """Tried without success: the session is still open, or did not get the message."""
+
+
+class NotSentError(FailedError):
+    """The message is in no conversation. ``by_hand`` is the command that would send it."""
+
+    def __init__(self, reason: str, by_hand: str) -> None:
+        super().__init__(reason)
+        self.by_hand = by_hand
 
 
 @dataclass(frozen=True)
@@ -53,8 +66,7 @@ def examine(session: Session, snapshot: Snapshot, providers: Sequence[Provider])
         raise RefusedError(session.stop.reason or "it cannot be stopped")
     if session.pid is None:
         raise RefusedError("its process is not known")
-    if session.tool == "claude" and session.id == os.environ.get(_OWN_SESSION):
-        raise RefusedError("this command runs inside that session")
+    _refuse_own_variable(session)
     provider = next(p for p in providers if p.name == session.tool)
     others = [s for s in snapshot.sessions if s is not session and not s.parent_id]
     if any(s.pid == session.pid for s in others):
@@ -117,6 +129,110 @@ def stop(
             f"(pid {again[0].pid or 'unknown'})"
         )
     return Stopped(seconds, {pid: target.children[pid] for pid in sorted(left)})
+
+
+# ---------------------------------------------------------------- sending
+
+
+def check_message(message: str) -> str | None:
+    """What is wrong with the text itself."""
+    if not message:
+        return "the message is empty"
+    if "\0" in message:
+        return "the message contains a NUL character"
+    if len(message.encode("utf-8", "replace")) > MESSAGE_MAX_BYTES:
+        return f"the message is longer than {MESSAGE_MAX_BYTES} bytes; put it in a file and name it"
+    return None
+
+
+def send(session: Session, message: str, providers: Sequence[Provider]) -> Delivery:
+    """Hand the message to a session that keeps running."""
+    provider = next(p for p in providers if p.name == session.tool)
+    _refuse_own_variable(session)
+    if not session.send.available:
+        raise RefusedError(session.send.reason or "it takes no messages")
+    if session.pid is None:
+        raise RefusedError("its process is not known")
+    processes = process.table()
+    if processes is None:
+        raise RefusedError("the processes of this machine cannot be examined")
+    if session.pid in process.ancestors(os.getpid(), processes):
+        raise RefusedError("this command runs inside that session, or inside its process")
+    if problem := provider.message_problem(message, resuming=False, origin=session.origin):
+        raise RefusedError(problem)
+    saved = provider.saved(session.id)
+    if saved is None:
+        raise RefusedError("its conversation was not found, so arrival could not be checked")
+    try:
+        return provider.send(session, saved, message)
+    except OSError as exc:
+        raise FailedError(f"the message could not be sent: {exc}") from exc
+
+
+def examine_restart(session: Session, snapshot: Snapshot, providers: Sequence[Provider]) -> Target:
+    provider = next(p for p in providers if p.name == session.tool)
+    _refuse_own_variable(session)
+    action = provider.restart_action(session)
+    if not action.available:
+        raise RefusedError(action.reason or "it cannot be restarted")
+    return examine(session, snapshot, providers)
+
+
+def examine_resume(
+    provider: Provider, session_id: str, message: str, extra: Sequence[str]
+) -> Saved | None:
+    """Find out before anything is stopped whether continuing can work at all.
+
+    ``None``: there is no such conversation.
+    """
+    try:
+        # Also keeps patterns and paths out of the lookup.
+        if str(uuid.UUID(session_id)) != session_id:
+            return None
+    except ValueError:
+        return None
+    saved = provider.saved(session_id)
+    if saved is None:
+        return None
+    if saved.cwd is None or not os.path.isdir(saved.cwd):
+        raise RefusedError(f"its folder does not exist: {saved.cwd or 'unknown'}")
+    if problem := provider.message_problem(message, resuming=True, origin=saved.origin):
+        raise RefusedError(problem)
+    if problem := provider.extra_problem(saved, extra):
+        raise RefusedError(problem)
+    if shutil.which(provider.name) is None:
+        raise RefusedError(f"the command `{provider.name}` was not found")
+    return saved
+
+
+def resume(
+    saved: Saved, tool: str, message: str, extra: Sequence[str], load: Callable[[], list[Provider]]
+) -> Delivery:
+    """Continue a session with the message, if it is certainly closed right now."""
+    process.forget_holders()
+    providers = load()
+    provider = next(p for p in providers if p.name == tool)
+    by_hand = shell_command(saved.cwd, *provider.resume_command(saved, message, extra))
+    snapshot = collect(providers)
+    if any(s.tool == tool and s.id == saved.id for s in snapshot.sessions):
+        raise NotSentError("the session is open, continuing it would open it twice", by_hand)
+    if provider.warnings:  # it may be among what could not be read
+        raise NotSentError("cannot make sure that the session is closed", by_hand)
+    try:
+        return provider.resume(saved, message, extra)
+    except ArrivedError as exc:
+        raise FailedError(str(exc)) from exc
+    except OSError as exc:
+        raise NotSentError(str(exc), by_hand) from exc
+
+
+def _refuse_own_variable(session: Session) -> None:
+    variable = _OWN_SESSION.get(session.tool)
+    if variable and session.id == os.environ.get(variable):
+        raise RefusedError("this command runs inside that session")
+
+
+# ---------------------------------------------------------------- looking again
 
 
 def _examine_again(target: Target, load: Callable[[], list[Provider]]) -> Target:

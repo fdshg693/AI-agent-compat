@@ -9,6 +9,9 @@ first bytes of its line; only permission, question and subagent records are pars
 
 Stopping: a signal, only for the CLI and only while its process holds one single lock.
 
+Sending: impossible while it runs. A closed session continues with ``copilot --resume -p``,
+which runs until the answer, cannot ask for permission, and refuses a session that is open.
+
 Not opened: ``session.db``, ``config.json`` and other files with settings or credentials.
 """
 
@@ -24,15 +27,18 @@ from pathlib import Path
 from typing import Any
 
 from agent_live import process
-from agent_live.model import Action, Session
+from agent_live.model import Action, Delivery, Saved, Session
 from agent_live.providers.base import (
     Provider,
+    Watch,
     from_epoch,
     home,
     modified,
+    run_to_the_end,
     shell_command,
     signal_action,
     text,
+    tool_env,
     tool_root,
 )
 
@@ -124,6 +130,43 @@ class CopilotProvider(Provider):
 
     def after_stop(self, session: Session) -> list[str]:
         return [f"continue: {shell_command(session.cwd, 'copilot', f'--resume={session.id}')}"]
+
+    def send_action(self, session: Session) -> Action:
+        if session.parent_id:
+            return Action(False, f"a subagent takes no messages; its parent is {session.parent_id}")
+        if self.stop_action(session).available:
+            return Action(
+                False,
+                "Copilot takes no messages from outside while it runs; "
+                "--restart stops it and continues with it",
+            )
+        return Action(
+            False, "Copilot takes no messages from outside while it runs; send it where it runs"
+        )
+
+    def restart_action(self, session: Session) -> Action:
+        return self.stop_action(session)
+
+    def saved(self, session_id: str) -> Saved | None:
+        folder = self.root / "session-state" / session_id
+        events = folder / "events.jsonl"
+        if not events.is_file():
+            return None
+        return Saved(session_id, events, _read_flat_yaml(folder / "workspace.yaml").get("cwd"))
+
+    def resume_command(self, saved: Saved, message: str, extra: Sequence[str]) -> list[str]:
+        return ["copilot", f"--resume={saved.id}", *extra, f"--prompt={message}"]
+
+    def resume(self, saved: Saved, message: str, extra: Sequence[str]) -> Delivery:
+        return run_to_the_end(
+            self.resume_command(saved, message, extra),
+            saved,
+            tool_env("COPILOT_HOME", self.root, Path.home() / ".copilot"),
+            Watch(saved.path, message),
+            lambda r: (
+                r.get("type") == "user.message" and (r.get("data") or {}).get("content") == message
+            ),
+        )
 
 
 def _read_events(path: Path) -> _Progress:

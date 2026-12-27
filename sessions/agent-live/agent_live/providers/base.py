@@ -13,16 +13,21 @@ filtering. While listing, a provider
 - sets ``parent_id`` on subagents, and leaves out those that are over,
 - reports what it cannot read with ``warn`` and carries on.
 
-``stop_action()`` says whether a session can be stopped, ``stop()`` asks it to end. Only
-``control.py`` calls ``stop()``, after checking the session again.
+``stop_action()`` says whether a session can be stopped, ``stop()`` asks it to end.
+``send_action()`` and ``send()`` are the same for a message to a session that keeps running;
+``restart_action()`` and ``resume()`` for stopping it and continuing with the message. Only
+``control.py`` calls ``stop()``, ``send()`` and ``resume()``, after checking the session.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import sqlite3
-from collections.abc import Mapping, Sequence
+import subprocess
+import time
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,7 +35,11 @@ from typing import Any
 from urllib.parse import quote
 
 from agent_live import process
-from agent_live.model import AVAILABLE, Action, Session
+from agent_live.model import AVAILABLE, Action, Delivery, Saved, Session
+
+
+_POLL_SECONDS = 0.1
+_WRITTEN_SECONDS = 2.0
 
 
 class Provider:
@@ -65,6 +74,111 @@ class Provider:
     def after_stop(self, session: Session) -> list[str]:
         """How to carry on with the conversation of a stopped session."""
         return []
+
+    def send_action(self, session: Session) -> Action:
+        """Whether a message can reach the session while it keeps running."""
+        return session.send
+
+    def send(self, session: Session, saved: Saved, message: str) -> Delivery:
+        raise NotImplementedError
+
+    def restart_action(self, session: Session) -> Action:
+        """Whether it can be stopped and then continued with a message."""
+        return Action(False, f"not supported for {self.name}")
+
+    def saved(self, session_id: str) -> Saved | None:
+        """The conversation with exactly this id. ``None`` also when it cannot be resumed."""
+        return None
+
+    def message_problem(self, message: str, *, resuming: bool, origin: str) -> str | None:
+        """Why the tool would not take this text as a message."""
+        return None
+
+    def extra_problem(self, saved: Saved, extra: Sequence[str]) -> str | None:
+        """Why arguments of the user cannot be added when this session is continued."""
+        return None
+
+    def resume_command(self, saved: Saved, message: str, extra: Sequence[str]) -> list[str]:
+        raise NotImplementedError
+
+    def resume(self, saved: Saved, message: str, extra: Sequence[str]) -> Delivery:
+        """Continue a session that is certainly closed. ``OSError``: the message is not in it."""
+        raise NotImplementedError
+
+
+class ArrivedError(Exception):
+    """The message is in a conversation, but not as intended."""
+
+
+class Watch:
+    """Looks for one message in what is added to a conversation file from now on.
+
+    Only lines containing the message are parsed; the rest of the conversation is not.
+    """
+
+    def __init__(self, path: Path, message: str) -> None:
+        self._path = path
+        self._start = path.stat().st_size
+        # Every tool writes JSON without escaping anything beyond what JSON demands.
+        self._needle = json.dumps(message, ensure_ascii=False)[1:-1].encode()
+
+    def seen(self, is_message: Callable[[dict[str, Any]], bool]) -> bool:
+        try:
+            with open(self._path, "rb") as file:
+                file.seek(self._start)
+                lines = file.read().splitlines()
+        except OSError:
+            return False
+        for line in lines:
+            if self._needle not in line:
+                continue
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue  # half written
+            if isinstance(record, dict) and is_message(record):
+                return True
+        return False
+
+    def wait(self, is_message: Callable[[dict[str, Any]], bool], timeout: float) -> bool:
+        deadline = time.monotonic() + timeout
+        while not (found := self.seen(is_message)) and time.monotonic() < deadline:
+            time.sleep(_POLL_SECONDS)
+        return found
+
+
+def run_to_the_end(
+    command: Sequence[str],
+    saved: Saved,
+    env: Mapping[str, str],
+    watch: Watch,
+    is_message: Callable[[dict[str, Any]], bool],
+) -> Delivery:
+    """Resume with a command that prints the answer and then ends."""
+    code = run_visibly(command, saved.cwd, env)
+    arrived = watch.wait(is_message, _WRITTEN_SECONDS)
+    if code and arrived:
+        raise ArrivedError(f"the message arrived, but {command[0]} ended with exit code {code}")
+    if code:
+        raise OSError(f"{command[0]} ended with exit code {code}")
+    if not arrived:
+        return Delivery(False, f"{command[0]} finished, but the message is not in the conversation")
+    return Delivery(True, "delivered and answered")
+
+
+def run_visibly(command: Sequence[str], cwd: str | None, env: Mapping[str, str]) -> int:
+    """The output goes to the user as it comes."""
+    return subprocess.run(
+        list(command), cwd=cwd, env=dict(env), stdin=subprocess.DEVNULL, check=False
+    ).returncode
+
+
+def tool_env(variable: str, root: Path, default: Path) -> dict[str, str]:
+    """The environment for a command of the tool, pointed at the folder that was read."""
+    env = dict(os.environ)
+    if root != default:
+        env[variable] = str(root)
+    return env
 
 
 def signal_action(

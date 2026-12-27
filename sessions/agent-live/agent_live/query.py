@@ -57,6 +57,7 @@ def collect(providers: Sequence[Provider]) -> Snapshot:
         for session in found:
             session.repo = finder.find(session.cwd)
             session.stop = provider.stop_action(session)
+            session.send = provider.send_action(session)
         sessions.extend(found)
         warnings.extend(provider.warnings)
     sessions.sort(key=_order)

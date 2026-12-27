@@ -1,8 +1,9 @@
-"""``agent-live``: list, and stop, the AI coding agent sessions open on this machine.
+"""``agent-live``: list the AI coding agent sessions open on this machine, stop one, or send
+one a message.
 
 Exit codes: 0 done (an empty list too), 1 no such session, 2 bad arguments or an
-ambiguous id, 3 not done (impossible, declined or not confirmed), 4 tried but failed. 5 is
-reserved for messages whose arrival is uncertain.
+ambiguous id, 3 not done (impossible, declined or not confirmed), 4 tried but failed, 5 a
+message was accepted but not seen to arrive.
 """
 
 from __future__ import annotations
@@ -14,7 +15,8 @@ import sys
 from collections.abc import Sequence
 
 from agent_live import __version__, control, render
-from agent_live.model import STATES, Session
+from agent_live.model import STATES, Delivery, Session
+from agent_live.providers.base import Provider
 from agent_live.providers import TOOL_NAMES, load, registry
 from agent_live.query import AmbiguousError, Filters, Selection, Snapshot, collect, find, select
 from agent_live.repo import RepoFinder
@@ -24,6 +26,7 @@ EXIT_NOT_FOUND = 1
 EXIT_USAGE = 2
 EXIT_REFUSED = 3
 EXIT_FAILED = 4
+EXIT_UNCONFIRMED = 5
 
 _DEFAULT_INTERVAL_SECONDS = 3.0
 # Only meaningful for the list. Given together with a subcommand they are refused, not ignored.
@@ -66,7 +69,8 @@ def _interval(value: str) -> float:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="agent-live",
-        description="List the AI coding agent sessions that are open on this machine, or stop one. "
+        description="List the AI coding agent sessions that are open on this machine, stop one, or "
+        "send one a message. "
         "Idle sessions are only counted unless --all or --state asks for them.",
     )
     parser.add_argument("--version", action="version", version=f"agent-live {__version__}")
@@ -118,6 +122,38 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "-y", "--yes", action="store_true", help="do not ask (needed when there is no terminal)"
     )
+    p = sub.add_parser(
+        "send",
+        help="give one session a message",
+        description="Give one session a message. An open session gets it while it keeps running "
+        "where the tool allows that; otherwise --restart is needed. A closed session is "
+        "continued with it and must be named by <tool>:<full id>.",
+    )
+    p.add_argument("session", help="session id, unique id prefix, or <tool>:<id>")
+    p.add_argument(
+        "message",
+        nargs="?",
+        help="the text; without it or with - it is read from standard input "
+        "(put -- before a text that starts with -)",
+    )
+    p.add_argument("-f", "--file", metavar="PATH", help="read the message from a UTF-8 file")
+    p.add_argument(
+        "--restart",
+        action="store_true",
+        help="stop the session and continue it with the message; a response in progress is lost",
+    )
+    p.add_argument(
+        "-y", "--yes", action="store_true", help="do not ask before --restart stops the session"
+    )
+    p.add_argument(
+        "--resume-arg",
+        action="append",
+        default=[],
+        metavar="ARG",
+        help="add ARG to the command that continues a session, e.g. "
+        "--resume-arg=--permission-mode=acceptEdits (repeatable; default: the tool's own "
+        "permissions)",
+    )
     return parser
 
 
@@ -135,8 +171,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.command == "show":
                 return _show(args)
             if args.json:
-                parser.error("--json cannot be combined with stop")
-            return _stop(args)
+                parser.error(f"--json cannot be combined with {args.command}")
+            if args.command == "stop":
+                return _stop(args)
+            return _send(args, _message(parser, args))
         if args.interval is not None and not args.watch:
             parser.error("--interval needs --watch")
         if args.prune and args.watch:
@@ -222,11 +260,111 @@ def _stop(args: argparse.Namespace) -> int:
         return EXIT_FAILED
     lines = [f"stopped {session.ref} in {result.seconds:.1f} s, the conversation is kept"]
     lines += target.provider.after_stop(session)
-    if result.leftovers:
-        lines.append("still running, started by the session (end them yourself if unwanted):")
-        lines += [f"  pid {pid}  {child.program}" for pid, child in result.leftovers.items()]
-    render.emit(sys.stdout, "".join(f"{render.clean(line)}\n" for line in lines))
+    _print_lines(lines + _leftovers(result))
     return EXIT_OK
+
+
+def _leftovers(result: control.Stopped) -> list[str]:
+    if not result.leftovers:
+        return []
+    return [
+        "still running, started by the session (end them yourself if unwanted):",
+        *(f"  pid {pid}  {child.program}" for pid, child in result.leftovers.items()),
+    ]
+
+
+def _print_lines(lines: Sequence[str]) -> None:
+    render.emit(sys.stdout, "".join(f"{render.clean(line)}\n" for line in lines))
+
+
+def _message(parser: argparse.ArgumentParser, args: argparse.Namespace) -> str:
+    try:
+        if args.file is not None:
+            if args.message is not None:
+                parser.error("give the message or --file, not both")
+            with open(args.file, encoding="utf-8") as file:
+                message = file.read()
+        elif args.message in (None, "-"):
+            if sys.stdin.isatty():
+                parser.error("no message: give it as an argument, with --file or on standard input")
+            message = sys.stdin.read()
+        else:
+            message = args.message
+    except (OSError, UnicodeDecodeError) as exc:
+        parser.error(f"the message cannot be read: {exc}")
+    message = message.strip()  # as the tools do, and arrival is checked by comparing
+    if problem := control.check_message(message):
+        parser.error(problem)
+    return message
+
+
+def _send(args: argparse.Namespace, message: str) -> int:
+    providers = load()
+    snapshot = collect(providers)
+    session = _find(snapshot, args.session, closed_ok=True)
+    if isinstance(session, int):
+        return session
+    ref = session.ref if session else args.session
+    try:
+        if session and not args.restart:
+            if args.resume_arg:
+                raise control.RefusedError("--resume-arg needs --restart while the session is open")
+            delivery = control.send(session, message, providers)
+        elif session:
+            restarted = _restart(args, session, message, snapshot, providers)
+            if restarted is None:
+                return EXIT_REFUSED
+            delivery = restarted
+        else:
+            tool, _, session_id = args.session.partition(":")
+            provider = next((p for p in providers if p.name == tool), None)
+            saved = provider and control.examine_resume(
+                provider, session_id, message, args.resume_arg
+            )
+            if not saved:
+                print(
+                    f"error: no open session matches {args.session!r}, and no closed one that can "
+                    "be continued (a closed session needs <tool>:<full id>)",
+                    file=sys.stderr,
+                )
+                return EXIT_NOT_FOUND
+            delivery = control.resume(saved, tool, message, args.resume_arg, load)
+    except control.RefusedError as exc:
+        print(f"error: {render.clean(f'nothing was sent to {ref}: {exc}')}", file=sys.stderr)
+        return EXIT_REFUSED
+    except control.FailedError as exc:
+        print(f"error: {render.clean(f'{ref}: {exc}')}", file=sys.stderr)
+        if isinstance(exc, control.NotSentError):
+            print(
+                "the message was not sent. Once the cause is gone, send it with:\n"
+                f"  {render.clean_lines(exc.by_hand)}",
+                file=sys.stderr,
+            )
+        return EXIT_FAILED
+    _print_lines([f"{ref}: {delivery.summary}", *delivery.notes])
+    return EXIT_OK if delivery.confirmed else EXIT_UNCONFIRMED
+
+
+def _restart(
+    args: argparse.Namespace,
+    session: Session,
+    message: str,
+    snapshot: Snapshot,
+    providers: Sequence[Provider],
+) -> Delivery | None:
+    """``None`` when the user declined."""
+    target = control.examine_restart(session, snapshot, providers)
+    if target.provider.warnings:
+        raise control.RefusedError("cannot make sure later that the session is closed")
+    saved = control.examine_resume(target.provider, session.id, message, args.resume_arg)
+    if saved is None:
+        raise control.RefusedError("it has no saved conversation to continue")
+    print(render.stop_text(session, target.subagents), file=sys.stderr)
+    if not args.yes and not _confirmed("Stop this session and continue it with the message?"):
+        return None
+    result = control.stop(target, load)
+    _print_lines([f"stopped {session.ref} in {result.seconds:.1f} s", *_leftovers(result)])
+    return control.resume(saved, session.tool, message, args.resume_arg, load)
 
 
 def _confirmed(question: str) -> bool:
@@ -240,8 +378,11 @@ def _confirmed(question: str) -> bool:
     return False
 
 
-def _find(snapshot: Snapshot, ref: str) -> Session | int:
-    """The session, or the exit code after saying why there is none."""
+def _find(snapshot: Snapshot, ref: str, *, closed_ok: bool = False) -> Session | int | None:
+    """The session, or the exit code after saying why there is none.
+
+    ``None`` only with ``closed_ok``: no open session matches.
+    """
     _print_warnings(snapshot)
     try:
         session = find(snapshot.sessions, ref)
@@ -250,7 +391,7 @@ def _find(snapshot: Snapshot, ref: str) -> Session | int:
         for s in exc.candidates:
             print(f"  {s.ref}  {s.state}  pid {s.pid or '-'}", file=sys.stderr)
         return EXIT_USAGE
-    if session is None:
+    if session is None and not closed_ok:
         print(f"error: no open session matches {ref!r}", file=sys.stderr)
         return EXIT_NOT_FOUND
     return session

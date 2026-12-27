@@ -158,6 +158,11 @@ def clean(text: str) -> str:
     )
 
 
+def clean_lines(text: str) -> str:
+    """``clean`` for text that has to keep its line breaks and tabs."""
+    return "".join(ch if ch in "\t\n" else clean(ch) for ch in text)
+
+
 def _char_width(ch: str) -> int:
     if unicodedata.combining(ch):
         return 0

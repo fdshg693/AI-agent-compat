@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from agent_live import process
-from agent_live.providers import claude
+from agent_live.providers import base, claude, codex
 
 STARTED = datetime(2026, 1, 5, 3, 4, 5, tzinfo=timezone.utc)
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -94,14 +94,17 @@ def claude_home(tmp_path, monkeypatch) -> ClaudeHome:
 
 
 @pytest.fixture(autouse=True)
-def _nothing_real_is_stopped(monkeypatch):
+def _nothing_real_is_touched(monkeypatch):
     """Tests that stop their own child process put the real function back."""
 
     def refuse(*arguments):
-        raise AssertionError(f"nothing may be stopped here: {arguments}")
+        raise AssertionError(f"nothing may be stopped or sent here: {arguments}")
 
     monkeypatch.setattr(process, "ask_to_end", refuse)
     monkeypatch.setattr(claude, "run_stop_command", refuse)
+    monkeypatch.setattr(claude, "_resume_in_background", refuse)
+    monkeypatch.setattr(codex, "_queue", refuse)
+    monkeypatch.setattr(base, "run_visibly", refuse)
 
 
 class Machine:

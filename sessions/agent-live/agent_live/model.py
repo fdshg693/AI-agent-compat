@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 # Display order: what needs the user first, what is resting last.
@@ -24,6 +25,25 @@ class Action:
 AVAILABLE = Action(True)
 NOT_IMPLEMENTED = Action(False, "agent-live does not support this yet")
 NOT_VERIFIED = Action(False, "not supported: never verified with this tool")
+
+
+@dataclass(frozen=True)
+class Saved:
+    """The conversation of a session on disk, whether the session is open or not."""
+
+    id: str
+    path: Path  # the file that a new message is written to
+    cwd: str | None
+    origin: str = "unknown"
+
+
+@dataclass(frozen=True)
+class Delivery:
+    """What became of a message. ``confirmed``: it was seen in the conversation."""
+
+    confirmed: bool
+    summary: str
+    notes: tuple[str, ...] = ()
 
 
 @dataclass

@@ -1,21 +1,21 @@
-## `agent-live/` — いま開いているセッションの一覧と停止
+## `agent-live/` — いま開いているセッションの一覧・停止・送信
 
 Python パッケージ `agent-live`（依存なし、Python 3.11+）、コマンド `agent-live`。使い方は [README.md](README.md)。
 
 ### どこに何があるか
 
-| パス                               | 中身                                                                                            |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `agent_live/model.py`              | 1 件の形（`Session`）と、操作の可否（`Action`）                                                 |
-| `agent_live/providers/base.py`     | 情報源の契約とルートの解決（`AGENT_LIVE_HOME` ほか）                                            |
-| `agent_live/providers/<tool>.py`   | ツールごとの読み取り。docstring に、読む場所と開かないファイルを書く                            |
-| `agent_live/providers/__init__.py` | 情報源の登録簿                                                                                  |
-| `agent_live/process.py`            | プロセスの生存・開始時刻・引数・親子・終了の合図と、ロックの保持。**OS の違いはここだけに書く** |
-| `agent_live/repo.py`               | フォルダからリポジトリを求める（git は起動しない）                                              |
-| `agent_live/control.py`            | 停止: 対象の再確認・断る条件・結果の確認                                                        |
-| `agent_live/query.py`              | 収集・絞り込み・並び・ID の解決                                                                 |
-| `agent_live/render.py`             | 表・JSON・`--watch`                                                                             |
-| `agent_live/cli.py`                | 引数と終了コード                                                                                |
+| パス                               | 中身                                                                                                              |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `agent_live/model.py`              | 1 件の形（`Session`）と、操作の可否（`Action`）                                                                   |
+| `agent_live/providers/base.py`     | 情報源の契約とルートの解決（`AGENT_LIVE_HOME` ほか）                                                              |
+| `agent_live/providers/<tool>.py`   | ツールごとの読み取り。docstring に、読む場所と開かないファイルを書く                                              |
+| `agent_live/providers/__init__.py` | 情報源の登録簿                                                                                                    |
+| `agent_live/process.py`            | プロセスの生存・開始時刻・引数・親子・終了の合図、画面側の疑似端末と、ロックの保持。**OS の違いはここだけに書く** |
+| `agent_live/repo.py`               | フォルダからリポジトリを求める（git は起動しない）                                                                |
+| `agent_live/control.py`            | 停止と送信: 対象の再確認・断る条件・結果の確認                                                                    |
+| `agent_live/query.py`              | 収集・絞り込み・並び・ID の解決                                                                                   |
+| `agent_live/render.py`             | 表・JSON・`--watch`                                                                                               |
+| `agent_live/cli.py`                | 引数と終了コード                                                                                                  |
 
 ### 守ること
 
@@ -28,6 +28,11 @@ Python パッケージ `agent-live`（依存なし、Python 3.11+）、コマン
 - **使うのは `SIGTERM` と `claude stop` だけ。** `SIGKILL`、プロセスグループへの合図、まとめての停止は足さない。残った子プロセスも表示だけにする。`Provider.stop` を呼ぶのは `control.py` だけ。
 - **合図を送れたことを成功としない。** PID が消え、取り直した一覧にも無いことを確かめる。登録簿の記録はプロセスより先に消えるので、記録では判断しない。
 - 止められる起動のしかたは、`stop_action` に**できるものを列挙する**。知らない起動元は断る。
+- **二重に開かない。** 再開（`Provider.resume`）の直前に一覧を取り直し、対象が無く、その情報源に警告が無いときだけ進む（`control.resume`）。`claude --resume -p` は開いているセッションにも警告なしに書き込むので、ツールの側の検査に頼らない。`claude --bg --resume` は写しを作っても終了コードが 0 なので、出力の ID を比べ、違えば失敗にする。一度 background になったセッション（`jobs/` にフォルダがある）に引数を付けても写しになるので、先に断る。
+- **送信のために勝手に止めない。** 止めてよいのは `--restart` のときだけ。止めた後で困らないよう、再開できるか（会話・フォルダ・コマンド・文）は止める前に調べる。
+- **権限を広げず、送り手を偽らない。** 許可の確認を省く引数は `--resume-arg` で渡されたときだけ付ける。受信ソケットには送り手の種別を名乗らず、認証の鍵も使わない。
+- **届いたことは会話の記録で確かめる。** コマンドの成功表示は根拠にしない（`codex queue` は失われる文にも成功と出す）。`Delivery.confirmed` が `True` になるのは記録に現れたときだけ。文は `base.Watch` で、送る前の末尾より後の、その文を含む行だけを解釈して探す。返事やツールの出力に同じ語があっても、届いたとみなさない。
+- **`Provider.send`・`Provider.resume` を呼ぶのは `control.py` だけ。** 文はシェルを通さず、`--` の後か `--option=値` で渡す。
 - **認証情報を開かず、会話の本文を解釈しない。** `~/.claude/sessions/*.key` は拡張子で除く。状態と会話が同じファイルにあるとき（Codex・Copilot）は、行の種類を先頭のバイトで見分け、状態の行だけを解釈する。どちらもテストで確かめる。
 - **PID の共有を必ず申告する。** 停止はこの値で決まる。`pid_shared=False` は、同じプロセスにほかのセッションが無いと確かめられたときだけ。何も送っていない画面の分のロックも数える。自分のサブエージェントは数えない。サブエージェント自身は常に `True`。起動のしかたを見分けられなければ `None`。
 - **フックの台帳は、自分の台帳が無いツールにだけ使う。** 異常終了の記録が残るので、ほかのツールで使うと閉じたものが開いて見える。`pid_source` が何であっても `pid_shared` は `None`。場所・ファイル名・項目・ロックは `hooks/agent-tooling` の `core/sessions.py` との契約で、片方を変えたらもう片方も変える。
@@ -40,11 +45,11 @@ Python パッケージ `agent-live`（依存なし、Python 3.11+）、コマン
 - 1 つの情報源の失敗で全体を止めない（`self.warn` して続ける）。
 - ツール由来の文字列は `render.clean` を通して出す（制御文字で端末を操作されないため）。
 - 実行時の依存を足さない。`agent-logs`・`agent-tooling` にも依存しない（別々に配布するので、同じ小さい処理は写しを持つ）。
-- テストは実データを読まず、実際の合図も送らない（`conftest.py` が `ask_to_end` と `claude stop` を塞ぐ。自分の子プロセスを止めるテストだけが元に戻す）。`claude_home`・`machine` フィクスチャが、ルート・プロセスの表・ロック・`claude` コマンドを架空のものに替える。SQLite は `tests/fixtures/*.sql` から作り、`.db` をコミットしない。値はすべて架空にする（公開リポジトリ）。
+- テストは実データを読まず、実際の合図も送らない（`conftest.py` が `ask_to_end`・`claude stop`・送信のコマンドを塞ぐ。自分の子プロセスを止めるテストだけが元に戻す）。`claude_home`・`machine` フィクスチャが、ルート・プロセスの表・ロック・`claude` コマンドを架空のものに替える。SQLite は `tests/fixtures/*.sql` から作り、`.db` をコミットしない。値はすべて架空にする（公開リポジトリ）。
 
 ### 情報源を足す手順
 
-1. `agent_live/providers/<tool>.py` に `Provider` を継承したクラスを書く。`sessions()` は待機中も含めて、開いているものだけを返す。絞り込みはしない。停止できるなら `stop_action` と `after_stop`（続け方）も書く。実機で止めて確かめるまでは `NOT_VERIFIED` のままにする。
+1. `agent_live/providers/<tool>.py` に `Provider` を継承したクラスを書く。`sessions()` は待機中も含めて、開いているものだけを返す。絞り込みはしない。停止できるなら `stop_action` と `after_stop`（続け方）、送信できるなら `send_action`・`send`、再開できるなら `restart_action`・`saved`・`resume_command`・`resume` も書く。実機で確かめるまでは `NOT_VERIFIED` のままにする。
 2. `providers/__init__.py` に登録する。
 3. `tests/conftest.py` に架空の台帳を作るフィクスチャを足し、死んだ記録・使い回された PID・壊れたファイルをテストする。
 4. 実機で、ツール自身の一覧と件数・状態を突き合わせる。

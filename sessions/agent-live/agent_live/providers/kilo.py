@@ -99,6 +99,9 @@ class KiloProvider(Provider):
             )
         return found
 
+    def send_action(self, session: Session) -> Action:
+        return Action(False, "not supported for Kilo; send it in the window where it runs")
+
     def stop_action(self, session: Session) -> Action:
         return Action(False, "not supported for Kilo; stop it in the window where it runs")
 
