@@ -36,6 +36,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from types import MappingProxyType
 from typing import Any
 
 from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
@@ -99,6 +100,8 @@ class Adapter:
     # Activity.tokens_total of a subagent covers its whole run, so it can stand in for a
     # child session that does not exist or is not known.
     subagent_totals: bool = False
+    # Session id -> tags, set by the caller (see tags.py). Adapters do not use it.
+    tags: Mapping[str, dict[str, str]] = MappingProxyType({})
 
     def __init__(self) -> None:
         self.warnings: list[str] = []

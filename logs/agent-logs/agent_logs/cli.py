@@ -1,10 +1,11 @@
 """``agent-logs``: read-only search, stats, and export over local AI coding agent logs.
 
-Subcommands: sources / sessions / show / search / activity / stats / export. Human tables by
+Subcommands: sources / sessions / show / search / activity / stats / export / tag. Human tables by
 default; ``--json`` emits NDJSON for list-like output (sources, sessions, show,
 search, activity) and one JSON object for ``stats``. ``export`` is always NDJSON and does not
 upload. Adapter problems go to stderr as warnings and never abort the other tools.
-``export`` exits 2 when any warning was reported.
+``export`` exits 2 when any warning was reported. ``tag`` is the only one that writes, and
+only to agent-logs' own state directory.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import sys
 from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 
-from agent_logs import __version__
+from agent_logs import __version__, tags
 from agent_logs.activity import gap_notes, iter_activities, supporting, unsupported_note
 from agent_logs.adapters import TOOL_NAMES, load_many
 from agent_logs.adapters.base import Adapter
@@ -32,6 +33,7 @@ from agent_logs.query import (
 from agent_logs.stats import (
     ACTIVITY_KEYS,
     GROUP_KEYS,
+    TAG_PREFIX,
     TOOL_KEYS,
     ActivityBucket,
     activity_totals,
@@ -74,6 +76,38 @@ def _origins_arg(value: str) -> set[str]:
     return names
 
 
+def _tag_arg(value: str) -> tuple[str, str | None]:
+    key, eq, wanted = value.partition("=")
+    try:
+        return tags.check_key(key), tags.check_value(wanted) if eq else None
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def _new_tag_arg(value: str) -> tuple[str, str]:
+    key, wanted = _tag_arg(value)
+    if wanted is None:
+        raise argparse.ArgumentTypeError(f"expected key=value, got {value!r}")
+    return key, wanted
+
+
+def _tag_key_arg(value: str) -> str:
+    try:
+        return tags.check_key(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def _by_arg(value: str) -> str:
+    if value.startswith(TAG_PREFIX):
+        _tag_key_arg(value[len(TAG_PREFIX) :])
+    elif value not in GROUP_KEYS:
+        raise argparse.ArgumentTypeError(
+            f"unknown key: {value} (choose from {', '.join(GROUP_KEYS)}, {TAG_PREFIX}<key>)"
+        )
+    return value
+
+
 def _time_arg(value: str) -> datetime:
     try:
         return parse_cli_time(value)
@@ -100,6 +134,14 @@ def _session_filters(g) -> None:
         help="comma list: where the session was started (terminal, vscode, ide, desktop, print, "
         "sdk, or a value as recorded). A guess from the log; any match counts for a session "
         "resumed elsewhere",
+    )
+    g.add_argument(
+        "--tag",
+        type=_tag_arg,
+        action="append",
+        metavar="KEY[=VALUE]",
+        help="only sessions with this tag; repeat it to require several. Subagents have the "
+        "tags of their parent",
     )
 
 
@@ -171,7 +213,13 @@ def build_parser() -> argparse.ArgumentParser:
         "except on Stop.",
     )
     _common(p)
-    p.add_argument("--by", choices=GROUP_KEYS, default="tool", help="group key (default tool)")
+    p.add_argument(
+        "--by",
+        type=_by_arg,
+        default="tool",
+        metavar="KEY",
+        help=f"group key (default tool): {', '.join(GROUP_KEYS)}, or {TAG_PREFIX}<key>",
+    )
     p.add_argument(
         "--unused",
         action="store_true",
@@ -197,6 +245,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     g.add_argument("--project", help="case-insensitive substring of the project path")
     _session_filters(g)
+
+    p = sub.add_parser(
+        "tag",
+        help="put tags on a session (kept by agent-logs; the tool's log is not changed)",
+        description="Put tags on a session. They are kept in agent-logs' own state directory; "
+        "the tool's log is not changed. Do not put conversation text or secrets in a tag.",
+    )
+    p.add_argument("session", help="session id, unique id prefix, or <tool>:<id>")
+    p.add_argument("pairs", nargs="*", type=_new_tag_arg, metavar="KEY=VALUE")
+    p.add_argument("--remove", action="append", type=_tag_key_arg, metavar="KEY", default=[])
+    p.add_argument("--tool", type=_tools_arg, help="limit the lookup to these tools")
     return parser
 
 
@@ -213,7 +272,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         project=getattr(args, "project", None),
         role=getattr(args, "role", None),
         origins=getattr(args, "origin", None),
+        tags=getattr(args, "tag", None),
     )
+    if args.command in _TAGGED:
+        _load_tags(adapters)
     pipe_closed = False
     try:
         code = _COMMANDS[args.command](args, adapters, filters)
@@ -231,6 +293,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "export" and warnings and not pipe_closed and code == 0:
         return 2
     return code
+
+
+def _load_tags(adapters: list[Adapter]) -> None:
+    found = tags.load()
+    for a in adapters:
+        a.tags = found.of(a.name)
+    if found.problem:
+        print(f"note: {found.problem}", file=sys.stderr)
 
 
 # ---------------------------------------------------------------- commands
@@ -292,6 +362,7 @@ def cmd_sessions(args, adapters, f: Filters) -> int:
             "TOOLS",
             "MODEL",
             "PROJECT",
+            "TAGS",
             "TITLE",
         ),
         (
@@ -306,6 +377,7 @@ def cmd_sessions(args, adapters, f: Filters) -> int:
                 _num(s.tool_call_count),
                 s.model or "",
                 _trim(s.project or s.cwd or "", w, left=True),
+                _trim(_tags(s.tags), w),
                 _trim(s.title or "", w),
             )
             for s in sessions
@@ -566,6 +638,33 @@ def cmd_export(_args, adapters, f: Filters) -> int:
     return 0
 
 
+def cmd_tag(args, adapters, _f: Filters) -> int:
+    new: dict[str, str | None] = dict(args.pairs)
+    both = sorted(new.keys() & set(args.remove))
+    if both or not (new or args.remove):
+        reason = f"both set and removed: {', '.join(both)}" if both else "nothing to set or remove"
+        print(f"error: {reason}", file=sys.stderr)
+        return 2
+    new |= dict.fromkeys(args.remove)
+    try:
+        found = find_session(adapters, args.session)
+    except LookupError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if not found:
+        print(f"error: session not found: {args.session}", file=sys.stderr)
+        return 1
+    adapter, s = found
+    try:
+        tags.append(s.tool, s.id, new)
+    except OSError as exc:
+        print(f"error: the tags were not saved: {exc}", file=sys.stderr)
+        return 1
+    _load_tags([adapter])
+    print(f"{s.tool}:{s.id}  {_tags(adapter.tags.get(s.id, {})) or '(no tags)'}")
+    return 0
+
+
 def _emit(item: dict) -> None:
     sys.stdout.write(json.dumps(item, ensure_ascii=False) + "\n")
     sys.stdout.flush()
@@ -579,7 +678,9 @@ _COMMANDS = {
     "activity": cmd_activity,
     "stats": cmd_stats,
     "export": cmd_export,
+    "tag": cmd_tag,
 }
+_TAGGED = {"sessions", "search", "activity", "stats", "export"}
 
 # ---------------------------------------------------------------- formatting
 
@@ -614,6 +715,10 @@ _ACTIVITY_COLUMNS = {
         ("MS MAX", _column("duration_ms_max")),
     ),
 }
+
+
+def _tags(found: dict[str, str]) -> str:
+    return ", ".join(f"{k}={v}" for k, v in sorted(found.items()))
 
 
 def _kinds(value: str | None) -> set[str] | None:

@@ -29,19 +29,25 @@ def filter_sessions(sessions: Iterable[Session], f: Filters) -> Iterator[Session
             continue
         if f.origins and f.origins.isdisjoint(s.origins):
             continue
+        if f.tags and not all(k in s.tags if v is None else s.tags.get(k) == v for k, v in f.tags):
+            continue
         yield s
 
 
 def with_inherited(adapter: Adapter, sessions: Iterable[Session]) -> Iterator[Session]:
-    """Give subagents what only their parent knows. Runs before any filter, so a parent is
+    """Add the tags, and give subagents the tags and the missing origin of their parent. A
+    session that only names a parent (a fork) gets neither. Runs before any filter, so a parent is
     found even when it is filtered out."""
     known: dict[str, Session | None] = {}
 
     def fill(s: Session) -> Session:
         known[s.id] = s  # before looking up: a broken log could link in a circle
-        if s.is_subagent and s.parent_id and s.origin is None:
+        s.tags = dict(adapter.tags.get(s.id, {}))
+        if s.is_subagent and s.parent_id and (s.origin is None or adapter.tags):
             parent = parent_of(s)
-            if parent is not None:
+            inherited = parent.tags if parent else adapter.tags.get(s.parent_id, {})
+            s.tags = {**inherited, **s.tags}
+            if parent is not None and s.origin is None:
                 s.origin, s.origin_raw, s.origins = parent.origin, parent.origin_raw, parent.origins
         return s
 

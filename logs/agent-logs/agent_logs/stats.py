@@ -28,6 +28,7 @@ GROUP_KEYS = (
     *TOOL_KEYS,
     *ACTIVITY_KEYS,
 )
+TAG_PREFIX = "tag:"  # by="tag:<key>"
 _TOKEN_FIELDS = ("tokens_in", "tokens_out", "tokens_cache_read", "tokens_cache_write")
 _MCP_NAME = re.compile(r"mcp__(.+?)__.+", re.S)
 
@@ -75,6 +76,8 @@ def _session_key(s: Session, by: str) -> str:
         return f"{s.tool}/{s.source or '-'}"
     if by == "origin":
         return s.origin or "(unknown)"
+    if by.startswith(TAG_PREFIX):
+        return s.tags.get(by[len(TAG_PREFIX) :], "(none)")
     if by == "project":
         return s.project or s.cwd or "(unknown)"
     if by == "model":

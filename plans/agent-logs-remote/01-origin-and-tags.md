@@ -78,7 +78,7 @@ type: Plan Step
 ## 作業単位
 
 - [x] `origin`・`origin_raw` と `--origin`・`stats --by origin`
-- [ ] タグのファイルと `tag` コマンド、`--tag`・`stats --by tag:<key>`
+- [x] タグのファイルと `tag` コマンド、`--tag`・`stats --by tag:<key>`
 - [ ] README・AGENTS.md・使い方スキル
 
 ## 進め方

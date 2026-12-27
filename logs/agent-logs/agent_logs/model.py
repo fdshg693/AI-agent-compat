@@ -55,6 +55,7 @@ class Session:
     # when its meaning is not known. A guess: a value can be inherited from the parent process.
     origin: str | None = None
     origin_raw: list[str] | None = None  # values as recorded, in the order they appear
+    tags: dict[str, str] = field(default_factory=dict)  # see tags.py; set by ``query``
     # ``origin_raw`` in the vocabulary of ``origin`` (never serialized; for --origin).
     origins: list[str] = field(default_factory=list, repr=False, compare=False)
     # Set by adapters whose ``source`` does not tell a subagent (never serialized).
@@ -154,6 +155,7 @@ class Filters:
     project: str | None = None  # case-insensitive substring of the normalized project path
     role: str | None = None
     origins: set[str] | None = None  # any of the session's origins
+    tags: list[tuple[str, str | None]] | None = None  # all of them; None = any value
 
 
 def _jsonable(value: Any) -> Any:
