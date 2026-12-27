@@ -29,5 +29,11 @@ type: Plan Step
 - [ ] 常駐サーバーと Codex 端末の関係を `codex-logs` か `codex-cli-use` に書く候補（Step 8）
 - [ ] 停止は、VS Code の実際のタブでは `agent-live` から試していない。同じ起動方式のプロセスで確かめ、タブでの見え方は Step 2 の実測による。Step 11 で確かめる（Step 8）
 - [ ] 実験の跡: Claude Code・Codex・Copilot に使い捨てのセッションの履歴が増えた（Step 8）
+- [ ] 承認待ちになる送信（確認を省くモードの Claude Code）と、VS Code の実際のタブへの送信は、`agent-live` からは試していない。承認待ちの挙動は Step 2 の実測とテストによる。Step 11 で、ユーザーの使い捨てのタブで確かめる（Step 9）
+- [ ] 閉じた VS Code のタブの Claude Code と、VS Code 拡張の Codex への `agent-live send` も実機では試していない（Step 9）
+- [ ] 送信の確認は、会話の記録の `queue-operation` という公開されていない形式に頼る。`claude-logs-investigate` に書く候補（Step 9）
+- [ ] 一度 background になった Claude Code のセッションは、引数を付けて `--bg --resume` すると写しになる。存在しない ID でも成功する。`claude-cli-use` に書く候補（Step 9）
+- [ ] Claude Code の中から `claude -p` を起動すると、環境変数 `CLAUDE_CODE_ENTRYPOINT` を引き継ぎ、起動元が `vscode` と記録されうる。一覧の `ORIGIN` がずれ、`--restart` も断られる（Step 9）
+- [ ] 実験の跡: Claude Code・Codex・Copilot に使い捨てのセッションの履歴が増えた。`claude agents` の一覧に、止めた background のセッションが残る。`queue_1.sqlite` に、使い捨てのスレッド宛ての文が残っている可能性がある（Step 9）
 
 ## 完了記録

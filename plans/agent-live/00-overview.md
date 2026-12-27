@@ -10,7 +10,7 @@ steps: # 上から実行順
   06-codex-copilot-kilo: done
   07-registry-and-old-cli: done
   08-stop: done
-  09-send: todo
+  09-send: done
   10-skill-and-docs: todo
   11-dogfood: todo
   99-wrap-up: todo
