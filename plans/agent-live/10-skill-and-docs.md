@@ -50,11 +50,17 @@ AI が会話の中から `agent-live` を安全に使えるスキルを作り、
 - `agent-compat/_plugin/agent-compat-tools/README.md`: 収録スキルの表
 - `maintenance/docs/tool-companion-skills.md`: `agent-compat/` の CLI の例
 
+## 計画との差分
+
+- 知識スキルには、一覧に使う形式に加えて、再開と送信で会話が分かれる・文が失われる条件も書いた（`claude-cli-use`・`codex-cli-use`・`kilo-logs`）。
+- Claude Code の受信ソケットに投稿する本文の形式は、知識スキルに書かなかった。公開されておらず、版で変わりうるため。正本は `agent_live/providers/claude.py`。
+- `sessions/README.md`、`agent-live` の `README.md`・`AGENTS.md`、アンブレラの `README_EN.md` も直した。
+
 ## 作業単位
 
-- [ ] 使い方スキルを書き、使い分けを `agent-logs` の文書とスキルに足す（`agent-compat`）
-- [ ] 知識スキルに、実行中セッションの台帳と状態の見分け方を書く（`skills`）
-- [ ] 登録と文書を直す（アンブレラ。ポインタの更新と同じコミット）
+- [x] 使い方スキルを書き、使い分けを `agent-logs` の文書とスキルに足す（`agent-compat`）
+- [x] 知識スキルに、実行中セッションの台帳と状態の見分け方を書く（`skills`）
+- [x] 登録と文書を直す（アンブレラ。ポインタの更新と同じコミット）
 
 ## 進め方
 

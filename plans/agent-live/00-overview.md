@@ -11,7 +11,7 @@ steps: # 上から実行順
   07-registry-and-old-cli: done
   08-stop: done
   09-send: done
-  10-skill-and-docs: todo
+  10-skill-and-docs: done
   11-dogfood: todo
   99-wrap-up: todo
 ---
@@ -120,7 +120,7 @@ Step 8 の後、同じ日に次の回答を得た。
 - `agent-compat/`: `README.md`・`AGENTS.md`、`_plugin/agent-compat-tools/`（`README.md`・`.claude-plugin/plugin.json`）、`logs/README.md`、`hooks/README.md`
 - `agent-compat/hooks/agent-tooling/`: `pyproject.toml`・`README.md`・`AGENTS.md`・`agent_tooling/core/sessions.py`・`agent_tooling/hooks/`（`AGENTS.md`・`scenarios/agent_sessions/`・生成物）・`tests/{test_sessions_registry,test_agent_session_adapters}.py`
 - アンブレラ: `pyproject.toml`（workspace）・`registry/repo-tools.yaml`・`registry/device-setup.yaml`・`registry/ai-tools.yaml`・`uv.lock`・`maintenance/docs/repo-layout.md`・`maintenance/docs/tool-companion-skills.md`
-- `skills/plugins/`（`skills` サブモジュール）: 調べて分かった形式を、各ツールの `*-logs` と `claude-logs-investigate` に書く
+- `skills/plugins/`（`skills` サブモジュール）: 調べて分かった形式を、各ツールの `*-logs`・`claude-logs-investigate` と、`codex-cli-use`・`claude-cli-use` に書く
 
 ### 削除
 
