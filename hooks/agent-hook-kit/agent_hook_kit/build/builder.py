@@ -15,21 +15,15 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .errors import BuildError
-from .hook_specs import HookSpec, adapter_path, load_hook_specs
-from .inliner import (
-    Entry,
-    Packages,
-    ScriptMetadata,
-    check_contract,
-    read_script_metadata,
-    render,
-)
+from .hook_specs import HookSpec, load_hook_specs
+from .inliner import Entry, Packages, check_contract, import_name, render
 from .kilo_bridge import render_bridge
 from .kit_hooks import (
     entry_source,
     load_agent,
     load_hook,
     registrations,
+    script_block,
     start_guard,
     wanted_events,
 )
@@ -61,7 +55,7 @@ if _copilot_guard_os.environ.get("COPILOT_CLI") == "1" and not _copilot_guard_os
     # Started by GitHub Copilot CLI, not Claude Code: do nothing.
     raise SystemExit(0)
 """
-# Put into the Claude Code output of a kit hook. Cursor also runs the hooks in
+# Put into every Claude Code output. Cursor also runs the hooks in
 # ``.claude/settings.json``, but with its own payload; a hook for Cursor has its own output.
 CURSOR_GUARD = """
 import os as _cursor_guard_os
@@ -89,37 +83,13 @@ class _Script:
     path: str
     text: str
     origins: list[Origin]
-    # False: an adapter for uv may use newer syntax than min_python.
-    oldest_python: bool
 
 
 def project_packages(project: Project) -> Packages:
     return Packages((project.package, project.kit), project.generated_by)
 
 
-def _adapter_entry(
-    project: Project, spec: HookSpec, agent: str
-) -> tuple[Entry, ScriptMetadata | None]:
-    source = adapter_path(project, spec, agent)
-    if not source.is_file():
-        raise BuildError(f"{spec.id}: missing entry source: {source}")
-    agent_spec = spec.agents[agent]
-    metadata = read_script_metadata(source.read_text(encoding="utf-8"))
-    if (metadata is not None) != (agent_spec.runner == "uv-script"):
-        raise BuildError(
-            f"{agent}:{spec.id}: runner {agent_spec.runner} "
-            + ("must not have" if metadata else "requires")
-            + " a PEP 723 script block in the entry module"
-        )
-    entry = Entry(
-        source,
-        allowed=None if metadata else frozenset(agent_spec.project_imports),
-        after_imports=COPILOT_GUARD if agent == "claude" else "",
-    )
-    return entry, metadata
-
-
-def _kit_entry(
+def _entry(
     project: Project, spec: HookSpec, name: str, warnings: list[str]
 ) -> tuple[Entry, tuple[dict[str, Any], ...], tuple[str, list[Origin]] | None]:
     """The entry, its registrations, and the plugin that calls it (Kilo only)."""
@@ -131,9 +101,9 @@ def _kit_entry(
     guard = start_guard(hook, agent, [r["event"] for r in registered], project.min_python)
     entry = Entry(
         project.package.root / "__hook_entry__.py",
-        text=entry_source(spec, hook, agent, project.min_python),
-        # None: what the PEP 723 block in the text names.
-        allowed=None if declared.dependencies else frozenset(declared.project_imports),
+        entry_source(spec, hook, agent),
+        allowed=frozenset([*declared.project_imports, *map(import_name, declared.dependencies)]),
+        script_block=script_block(declared.dependencies, project.min_python),
         # Other agents must not read the denial of an old Python either, so theirs are first.
         before_imports=(COPILOT_GUARD + CURSOR_GUARD if name == "claude" else "") + guard,
     )
@@ -169,10 +139,9 @@ def _format(scripts: list[_Script], project: Project) -> dict[str, str]:
             paths[script.path].write_text(script.text, encoding="utf-8", newline="\n")
         options = ("--target-version", version, "--line-length", str(LINE_LENGTH))
         _run_ruff("format", *options, *map(str, paths.values()))
-        plain = [str(paths[script.path]) for script in scripts if script.oldest_python]
-        if plain:
-            # E9: syntax newer than the target. F821: a name flattening left undefined.
-            _run_ruff("check", "--select", "E9,F821", "--target-version", version, *plain)
+        # E9: syntax newer than the target. F821: a name flattening left undefined.
+        checks = ("--select", "E9,F821", "--target-version", version)
+        _run_ruff("check", *checks, *map(str, paths.values()))
         return {name: path.read_text(encoding="utf-8") for name, path in paths.items()}
 
 
@@ -203,53 +172,38 @@ class _Builder:
         self.scripts: list[_Script] = []
         self.segments: dict[str, list[dict[str, Any]]] = {}
 
-    def _copy(self, source: Path, destination: str, kind: str, data: bytes) -> None:
-        self.build.files[destination] = data
+    def _copy_seed(self, source: Path, destination: str) -> None:
+        data = self.build.files[destination] = source.read_bytes()
         relative = source.resolve().relative_to(self.project.package.root.resolve()).as_posix()
         origin = f"{self.project.package.source}/{relative}"
-        segments = whole_file_segments(data, kind, origin)
+        segments = whole_file_segments(data, "seed", origin)
         if segments is not None:
             self.segments[destination] = segments
 
     def add(self, spec: HookSpec, agent: str) -> None:
-        """Render one hook for one agent, with its sidecar and seed files."""
+        """Render one hook for one agent, with its plugin (Kilo) and seed files."""
         agent_spec = spec.agents[agent]
-        dependencies = agent_spec.dependencies
-        registered = agent_spec.registrations
-        bridge = None
-        if spec.module is not None:
-            entry, registered, bridge = _kit_entry(self.project, spec, agent, self.build.warnings)
-        else:
-            entry, metadata = _adapter_entry(self.project, spec, agent)
-            dependencies = metadata.dependencies if metadata else ()
+        entry, registered, bridge = _entry(self.project, spec, agent, self.build.warnings)
         text, origins = render(entry, self.packages)
         check_contract(text, self.packages)
         outputs = [f"{agent}/{spec.id}.py"]
-        oldest = spec.module is not None or agent_spec.runner == "python"
-        self.scripts.append(_Script(outputs[0], text, origins, oldest))
+        self.scripts.append(_Script(outputs[0], text, origins))
         if bridge is not None:
             outputs.append(f"{agent}/{spec.id}.ts")
             self.build.files[outputs[1]] = bridge[0].encode("utf-8")
             self.segments[outputs[1]] = line_segments(bridge[1])
-        elif agent == "kilo":
-            sidecar = adapter_path(self.project, spec, agent).with_suffix(".ts")
-            if not sidecar.is_file():
-                raise BuildError(f"{spec.id}: kilo needs a .ts plugin: {sidecar}")
-            outputs.append(f"{agent}/{spec.id}.ts")
-            data = sidecar.read_text(encoding="utf-8").encode("utf-8")
-            self._copy(sidecar, outputs[1], "copy", data)
         seeds = []
         for seed in agent_spec.seed_files:
             source = spec.directory / seed.source
             destination = f"{agent}/seed/{spec.id}/{seed.path}"
-            self._copy(source, destination, "seed", source.read_bytes())
+            self._copy_seed(source, destination)
             seeds.append({"path": destination, "installPath": seed.path})
         self.build.records[spec.id, agent] = {
             "runner": agent_spec.runner,
             "main": PurePosixPath(outputs[-1]).name,
             "files": [{"path": out, "installPath": PurePosixPath(out).name} for out in outputs],
             "seedFiles": seeds,
-            "dependencies": list(dependencies),
+            "dependencies": list(agent_spec.dependencies),
             "registrations": list(registered),
         }
 

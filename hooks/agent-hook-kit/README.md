@@ -13,7 +13,7 @@ AI コーディングツールのフックを、型付きの Python で 1 回書
 **Python のプロジェクトでなければ、`uvx` で動かす。** 環境は汚れない。
 
 ```sh
-KIT="git+https://github.com/fdshg693/AI-agent-compat@agent-hook-kit-v0.1.0#subdirectory=hooks/agent-hook-kit"
+KIT="git+https://github.com/fdshg693/AI-agent-compat@agent-hook-kit-v0.2.0#subdirectory=hooks/agent-hook-kit"
 uvx --from "agent-hook-kit[build] @ $KIT" agent-hook-kit --version
 uv run --no-project --with "agent-hook-kit @ $KIT" --with pytest python -m pytest tests   # フックのテスト
 ```
@@ -207,7 +207,7 @@ Claude Code 用のファイルは、Copilot CLI や Cursor の中から起動す
 ```yaml
 id: protect_generated # フォルダ名と同じ
 description: 生成物への直接編集を止める
-module: agent_hooks.hooks.protect_generated.body # hook を定義したモジュール
+module: agent_hooks.hooks.protect_generated.body # 必須。hook を定義したモジュール
 agents: # 作るツール
   claude: {}
   codex:
@@ -244,7 +244,6 @@ agents:
 | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `package`（必須）             | フックのパッケージのフォルダ                                                                             |
 | `hooks`・`generated`          | `hook.yaml` を探すフォルダと、生成先。パッケージからの相対パス。生成先の余分なファイルは消える           |
-| `adapters`                    | `module` を使わず、ツールごとの入口を自分で書くときの置き場所（`<adapters>/<agent>/<id>.py`）            |
 | `min_python`                  | できたフックが動く Python の下限。既定は `3.9`                                                           |
 | `build`・`check`              | `sourcemap.json` に載せる再ビルドのコマンド。リポジトリの直下で動く形にする                              |
 | `source_prefix`・`kit_source` | 設定ファイルがリポジトリの直下に無いときの、そこまでのパス。キットが同じリポジトリにあるときの、そのパス |

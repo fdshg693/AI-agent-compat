@@ -110,13 +110,13 @@ def _install(build: Build, key: tuple[str, str], directory: Path) -> Path:
 
 
 def _hook(project: Project, hook_id: str) -> Hook:
-    """The hook itself, or an empty one when it is not written with the common types."""
+    """The hook itself, or an empty one when there is no such hook (the build reports it)."""
     from .build.hook_specs import load_hook_specs
     from .build.kit_hooks import load_hook
     from .hook import Hook
 
     spec = load_hook_specs(project).get(hook_id)
-    return Hook(hook_id) if spec is None or spec.module is None else load_hook(project, spec)
+    return Hook(hook_id) if spec is None else load_hook(project, spec)
 
 
 def _payloads(args: argparse.Namespace, hook: Hook) -> list[str]:

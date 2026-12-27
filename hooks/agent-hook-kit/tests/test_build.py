@@ -14,12 +14,13 @@ from agent_hook_kit.build import BuildError, build, check, load_project, write
 from agent_hook_kit.build import builder
 from agent_hook_kit.build.project import Project, find_config
 from agent_hook_kit.build.sourcemap import Origin, line_segments, map_formatted
-from helpers import SHEBANG, adapter_project
+from helpers import kit_project
 from helpers import write as write_file
 
 HOOK_YAML = """\
 id: demo
 description: demo hook
+module: kit_hooks.hooks.demo.body
 agents:
   claude:
     runner: python
@@ -33,18 +34,32 @@ agents:
 """
 
 
-def demo(root: Path, entry: str = 'print("ran")\n', hook_yaml: str = HOOK_YAML) -> Project:
-    return adapter_project(
-        root,
-        {
-            "adapters/claude/demo.py": f'{SHEBANG}"""claude demo"""\n\n{entry}',
-            "adapters/claude/common.py": '"""c"""\n\nimport os\n\n\ndef helper(x):\n    return os.sep + x\n',
-            "adapters/kilo/demo.py": f'{SHEBANG}"""kilo demo"""\n',
-            "adapters/kilo/demo.ts": "export default 1;\n",
-            "hooks/demo/seed/demo.yaml": "key: value\n",
-        },
-        hook_yaml,
-    )
+BODY = """\
+from __future__ import annotations
+
+from agent_hook_kit import BeforeTool, Hook
+
+*IMPORT*
+hook = Hook("demo")
+
+
+@hook.before_tool(tools=("read",))
+def look(event: BeforeTool) -> None:
+    return None
+
+
+"""
+
+
+def demo(
+    root: Path, code: str = 'print("ran")\n', hook_yaml: str = HOOK_YAML, imports: str = ""
+) -> Project:
+    project = kit_project(root, BODY.replace("*IMPORT*", imports) + code)
+    folder = root / "kit_hooks/hooks/demo"
+    write_file(folder / "hook.yaml", hook_yaml)
+    write_file(folder / "common.py", "import os\n\n\ndef helper(x):\n    return os.sep + x\n")
+    write_file(folder / "seed/demo.yaml", "key: value\n")
+    return project
 
 
 def test_outputs_and_catalog(tmp_path: Path) -> None:
@@ -155,11 +170,10 @@ def test_copilot_guard(tmp_path: Path, env: dict[str, str], stdout: str) -> None
         ("source: seed/demo.yaml", "source: seed/no.yaml", "missing seed source"),
         ("description: demo hook", "description: x\nrequires_tools: [nope]", "repo-tools"),
         ("runner: python", "runner: uv-project", "set distributable: false"),
-        ("  kilo: {}", "  codex: {}", "registrations is required"),
-        ("  kilo: {}", "  codex: {registrations: [{event: Stop}]}", "missing entry source"),
-        ("description: demo hook", "description: x\nmodule: ../body", "dotted module name"),
-        ("description: demo hook", "description: x\nmodule: demo_hooks.b", "is never used"),
-        ("runner: python", "dependencies: [pyyaml]", "in its PEP 723 block"),
+        ("module: kit_hooks.hooks.demo.body\n", "", "module is required"),
+        ("kit_hooks.hooks.demo.body", "../body", "dotted module name"),
+        ("runner: python", "dependencies: [pyyaml]", "go together"),
+        ("runner: python", "runner: uv-script", "go together"),
     ],
 )
 def test_hook_yaml_errors(tmp_path: Path, old: str, new: str, message: str) -> None:
@@ -174,11 +188,12 @@ def test_hook_yaml_errors(tmp_path: Path, old: str, new: str, message: str) -> N
     [
         ("", "package is required"),
         ('package = "nothing"', "must be a Python package folder"),
-        ('package = "demo_hooks"\nbogus = 1', r"unknown key\(s\): bogus"),
-        ('package = "../demo_hooks"', "without '..'"),
-        ('package = "demo_hooks"\ngenerated = "."', "generated must not contain hooks"),
-        ('package = "demo_hooks"\nmin_python = "3.8"', "3.9 or newer"),
-        ('package = "demo_hooks"\nmin_python = "4"', "must look like"),
+        ('package = "kit_hooks"\nbogus = 1', r"unknown key\(s\): bogus"),
+        ('package = "kit_hooks"\nadapters = "adapters"', "adapters was removed in 0.2.0"),
+        ('package = "../kit_hooks"', "without '..'"),
+        ('package = "kit_hooks"\ngenerated = "."', "generated must not contain hooks"),
+        ('package = "kit_hooks"\nmin_python = "3.8"', "3.9 or newer"),
+        ('package = "kit_hooks"\nmin_python = "4"', "must look like"),
     ],
 )
 def test_config_errors(tmp_path: Path, config: str, message: str) -> None:
@@ -190,12 +205,16 @@ def test_config_errors(tmp_path: Path, config: str, message: str) -> None:
 
 def test_config_is_found_from_a_subfolder(tmp_path: Path) -> None:
     demo(tmp_path)
-    assert find_config(tmp_path / "demo_hooks/hooks") == tmp_path.resolve() / "agent-hook-kit.toml"
+    assert find_config(tmp_path / "kit_hooks/hooks") == tmp_path.resolve() / "agent-hook-kit.toml"
 
 
 def test_sourcemap_points_at_the_copied_lines(tmp_path: Path) -> None:
     root = tmp_path / "sub"
-    demo(root, "import json\nfrom .common import helper\n\nVALUE = helper(json.dumps(1))\n")
+    demo(
+        root,
+        "VALUE = helper(json.dumps(1))\n",
+        imports="import json\n\nfrom .common import helper\n",
+    )
     config = root / "agent-hook-kit.toml"
     config.write_text(config.read_text() + 'source_prefix = "sub"\nbuild = "make hooks"\n')
     files = build(load_project(config)).files
@@ -222,18 +241,18 @@ def test_sourcemap_points_at_the_copied_lines(tmp_path: Path) -> None:
                     == copied[segment["sourceStart"] - 1 : segment["sourceEnd"]]
                 )
         assert expected == len(lines) + 1
-    assert kinds == {"inlined", "adapter", "docstring", "copy", "seed"}
+    assert kinds == {"inlined", "seed"}
 
 
 def test_map_formatted_pairs_blank_lines_and_marks_rewrites() -> None:
-    a, blank, b = (Origin("adapter", "a.py", n) for n in (1, 2, 3))
+    a, blank, b = (Origin("inlined", "a.py", n) for n in (1, 2, 3))
     mapped = map_formatted("x = 1\n\ny = [1,2]\n", [a, blank, b], "x = 1\n\n\ny = [1, 2]\n", "me")
     assert mapped == [a, blank, Origin("build", "me"), Origin("formatted", "me")]
     assert line_segments(mapped) == [
         {
             "start": 1,
             "end": 2,
-            "kind": "adapter",
+            "kind": "inlined",
             "source": "a.py",
             "sourceStart": 1,
             "sourceEnd": 2,

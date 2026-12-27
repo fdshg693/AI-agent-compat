@@ -2,7 +2,11 @@
 
 agent-hook-kit の利用者から見た変更の記録。新しい版を上に書く。見出しは `## <版> - <YYYY-MM-DD>` で、版は `pyproject.toml` の `version` と同じ値にする。
 
-## Unreleased
+## 0.2.0 - 2026-12-27
+
+### Removed
+
+- **互換性を壊す変更。** ツールごとの入口を自分で書く方法（`module` の無い `hook.yaml` と、設定の `adapters`）。`module` は必須になり、`adapters` が設定に残っているとエラーになる。移すには、本体を `Hook` で 1 つ書いて `hook.yaml` の `module` に書き、`adapters` の行と、ツールごとの `.py`・`.ts` を消す。
 
 ### Added
 

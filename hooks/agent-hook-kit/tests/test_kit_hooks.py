@@ -552,5 +552,5 @@ def test_undeclared_dependencies(tmp_path: Path, agents: str, message: str) -> N
 
 def test_a_block_in_the_body_is_refused(tmp_path: Path) -> None:
     text = '# /// script\n# dependencies = ["pyyaml"]\n# ///\n' + LIBRARY
-    with pytest.raises(BuildError, match="lists its dependencies in hook.yaml"):
+    with pytest.raises(BuildError, match="list the dependencies in hook.yaml"):
         build(kit_project(tmp_path, text, UV_SCRIPT))

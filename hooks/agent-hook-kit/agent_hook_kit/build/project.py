@@ -17,7 +17,7 @@ KIT_ROOT = Path(__file__).resolve().parents[1]
 KIT_AUTHORING = ("build", "testing", "templates", "cli.py", "declared.py")
 # The kit's own modules do not run on anything older.
 OLDEST_PYTHON = (3, 9)
-_PATH_KEYS = ("package", "hooks", "adapters", "generated", "source_prefix", "generated_by")
+_PATH_KEYS = ("package", "hooks", "generated", "source_prefix", "generated_by")
 _KEYS = frozenset({*_PATH_KEYS, "kit_source", "build", "check", "min_python"})
 
 
@@ -40,7 +40,6 @@ class Project:
     kit: Package
     # Relative to the package.
     hooks: str
-    adapters: str
     generated: str
     # Recorded in every output as its origin; a path from the source root.
     generated_by: str
@@ -92,6 +91,11 @@ def load_project(config: Path) -> Project:
         data = tomllib.loads(config.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
         raise BuildError(f"{config}: {exc}") from exc
+    if "adapters" in data:
+        raise BuildError(
+            f"{config}: adapters was removed in 0.2.0; write each hook once with agent_hook_kit "
+            "and name its module in hook.yaml, then delete this key"
+        )
     unknown = sorted(set(data) - _KEYS)
     if unknown:
         raise BuildError(f"{config}: unknown key(s): {', '.join(unknown)}")
@@ -102,7 +106,6 @@ def load_project(config: Path) -> Project:
         for key, default in {
             "package": None,
             "hooks": "hooks",
-            "adapters": "adapters",
             "generated": "generated",
             "source_prefix": ".",
         }.items()
@@ -113,10 +116,9 @@ def load_project(config: Path) -> Project:
     name = package_root.name
     if not package_root.is_dir() or not name.isidentifier() or name == KIT_NAME:
         raise BuildError(f"{config}: package must be a Python package folder: {paths['package']!r}")
-    for key in ("hooks", "adapters"):
-        # A build deletes everything in generated/ that it did not write.
-        if PurePosixPath(paths[key]).is_relative_to(paths["generated"]):
-            raise BuildError(f"{config}: generated must not contain {key}")
+    # A build deletes everything in generated/ that it did not write.
+    if PurePosixPath(paths["hooks"]).is_relative_to(paths["generated"]):
+        raise BuildError(f"{config}: generated must not contain hooks")
     kit_source = data.get("kit_source")
     return Project(
         root=root,
@@ -133,7 +135,6 @@ def load_project(config: Path) -> Project:
             excluded=KIT_AUTHORING,
         ),
         hooks=paths["hooks"],
-        adapters=paths["adapters"],
         generated=paths["generated"],
         generated_by=_relative(
             data.get("generated_by", (prefix / CONFIG_NAME).as_posix()), f"{config}: generated_by"

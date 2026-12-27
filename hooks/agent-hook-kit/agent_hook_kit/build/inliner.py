@@ -1,4 +1,4 @@
-"""Flatten one entry module and the package modules it imports into a single script.
+"""Flatten the entry module the builder wrote and the modules it imports into a single script.
 
 Standard library imports stay as imports. Any other import must come from a package that is
 flattened (the project's own, or the kit) or be allowed by the caller.
@@ -9,7 +9,6 @@ from __future__ import annotations
 import ast
 import re
 import sys
-import tomllib
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,31 +21,21 @@ STDLIB = sys.stdlib_module_names
 SHEBANG = "#!/usr/bin/env python3\n"
 # PEP 723 distribution name (normalized) -> import name, where they differ.
 IMPORT_NAMES = {"pyyaml": "yaml"}
-PEP723_RE = re.compile(r"(?m)^# /// (?P<type>[a-zA-Z0-9-]+)$\s(?P<content>(^#(| .*)$\s)+)^# ///$")
-
-
-@dataclass(frozen=True)
-class ScriptMetadata:
-    block: str
-    dependencies: tuple[str, ...]
-
-    @property
-    def import_names(self) -> frozenset[str]:
-        return frozenset(_import_name(dep) for dep in self.dependencies)
+SCRIPT_BLOCK_RE = re.compile(r"(?m)^# /// script$")
 
 
 @dataclass(frozen=True)
 class Entry:
-    """The module a hook starts from."""
+    """The module a hook starts from. The builder writes it, so ``path`` names no real file."""
 
     path: Path
-    # Set when the builder wrote the module; ``path`` then names no real file.
-    text: str | None = None
-    # Third-party packages it may import; None takes them from its PEP 723 block.
-    allowed: frozenset[str] | None = None
-    # Code put before / after the standard library imports.
+    text: str
+    # Third-party packages the hook may import.
+    allowed: frozenset[str] = frozenset()
+    # The PEP 723 block, for a hook that uv starts.
+    script_block: str = ""
+    # Code put before the standard library imports.
     before_imports: str = ""
-    after_imports: str = ""
 
 
 @dataclass(frozen=True)
@@ -116,43 +105,13 @@ def _is_docstring(node: ast.stmt) -> bool:
     )
 
 
-# --- PEP 723 ---
-
-
-def _import_name(dependency: str) -> str:
+def import_name(dependency: str) -> str:
+    """The name a declared package is imported as."""
     match = re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", dependency.strip())
     if not match:
-        raise BuildError(f"invalid PEP 723 dependency: {dependency!r}")
+        raise BuildError(f"invalid dependency: {dependency!r}")
     name = re.sub(r"[-_.]+", "-", match.group(0)).lower()
     return IMPORT_NAMES.get(name, name.replace("-", "_"))
-
-
-def read_script_metadata(source: str) -> ScriptMetadata | None:
-    """Return the module's PEP 723 ``script`` block, if any."""
-    blocks = [m for m in PEP723_RE.finditer(source) if m.group("type") == "script"]
-    if not blocks:
-        return None
-    if len(blocks) > 1:
-        raise BuildError("multiple PEP 723 script blocks")
-    content = "".join(
-        line[2:] if line.startswith("# ") else line[1:]
-        for line in blocks[0].group("content").splitlines(keepends=True)
-    )
-    try:
-        data = tomllib.loads(content)
-    except tomllib.TOMLDecodeError as exc:
-        raise BuildError(f"invalid PEP 723 script block: {exc}") from exc
-    dependencies = data.get("dependencies", [])
-    if not isinstance(dependencies, list) or not all(isinstance(d, str) for d in dependencies):
-        raise BuildError("PEP 723 dependencies must be a list of strings")
-    for dependency in dependencies:
-        _import_name(dependency)
-    return ScriptMetadata(block=blocks[0].group(0), dependencies=tuple(dependencies))
-
-
-def _block_lines(source: str, block: str) -> tuple[int, int]:
-    first = source.count("\n", 0, source.index(block)) + 1
-    return first, first + block.count("\n")
 
 
 # --- names a module binds ---
@@ -341,11 +300,11 @@ def _check_imports(module: _Module, packages: Packages, allowed: frozenset[str])
             if top not in STDLIB and top not in allowed:
                 raise BuildError(
                     f"{where}: import {top} is outside {packages.own.name}/ and not declared "
-                    "in hook.yaml or a PEP 723 block"
+                    "in hook.yaml"
                 )
 
 
-def _collect(entry: Entry, packages: Packages, allowed: frozenset[str]) -> list[_Module]:
+def _collect(entry: Entry, packages: Packages) -> list[_Module]:
     """The entry and every module it needs, dependencies first."""
     entry_path = entry.path.resolve()
     modules: dict[Path, _Module] = {}
@@ -354,19 +313,17 @@ def _collect(entry: Entry, packages: Packages, allowed: frozenset[str]) -> list[
     def visit(path: Path) -> None:
         if path in modules:
             return
-        text = entry.text if path == entry_path and entry.text is not None else None
-        if text is None:
-            text = path.read_text(encoding="utf-8")
-        if path != entry_path and read_script_metadata(text) is not None:
+        text = entry.text if path == entry_path else path.read_text(encoding="utf-8")
+        if SCRIPT_BLOCK_RE.search(text):
             raise BuildError(
-                f"{path}: only the entry module may declare a PEP 723 block; "
-                "a hook with a module lists its dependencies in hook.yaml"
+                f"{path}: remove the PEP 723 block; list the dependencies in hook.yaml, "
+                "and the build writes it"
             )
         try:
             module = modules[path] = _Module(path, text, ast.parse(text))
         except SyntaxError as exc:
             raise BuildError(f"{path}:{exc.lineno}: {exc.msg}") from exc
-        _check_imports(module, packages, allowed)
+        _check_imports(module, packages, entry.allowed)
         for node in module.tree.body:
             if isinstance(node, ast.ImportFrom) and _is_package_import(node, packages):
                 target = _add_package_import(node, module, packages, bound)
@@ -456,9 +413,7 @@ def _is_main_guard(node: ast.stmt) -> bool:
     )
 
 
-def _remaining_lines(
-    module: _Module, *, skip_main_guard: bool = False, skip_lines: tuple[int, int] | None = None
-) -> list[tuple[int, str]]:
+def _remaining_lines(module: _Module, *, skip_main_guard: bool = False) -> list[tuple[int, str]]:
     """``(source line number, line)`` kept after dropping the docstring and imports.
 
     Leading and trailing empty lines are dropped and the last line always ends with a newline.
@@ -471,8 +426,6 @@ def _remaining_lines(
         or (index == 0 and _is_docstring(node))
         or (skip_main_guard and _is_main_guard(node))
     ]
-    if skip_lines:
-        ranges.append(skip_lines)
     kept = [
         (i, line)
         for i, line in enumerate(module.source.splitlines(True), 1)
@@ -489,12 +442,7 @@ def _remaining_lines(
 
 def render(entry: Entry, packages: Packages) -> tuple[str, list[Origin]]:
     """The flattened script (unformatted) and the :class:`Origin` of every line."""
-    text = entry.text if entry.text is not None else entry.path.read_text(encoding="utf-8")
-    metadata = read_script_metadata(text)
-    allowed = entry.allowed
-    if allowed is None:
-        allowed = metadata.import_names if metadata else frozenset()
-    *inlined, main = _collect(entry, packages, allowed)
+    *inlined, main = _collect(entry, packages)
     _check_name_collisions([*inlined, main], packages)
     future, stdlib, third_party = _merge_imports([*inlined, main], packages)
 
@@ -506,27 +454,17 @@ def render(entry: Entry, packages: Packages) -> tuple[str, list[Origin]]:
         # Every chunk ends with a newline, so chunk lines are output lines.
         lines.extend((line, origin) for line in text.splitlines(True))
 
-    def emit_source(module: _Module, kept: list[tuple[int, str]], kind: str) -> None:
-        for number, line in kept:
-            written = module is main and entry.text is not None
-            lines.append((line, built if written else packages.origin(module.path, kind, number)))
-
-    def emit_module(module: _Module, name: str, kind: str, kept: list[tuple[int, str]]) -> None:
+    def emit_module(name: str, module: _Module, kept: list[tuple[int, str]]) -> None:
         emit(f"\n# --- {name} ---\n")
         emit("".join(f"{alias} = {target}\n" for alias, target in module.aliases.items()))
-        emit_source(module, kept, kind)
+        for number, line in kept:
+            origin = built if module is main else packages.origin(module.path, "inlined", number)
+            lines.append((line, origin))
 
     emit(SHEBANG)
-    block = _block_lines(main.source, metadata.block) if metadata else None
-    if metadata and block:
-        block_text = (metadata.block + "\n").splitlines(True)
-        emit_source(main, list(enumerate(block_text, block[0])), "metadata")
-    if main.tree.body and _is_docstring(main.tree.body[0]):
-        node = main.tree.body[0]
-        docstring = (ast.get_source_segment(main.source, node) or "") + "\n"
-        emit_source(main, list(enumerate(docstring.splitlines(True), node.lineno)), "docstring")
-    else:
-        emit('"""Generated hook script."""\n')
+    emit(entry.script_block)
+    # The docstring.
+    emit((ast.get_source_segment(main.source, main.tree.body[0]) or "") + "\n")
     emit(f"\n# AUTO-GENERATED by {packages.builder}. Do not edit.\n\n")
     if future:
         emit("\n".join(future) + "\n", imports)
@@ -534,16 +472,14 @@ def render(entry: Entry, packages: Packages) -> tuple[str, list[Origin]]:
     emit(entry.before_imports)
     if stdlib:
         emit("\n".join(stdlib) + "\n", imports)
-    emit(entry.after_imports)
     if third_party:
         emit("\n")
         emit("\n".join(third_party) + "\n", imports)
 
     for module in inlined:
         kept = _remaining_lines(module, skip_main_guard=True)
-        emit_module(module, f"inlined from {packages.label(module.path)}", "inlined", kept)
-    name = "entry" if entry.text is not None else packages.label(main.path)
-    emit_module(main, name, "adapter", _remaining_lines(main, skip_lines=block))
+        emit_module(f"inlined from {packages.label(module.path)}", module, kept)
+    emit_module("entry", main, _remaining_lines(main))
     return "".join(line for line, _ in lines), [origin for _, origin in lines]
 
 

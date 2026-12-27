@@ -74,15 +74,15 @@
 
 ### ビルドの契約
 
-`build/` の役割: `project.py`（設定 `agent-hook-kit.toml`）、`hook_specs.py`（`hook.yaml`）、`kit_hooks.py`（共通の型で書いたフックの検査・登録の導出・入口）、`inliner.py`（1 ファイル化）、`sourcemap.py`、`builder.py`（組み立て・整形・書き出しと照合）。
+`build/` の役割: `project.py`（設定 `agent-hook-kit.toml`）、`hook_specs.py`（`hook.yaml`）、`kit_hooks.py`（フックの検査・登録の導出・入口）、`inliner.py`（1 ファイル化）、`sourcemap.py`、`builder.py`（組み立て・整形・書き出しと照合）。
 
-- **フックの一覧は `hook.yaml` の `agents` だけ。** `module` があれば、その `hook` をツールごとの入口につなぐ。無ければ `<adapters>/<agent>/<id>.py` を入口にする（Kilo は隣の `.ts` も要る）。`module` のフックの `.ts` は、`build/kilo_bridge.py` が `kilo/bridge.ts` から作る。カタログの `registrations` は空のままで、イベントと対象のツールは `.ts` に書く。
+- **フックの一覧は `hook.yaml` の `agents` だけ。** `module`（必須）の `hook` を、ビルドがツールごとの入口につなぐ。ツールごとの入口を自分で書く方法は無い（0.2.0 で廃止。ビルドだけを使う書き方に戻れるため）。Kilo の `.ts` は、`build/kilo_bridge.py` が `kilo/bridge.ts` から作る。カタログの `registrations` は空のままで、イベントと対象のツールは `.ts` に書く。
 - **`catalog.json` と `sourcemap.json` の形は `skill-tools` との契約。** 変えるなら `schemaVersion` を上げる。版を上げると、入れ済みの古い `skill-tools` では読めなくなる。
-- **成果物の先頭**は、shebang、（あれば）PEP 723 のブロック、docstring、生成物の印、`__future__` の順。Claude Code 用には Copilot CLI の判定が入る（`COPILOT_CLI=1` で `CLAUDECODE` が無ければ、何もせずに終わる）。`module` のフックには、その次に Cursor の判定（Claude Code 用だけ。`CURSOR_VERSION` があり `CLAUDECODE` が無ければ終わる）と、起動の判定（古い Python と、読み込み中の例外を `on_error` に従って終わらせる）が入る。
+- **成果物の先頭**は、shebang、（あれば）PEP 723 のブロック、docstring、生成物の印、`__future__` の順。その次に、Claude Code 用だけに入る Copilot CLI の判定（`COPILOT_CLI=1` で `CLAUDECODE` が無ければ、何もせずに終わる）と Cursor の判定（`CURSOR_VERSION` があり `CLAUDECODE` が無ければ終わる）、どのツールにも入る起動の判定（古い Python と、読み込み中の例外を `on_error` に従って終わらせる）が入る。
 - **1 つの名前空間に平らにするので、次はエラーにする。** 黙って壊れる書き方を見つけたら、直すよりも先にここへ足す。
   - 別のモジュールと重なるトップレベルの名前と、束縛の違う import（`import datetime` と `from datetime import datetime`）
   - モジュールそのものの import（`import pkg.mod`・`from pkg import mod`）、`*`、関数やブロックの中のパッケージの import
-  - 宣言していない標準以外の import。`hook.yaml` の `dependencies`（`uv-script`）か `project_imports`（`uv-project`）で宣言する。`module` のフックの PEP 723 のブロックは、ビルドが `dependencies` と `min_python` から作る（`module` が無い入口は、自分で書く）。入口以外の PEP 723
+  - 宣言していない標準以外の import。`hook.yaml` の `dependencies`（`uv-script`）か `project_imports`（`uv-project`）で宣言する。PEP 723 のブロックは、ビルドが `dependencies` と `min_python` から作る。作者が書いた PEP 723 のブロック
   - 未定義の名前と、`min_python` より新しい構文（`ruff check` で見る）
   - キットの `__init__.py` からの import は、その名前を定義したモジュールだけをたどる。作者のパッケージは書いたとおりにたどる
   - `from .a import f as g` は、`g = f` に展開する。入口以外の `if __name__ == "__main__":` は落とす
@@ -90,7 +90,7 @@
 - **結果を端末や置き場所で変えない。** 整形は固定した版の `ruff` を `--isolated` で動かす。印や並び順に絶対パスを使わない。
 - **生成先のフォルダにある、ビルドが書かなかったファイルは消える**（`README.md` は残す）。前回の `catalog.json` が無いフォルダでは、消さずに止まる。
 
-`module` のフックは、登録を調べるためにビルド中に import される。
+フックのモジュールは、登録を調べるためにビルド中に import される。
 
 ### テスト
 

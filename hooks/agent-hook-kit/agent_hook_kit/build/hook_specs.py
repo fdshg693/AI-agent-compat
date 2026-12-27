@@ -45,7 +45,7 @@ class AgentSpec:
     registrations: tuple[dict[str, Any], ...]
     seed_files: tuple[SeedFile, ...]
     project_imports: tuple[str, ...]
-    # Packages for uv-script, with a module. An adapter has them in its own PEP 723 block.
+    # Packages for uv-script.
     dependencies: tuple[str, ...]
 
 
@@ -55,8 +55,8 @@ class HookSpec:
     description: str
     distributable: bool
     requires_tools: tuple[str, ...]
-    # The module that holds the ``Hook`` (agent-hook-kit hooks). None: one adapter per agent.
-    module: str | None
+    # The module that holds the ``Hook``.
+    module: str
     agents: dict[str, AgentSpec]
     directory: Path
 
@@ -120,9 +120,7 @@ def _parse_registration(agent: str, raw: Any, where: Path) -> dict[str, Any]:
     return dict(raw)
 
 
-def _parse_agent(
-    agent: str, raw: Any, *, distributable: bool, module: str | None, where: Path
-) -> AgentSpec:
+def _parse_agent(agent: str, raw: Any, *, distributable: bool, where: Path) -> AgentSpec:
     raw = {} if raw is None else raw
     _require(isinstance(raw, dict), where, f"agents.{agent} must be a mapping")
     _check_keys(raw, AGENT_KEYS, where, f"agents.{agent}")
@@ -140,19 +138,11 @@ def _parse_agent(
         f"agents.{agent}.project_imports is only valid with runner uv-project",
     )
     dependencies = _string_list(raw.get("dependencies"), where, "dependencies")
-    if module is None:
-        _require(
-            not dependencies,
-            where,
-            f"agents.{agent}.dependencies needs a module; "
-            "an adapter declares them in its PEP 723 block",
-        )
-    else:
-        _require(
-            bool(dependencies) == (runner == "uv-script"),
-            where,
-            f"agents.{agent}: runner uv-script and dependencies go together",
-        )
+    _require(
+        bool(dependencies) == (runner == "uv-script"),
+        where,
+        f"agents.{agent}: runner uv-script and dependencies go together",
+    )
     registrations_raw = raw.get("registrations") or []
     _require(
         isinstance(registrations_raw, list), where, f"agents.{agent}.registrations must be a list"
@@ -160,13 +150,6 @@ def _parse_agent(
     if agent == "kilo":
         _require(not registrations_raw, where, "kilo has no registrations (placement enables it)")
         _require(runner == "python", where, "kilo's plugin starts the hook with plain python")
-    else:
-        # With a module they are derived from its handlers.
-        _require(
-            bool(registrations_raw) or module is not None,
-            where,
-            f"agents.{agent}.registrations is required",
-        )
     seeds_raw = raw.get("seed_files") or []
     _require(isinstance(seeds_raw, list), where, f"agents.{agent}.seed_files must be a list")
     seeds: list[SeedFile] = []
@@ -216,8 +199,13 @@ def load_hook_spec(path: Path) -> HookSpec:
     _require(isinstance(distributable, bool), path, "distributable must be a boolean")
     module = data.get("module")
     _require(
-        module is None
-        or (isinstance(module, str) and all(part.isidentifier() for part in module.split("."))),
+        module is not None,
+        path,
+        "module is required: the module that defines hook = Hook(...). "
+        "One entry file per agent is not supported since 0.2.0",
+    )
+    _require(
+        isinstance(module, str) and all(part.isidentifier() for part in module.split(".")),
         path,
         "module must be a dotted module name such as my_hooks.hooks.my_hook.body",
     )
@@ -230,9 +218,7 @@ def load_hook_spec(path: Path) -> HookSpec:
     unknown = sorted(set(agents_raw) - set(AGENTS))
     _require(not unknown, path, f"unknown agent(s): {', '.join(map(str, unknown))}")
     agents = {
-        agent: _parse_agent(
-            agent, agents_raw[agent], distributable=distributable, module=module, where=path
-        )
+        agent: _parse_agent(agent, agents_raw[agent], distributable=distributable, where=path)
         for agent in AGENTS
         if agent in agents_raw
     }
@@ -254,21 +240,11 @@ def load_hook_specs(project: Project) -> dict[str, HookSpec]:
     specs = {spec.id: spec for spec in map(load_hook_spec, paths)}
     _check_requires_tools(specs, root)
     for spec in specs.values():
-        for agent, agent_spec in spec.agents.items():
-            adapter = adapter_path(project, spec, agent)
-            if spec.module is not None and adapter.exists():
-                raise BuildError(
-                    f"{spec.id}: hook.yaml has a module, so {adapter} is never used; delete one"
-                )
+        for agent_spec in spec.agents.values():
             for seed in agent_spec.seed_files:
                 if not (spec.directory / seed.source).is_file():
                     raise BuildError(f"{spec.id}: missing seed source {seed.source}")
     return specs
-
-
-def adapter_path(project: Project, spec: HookSpec, agent: str) -> Path:
-    """The entry module of a hook without a ``module``."""
-    return project.package.root / project.adapters / agent / f"{spec.id}.py"
 
 
 def _repo_tool_keys(package_root: Path) -> set[str] | None:
