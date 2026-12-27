@@ -213,25 +213,11 @@
         },
         {
           "start": 933,
-          "end": 1000,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 1001,
-          "end": 1001,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 1002,
           "end": 1013,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 1014,
@@ -590,25 +576,11 @@
         },
         {
           "start": 927,
-          "end": 994,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 995,
-          "end": 995,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 996,
           "end": 1007,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 1008,
@@ -989,25 +961,11 @@
         },
         {
           "start": 924,
-          "end": 991,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 992,
-          "end": 992,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 993,
           "end": 1004,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 1005,
@@ -1366,25 +1324,11 @@
         },
         {
           "start": 932,
-          "end": 999,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 1000,
-          "end": 1000,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 1001,
           "end": 1012,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 1013,
@@ -1883,25 +1827,11 @@
         },
         {
           "start": 925,
-          "end": 992,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 993,
-          "end": 993,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 994,
           "end": 1005,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 1006,
@@ -2190,25 +2120,11 @@
         },
         {
           "start": 926,
-          "end": 993,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 994,
-          "end": 994,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 995,
           "end": 1006,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 1007,
@@ -2599,25 +2515,11 @@
         },
         {
           "start": 814,
-          "end": 881,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 882,
-          "end": 882,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 883,
           "end": 894,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 895,
@@ -2924,25 +2826,11 @@
         },
         {
           "start": 811,
-          "end": 878,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 879,
-          "end": 879,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 880,
           "end": 891,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 892,
@@ -3299,25 +3187,11 @@
         },
         {
           "start": 809,
-          "end": 876,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 877,
-          "end": 877,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 878,
           "end": 889,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 890,
@@ -3610,25 +3484,11 @@
         },
         {
           "start": 809,
-          "end": 876,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 877,
-          "end": 877,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 878,
           "end": 889,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 890,
@@ -3921,25 +3781,11 @@
         },
         {
           "start": 809,
-          "end": 876,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 877,
-          "end": 877,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 878,
           "end": 889,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 890,
@@ -4260,25 +4106,11 @@
         },
         {
           "start": 811,
-          "end": 878,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 879,
-          "end": 879,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 880,
           "end": 891,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 892,
@@ -4571,25 +4403,11 @@
         },
         {
           "start": 807,
-          "end": 874,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 875,
-          "end": 875,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 876,
           "end": 887,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 888,
@@ -4896,25 +4714,11 @@
         },
         {
           "start": 815,
-          "end": 882,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 883,
-          "end": 883,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 884,
           "end": 895,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 896,
@@ -5413,25 +5217,11 @@
         },
         {
           "start": 819,
-          "end": 886,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 887,
-          "end": 887,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 888,
           "end": 899,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 900,
@@ -5680,25 +5470,11 @@
         },
         {
           "start": 813,
-          "end": 880,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 881,
-          "end": 881,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 882,
           "end": 893,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 894,
@@ -6019,25 +5795,11 @@
         },
         {
           "start": 810,
-          "end": 877,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 878,
-          "end": 878,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 879,
           "end": 890,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 891,
@@ -6467,25 +6229,11 @@
         },
         {
           "start": 809,
-          "end": 876,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 877,
-          "end": 877,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 878,
           "end": 889,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 890,
@@ -6804,25 +6552,11 @@
         },
         {
           "start": 816,
-          "end": 883,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 884,
-          "end": 884,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 885,
           "end": 896,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 897,
@@ -7157,25 +6891,11 @@
         },
         {
           "start": 816,
-          "end": 883,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 884,
-          "end": 884,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 885,
           "end": 896,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 897,
@@ -7552,25 +7272,11 @@
         },
         {
           "start": 810,
-          "end": 877,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 878,
-          "end": 878,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 879,
           "end": 890,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 891,
@@ -7891,25 +7597,11 @@
         },
         {
           "start": 810,
-          "end": 877,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 878,
-          "end": 878,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 879,
           "end": 890,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 891,
@@ -8230,25 +7922,11 @@
         },
         {
           "start": 809,
-          "end": 876,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 877,
-          "end": 877,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 878,
           "end": 889,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 890,
@@ -8541,25 +8219,11 @@
         },
         {
           "start": 810,
-          "end": 877,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 878,
-          "end": 878,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 879,
           "end": 890,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 891,
@@ -8852,25 +8516,11 @@
         },
         {
           "start": 772,
-          "end": 839,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 840,
-          "end": 840,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 841,
           "end": 852,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 853,
@@ -9163,25 +8813,11 @@
         },
         {
           "start": 769,
-          "end": 836,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 837,
-          "end": 837,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 838,
           "end": 849,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 850,
@@ -9524,25 +9160,11 @@
         },
         {
           "start": 765,
-          "end": 832,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 833,
-          "end": 833,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 834,
           "end": 845,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 846,
@@ -9835,25 +9457,11 @@
         },
         {
           "start": 773,
-          "end": 840,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 841,
-          "end": 841,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 842,
           "end": 853,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 854,
@@ -10338,25 +9946,11 @@
         },
         {
           "start": 777,
-          "end": 844,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 845,
-          "end": 845,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 846,
           "end": 857,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 858,
@@ -10579,25 +10173,11 @@
         },
         {
           "start": 768,
-          "end": 835,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 836,
-          "end": 836,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 837,
           "end": 848,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 849,
@@ -10974,25 +10554,11 @@
         },
         {
           "start": 769,
-          "end": 836,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 837,
-          "end": 837,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 838,
           "end": 849,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 850,
@@ -11335,25 +10901,11 @@
         },
         {
           "start": 773,
-          "end": 840,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 841,
-          "end": 841,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 842,
           "end": 853,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 854,
@@ -11850,25 +11402,11 @@
         },
         {
           "start": 782,
-          "end": 849,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 850,
-          "end": 850,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 851,
           "end": 862,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 863,
@@ -12105,25 +11643,11 @@
         },
         {
           "start": 769,
-          "end": 836,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 837,
-          "end": 837,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 838,
           "end": 849,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 850,
@@ -12466,25 +11990,11 @@
         },
         {
           "start": 765,
-          "end": 832,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 833,
-          "end": 833,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 834,
           "end": 845,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 846,
@@ -12801,25 +12311,11 @@
         },
         {
           "start": 777,
-          "end": 844,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 845,
-          "end": 845,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 846,
           "end": 857,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 858,
@@ -13042,25 +12538,11 @@
         },
         {
           "start": 768,
-          "end": 835,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 836,
-          "end": 836,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 837,
           "end": 848,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 849,
@@ -13451,25 +12933,11 @@
         },
         {
           "start": 833,
-          "end": 900,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 901,
-          "end": 901,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 902,
           "end": 913,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 914,
@@ -13795,25 +13263,11 @@
         },
         {
           "start": 830,
-          "end": 897,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 898,
-          "end": 898,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 899,
           "end": 910,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 911,
@@ -14203,25 +13657,11 @@
         },
         {
           "start": 826,
-          "end": 893,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 894,
-          "end": 894,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 895,
           "end": 906,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 907,
@@ -14561,25 +14001,11 @@
         },
         {
           "start": 834,
-          "end": 901,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 902,
-          "end": 902,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 903,
           "end": 914,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 915,
@@ -15097,25 +14523,11 @@
         },
         {
           "start": 838,
-          "end": 905,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 906,
-          "end": 906,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 907,
           "end": 918,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 919,
@@ -15385,25 +14797,11 @@
         },
         {
           "start": 829,
-          "end": 896,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 897,
-          "end": 897,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 898,
           "end": 909,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 910,
@@ -15827,25 +15225,11 @@
         },
         {
           "start": 835,
-          "end": 902,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 14,
-          "sourceEnd": 81
-        },
-        {
-          "start": 903,
-          "end": 903,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 904,
           "end": 915,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-hook-kit/agent_hook_kit/tools.py",
-          "sourceStart": 85,
-          "sourceEnd": 96
+          "sourceStart": 14,
+          "sourceEnd": 94
         },
         {
           "start": 916,
