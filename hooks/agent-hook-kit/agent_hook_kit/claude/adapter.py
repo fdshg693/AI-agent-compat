@@ -52,6 +52,7 @@ _ahk_CLAUDE_TOOLS = _ahk_ToolTable(
     },
     searches=("Glob", "Grep"),
     shells=("Bash", "PowerShell"),
+    powershells=("PowerShell",),
 )
 
 

@@ -41,6 +41,7 @@ _ahk_COPILOT_TOOLS = _ahk_ToolTable(
     searches=("grep", "rg", "glob"),
     patches={"apply_patch": None},
     shells=("bash", "powershell"),
+    powershells=("powershell",),
 )
 # The first key a payload has decides its event. Tool events are told apart below.
 _ahk_COPILOT_EVENT_KEYS = (

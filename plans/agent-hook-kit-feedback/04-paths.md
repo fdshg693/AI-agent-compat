@@ -54,7 +54,7 @@ type: Plan Step
 ## 作業単位
 
 - [x] `nl`・`awk`・`bat`・`wc`
-- [ ] ワイルドカード、エスケープ、`( )`、`bash -c`
+- [x] ワイルドカード、エスケープ、`( )`、`bash -c`
 - [ ] `event.files` と `is_folder`
 - [ ] `searches=False`
 - [ ] 拾う形と拾わない形の表と、その照合

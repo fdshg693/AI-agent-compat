@@ -16,6 +16,8 @@ class _ahk_ToolTable:
     # tool -> (what it does, keys that may hold its path)
     files: typing.Mapping[str, tuple[PathOperation, tuple[str, ...]]]
     shells: tuple[str, ...]
+    # Tools of ``shells`` that are known to run PowerShell.
+    powershells: tuple[str, ...] = ()
     # Tools of ``files`` whose path is optional and defaults to the working directory.
     searches: tuple[str, ...] = ()
     # Tools whose argument is an ``apply_patch`` body -> its key. None: the key is not
@@ -77,7 +79,7 @@ def _ahk_tool_fields(
             command = value
             folder = tool_input.get(table.shell_cwd_key) if table.shell_cwd_key else None
             command_cwd = os.path.join(cwd, folder) if isinstance(folder, str) else cwd
-            paths = _ahk_shell_paths(command, command_cwd)
+            paths = _ahk_shell_paths(command, command_cwd, powershell=name in table.powershells)
         else:
             problems.append(f"{name} has no {table.command_key}")
     fields = {
