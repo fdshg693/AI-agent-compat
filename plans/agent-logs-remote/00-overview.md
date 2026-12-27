@@ -1,13 +1,13 @@
 ---
 type: Plan
-status: implementing-in-progress
+status: implementing-done
 steps: # 上から実行順
   01-origin-and-tags: done
   02-extra-roots: done
   03-push: done
   04-azure-store: done
   05-pull-and-archive: done
-  99-wrap-up: todo
+  99-wrap-up: done
 ---
 
 # agent-logs のアップロードとダウンロード 実装プラン - 概要
