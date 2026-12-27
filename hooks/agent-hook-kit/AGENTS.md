@@ -35,6 +35,7 @@
 複数のツールで**意味が揃う**ものだけ。名前が同じでも効き方が違えば足さない（例: `allow` は、Claude Code では確認を省き、Codex ではエラーになる）。揃わないものは、ツール固有の型にする。
 
 - イベントは `<agent>/events.py` の `AgentEvent`、応答は `<agent>/responses.py` の `BeforeToolOnly`・`AfterToolOnly`、引数と結果の読み取りは `<agent>/tools.py`。`adapter.py` には置かない（1 つの型を import しただけで、変換がすべて成果物に入る）。
+- `Compacted` に含めるのは、圧縮が**終わった後**に届くイベントだけ。直前のイベント（`PreCompact` など）は、圧縮が取りやめになることがあるので含めない。1 回の圧縮で 2 つのイベントが届くツールでは、片方だけを `Compacted` にする。
 - 2 つ目のツールでも同じ意味だと確かめられたら、共通の型へ上げる。
 - `tests/typing/real_hooks.py` は、`agent-tooling` のフックの骨格。型を変えたら、ここが通ることを確かめる。
 

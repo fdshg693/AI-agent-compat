@@ -146,6 +146,8 @@ def _payloads(args: argparse.Namespace, hook: Hook) -> list[str]:
         payload = samples.subagent_start(args.subagent_start, tester.session_id)
     elif args.subagent_stop is not None:
         payload = samples.subagent_stop(args.subagent_stop, tester.session_id, False)
+    elif args.compacted:
+        payload = samples.compacted()
     else:
         if args.write is not None:
             call = samples.write(args.write, "sample\n")
@@ -362,6 +364,7 @@ def _parser() -> argparse.ArgumentParser:
     event.add_argument("--stop", action="store_true")
     event.add_argument("--subagent-start", metavar="TYPE", help="a subagent of this type starts")
     event.add_argument("--subagent-stop", metavar="TYPE", help="a subagent of this type ends")
+    event.add_argument("--compacted", action="store_true", help="after a compaction")
     event.add_argument("--payload", metavar="FILE", help="your own JSON ('-': stdin)")
     run.add_argument("--after", action="store_true", help="after the tool instead of before")
     run.add_argument("--cwd", type=Path, default=Path(), help="folder the agent works in")

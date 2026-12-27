@@ -13,6 +13,7 @@ from ..agent import Agent, _ahk_Decision, _ahk_Parsed
 from ..events import (
     AfterTool,
     BeforeTool,
+    Compacted,
     Event,
     NativeEvent,
     PermissionRequest,
@@ -190,6 +191,7 @@ COPILOT = Agent(
         Stop: ("agentStop",),
         SubagentStart: ("subagentStart",),
         SubagentStop: ("subagentStop",),
+        Compacted: (),
         Question: ("notification",),
         PermissionRequest: ("notification",),
     },
@@ -202,6 +204,7 @@ COPILOT = Agent(
         Stop: (Continue,),
         SubagentStart: (AddContext,),
         SubagentStop: (Continue,),
+        Compacted: (),
     },
     unsupported={
         **{
@@ -216,6 +219,7 @@ COPILOT = Agent(
                 SubagentStop,
             )
         },
+        (Compacted, TellUser): "Copilot only has an event before a compaction",
         (PromptSubmit, Deny): "Copilot discards the output of this event",
         (PromptSubmit, AddContext): "Copilot discards the output of this event. "
         "Add the context at SessionStart or around a tool",

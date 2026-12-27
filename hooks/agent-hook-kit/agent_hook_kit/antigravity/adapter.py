@@ -9,6 +9,7 @@ from ..agent import Agent, _ahk_Decision, _ahk_Parsed
 from ..events import (
     AfterTool,
     BeforeTool,
+    Compacted,
     Event,
     NativeEvent,
     PermissionRequest,
@@ -140,6 +141,7 @@ ANTIGRAVITY = Agent(
         Stop: ("Stop",),
         SubagentStart: (),
         SubagentStop: (),
+        Compacted: (),
         Question: ("PreToolUse",),
         PermissionRequest: (),
     },
@@ -152,6 +154,7 @@ ANTIGRAVITY = Agent(
         Stop: (Continue,),
         SubagentStart: (),
         SubagentStop: (),
+        Compacted: (),
     },
     unsupported={
         **{
@@ -167,6 +170,7 @@ ANTIGRAVITY = Agent(
             (event, TellUser): "Antigravity's systemMessage is for the model"
             for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)
         },
+        (Compacted, TellUser): "Antigravity has no event for a compaction",
         (PromptSubmit, Deny): _ahk_ANTIGRAVITY_NO_PROMPT,
         (PromptSubmit, AddContext): _ahk_ANTIGRAVITY_NO_PROMPT,
         (AfterTool, AddContext): "Antigravity can only replace the whole result. "

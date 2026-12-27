@@ -198,6 +198,14 @@ class SubagentStop(Event):
 
 
 @dataclasses.dataclass(frozen=True)
+class Compacted(Event):
+    """The conversation has been compacted, so the model no longer has what was added before.
+
+    Only for a compaction that is over. ``subagent_id`` tells whose conversation it was.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class Question(Event):
     """The agent has asked the user something and is waiting. Runs before the answer."""
 
@@ -993,6 +1001,8 @@ def _ahk_claude_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
     problems: tuple[str, ...] = ()
     if name == "SessionStart":
         event = SessionStart(**base, source=_ahk_text(raw, "source"))
+        # PostCompact follows, but Claude Code drops its systemMessage.
+        also = Compacted(**base) if event.source == "compact" else None
     elif name == "SessionEnd":
         event = SessionEnd(**base, reason=_ahk_text(raw, "reason"))
     elif name == "UserPromptSubmit":
@@ -1052,6 +1062,7 @@ CLAUDE = Agent(
         Stop: ("Stop",),
         SubagentStart: ("SubagentStart",),
         SubagentStop: ("SubagentStop",),
+        Compacted: ("SessionStart",),
         Question: ("PreToolUse",),
         PermissionRequest: ("PermissionRequest",),
     },
@@ -1064,13 +1075,14 @@ CLAUDE = Agent(
         Stop: (Continue, TellUser),
         SubagentStart: (AddContext, TellUser),
         SubagentStop: (Continue, TellUser),
+        Compacted: (TellUser,),
     },
     unsupported={},
     tool_names=_ahk_CLAUDE_TOOLS.names(),
     searches=_ahk_CLAUDE_TOOLS.searches,
     # Claude Code ignores unknown keys instead of rejecting the output.
     output_keys={},
-    matchers={Question: ("AskUserQuestion",)},
+    matchers={Question: ("AskUserQuestion",), Compacted: ("compact",)},
     parse=_ahk_claude_parse,
     render=_ahk_claude_render,
     own_responses={
@@ -1108,6 +1120,9 @@ _ahk_FSubagentStart = typing.TypeVar(
 )
 _ahk_FSubagentStop = typing.TypeVar(
     "_ahk_FSubagentStop", bound=typing.Callable[[SubagentStop], _ahk_Answer[SubagentStopResponse]]
+)
+_ahk_FCompacted = typing.TypeVar(
+    "_ahk_FCompacted", bound=typing.Callable[[Compacted], _ahk_Answer[TellUser]]
 )
 _ahk_FQuestion = typing.TypeVar("_ahk_FQuestion", bound=typing.Callable[[Question], None])
 _ahk_FPermission = typing.TypeVar(
@@ -1285,6 +1300,17 @@ class Hook:
 
         def register(function: _ahk_FSubagentStop) -> _ahk_FSubagentStop:
             self._handlers.append(_ahk_Handler(SubagentStop, function, agents=only))
+            return function
+
+        return register
+
+    def compacted(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FCompacted], _ahk_FCompacted]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FCompacted) -> _ahk_FCompacted:
+            self._handlers.append(_ahk_Handler(Compacted, function, agents=only))
             return function
 
         return register

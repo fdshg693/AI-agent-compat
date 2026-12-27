@@ -7,6 +7,7 @@ import typing
 from ..events import (
     AfterTool,
     BeforeTool,
+    Compacted,
     Event,
     PromptSubmit,
     SessionEnd,
@@ -80,6 +81,8 @@ def claude_payload(event: Stop) -> ClaudeStop | None: ...
 def claude_payload(event: SubagentStart) -> ClaudePayload | None: ...
 @typing.overload
 def claude_payload(event: SubagentStop) -> ClaudeSubagentStop | None: ...
+@typing.overload
+def claude_payload(event: Compacted) -> ClaudeSessionStart | None: ...
 @typing.overload
 def claude_payload(event: Event) -> ClaudePayload | None: ...
 def claude_payload(event: Event) -> object:

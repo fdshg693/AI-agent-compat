@@ -105,6 +105,10 @@ class HookTester:
         payload = self.samples.subagent_stop(agent_type, self.session_id, continued)
         return self._run(json.dumps(self.full({**payload, **extra})), self._all, stop=True)
 
+    def compacted(self, **extra: object) -> HookResult:
+        """On Claude Code this is a session start, so ``session_start`` functions run as well."""
+        return self.send({**self.samples.compacted(), **extra})
+
     def command(self, name: str, *args: str) -> int:
         """Run a command of the hook; return its exit code. Exceptions and stdout are the test's."""
         code = _ahk_run_command(self.hook, self.agent, (name, *args))

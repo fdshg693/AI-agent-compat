@@ -78,7 +78,7 @@ import json
 import os
 import time
 
-from agent_hook_kit import Event, Hook, PermissionRequest, PromptSubmit, Stop
+from agent_hook_kit import Compacted, Event, Hook, PermissionRequest, PromptSubmit, Stop
 from agent_hook_kit.kilo import (
     KiloAnswered, KiloSessionChanged, kilo_headless, kilo_needs, kilo_root_session
 )
@@ -105,6 +105,12 @@ def asked(event: PermissionRequest) -> None:
 @kilo_needs("root_session")
 def answered(event: Event) -> None:
     note(event, kilo_headless(event))
+
+
+@hook.compacted()
+@kilo_needs("root_session")
+def compacted(event: Compacted) -> None:
+    note(event)
 
 
 @hook.on(KiloSessionChanged)

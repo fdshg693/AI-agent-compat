@@ -68,7 +68,7 @@ Antigravity はどれも対応なし。
 ## 作業単位
 
 - [x] `SubagentStart`・`SubagentStop`（対応する全ツール）
-- [ ] `Compacted`（対応する全ツール）
+- [x] `Compacted`（対応する全ツール）
 
 ## 進め方
 
@@ -77,3 +77,5 @@ Antigravity はどれも対応なし。
 ## 実行中に判明した変更
 
 - Step 1 の結果で、対応するツールと応答、Claude Code の `Compacted` の作り方、空の `agent_type` の扱いを決めた。
+- `agent.py`・`build/kit_hooks.py`・`kilo/bridge.ts` は変えずに済んだ。matcher は今の仕組みで足り、橋渡しはバスのイベントをもともと名前だけで通す。テストは `test_subagents.py`・`test_compacted.py` に分けた。
+- README の「サブエージェントの中で親の `session_id` になるのは Codex だけ」は誤りだった。Step 1 の実測では Claude Code も親の ID なので直した。

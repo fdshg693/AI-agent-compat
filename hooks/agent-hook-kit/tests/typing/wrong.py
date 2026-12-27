@@ -8,6 +8,7 @@ from agent_hook_kit import (
     Ask,
     BeforeTool,
     Command,
+    Compacted,
     Continue,
     Deny,
     Hook,
@@ -104,6 +105,11 @@ def denies_a_subagent(event: SubagentStart) -> Deny | None:
 
 @hook.subagent_stop()  # E: type-var
 def takes_the_wrong_stop(event: Stop) -> Continue | None:
+    return None
+
+
+@hook.compacted()  # E: type-var
+def context_after_compaction(event: Compacted) -> AddContext | None:
     return None
 
 

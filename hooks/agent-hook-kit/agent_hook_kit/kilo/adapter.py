@@ -13,6 +13,7 @@ from ..agent import Agent, _ahk_Decision, _ahk_Parsed
 from ..events import (
     AfterTool,
     BeforeTool,
+    Compacted,
     Event,
     NativeEvent,
     PermissionRequest,
@@ -104,6 +105,8 @@ def _ahk_kilo_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
                 _ahk_text({"text": _ahk_kilo_needed(raw, "last_message")}, "text") or None
             ),
         )
+    elif name == "session.compacted":
+        event = Compacted(**base)
     elif name == "question.asked":
         text = _ahk_first_question(raw.get("properties"), ("question", "header"))
         event = Question(**base, text=text)
@@ -142,6 +145,7 @@ KILO = Agent(
         Stop: ("session.status.idle",),
         SubagentStart: (),
         SubagentStop: (),
+        Compacted: ("session.compacted",),
         Question: ("question.asked",),
         PermissionRequest: ("permission.asked",),
     },
@@ -154,6 +158,7 @@ KILO = Agent(
         Stop: (),
         SubagentStart: (),
         SubagentStop: (),
+        Compacted: (),
     },
     unsupported={
         **{
@@ -167,7 +172,7 @@ KILO = Agent(
         },
         **{
             (event, TellUser): "a Kilo plugin has no text that only the user sees"
-            for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)
+            for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop, Compacted)
         },
         (BeforeTool, Ask): "a Kilo plugin cannot ask. Return Deny, "
         "or leave the confirmation to Kilo's permission settings",

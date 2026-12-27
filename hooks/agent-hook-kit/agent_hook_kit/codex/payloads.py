@@ -7,6 +7,7 @@ import typing
 from ..events import (
     AfterTool,
     BeforeTool,
+    Compacted,
     Event,
     PromptSubmit,
     SessionEnd,
@@ -62,6 +63,10 @@ class CodexSubagentStop(CodexStop, total=False):
     agent_transcript_path: str
 
 
+class CodexPostCompact(CodexPayload, total=False):
+    trigger: str
+
+
 @typing.overload
 def codex_payload(event: SessionStart) -> CodexSessionStart | None: ...
 @typing.overload
@@ -78,6 +83,8 @@ def codex_payload(event: Stop) -> CodexStop | None: ...
 def codex_payload(event: SubagentStart) -> CodexPayload | None: ...
 @typing.overload
 def codex_payload(event: SubagentStop) -> CodexSubagentStop | None: ...
+@typing.overload
+def codex_payload(event: Compacted) -> CodexPostCompact | None: ...
 @typing.overload
 def codex_payload(event: Event) -> CodexPayload | None: ...
 def codex_payload(event: Event) -> object:

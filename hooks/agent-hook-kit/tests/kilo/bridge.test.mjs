@@ -221,6 +221,16 @@ test("idle brings the last reply, and session.idle does not count again", async 
   assert.equal(calls.messages, 2);
 });
 
+test("a compaction is reported for the session and for a subagent", async () => {
+  const { hooks } = await load(WATCH);
+  await send(hooks, "session.compacted", "root");
+  await send(hooks, "session.compacted", "child");
+  assert.deepEqual(await watched(2), [
+    ["session.compacted", ["root", "/project"], "no"],
+    ["session.compacted", ["root", "/project"], "yes"],
+  ]);
+});
+
 test("a changed session is described by its own event", async () => {
   const { hooks } = await load(WATCH);
   await send(hooks, "session.created", undefined, { info: { id: "new", directory: "/new" } });

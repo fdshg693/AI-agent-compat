@@ -12,6 +12,7 @@ from ..agent import Agent, _ahk_Decision, _ahk_Parsed
 from ..events import (
     AfterTool,
     BeforeTool,
+    Compacted,
     Event,
     NativeEvent,
     PermissionRequest,
@@ -147,6 +148,7 @@ CURSOR = Agent(
         Stop: ("stop",),
         SubagentStart: ("subagentStart",),
         SubagentStop: ("subagentStop",),
+        Compacted: (),
         Question: (),
         PermissionRequest: (),
     },
@@ -159,6 +161,7 @@ CURSOR = Agent(
         Stop: (Continue,),
         SubagentStart: (),
         SubagentStop: (Continue,),
+        Compacted: (),
     },
     unsupported={
         **{
@@ -176,6 +179,7 @@ CURSOR = Agent(
         (BeforeTool, Ask): "Cursor accepts it but runs the tool without asking. Return Deny",
         (PromptSubmit, AddContext): "Cursor has no field for it. "
         "Add the context at SessionStart or around a tool",
+        (Compacted, TellUser): "Cursor only has an event before a compaction",
         (SubagentStart, AddContext): "Cursor only takes a permission here. "
         "Add the context around a tool",
     },

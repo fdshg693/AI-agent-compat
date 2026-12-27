@@ -10,6 +10,7 @@ from ..agent import Agent
 from ..declared import kilo_needs_by_event
 from ..events import (
     BeforeTool,
+    Compacted,
     PromptSubmit,
     SessionEnd,
     SessionStart,
@@ -143,6 +144,9 @@ class Samples:
             "stop_hook_active": continued,
         }
 
+    def compacted(self) -> Payload:
+        return self.event(Compacted)
+
     def interpret(self, output: Payload | None, stop: bool) -> HookResult:
         """``stop``: the output answers a Stop or SubagentStop event."""
         raise NotImplementedError
@@ -163,6 +167,10 @@ class ClaudeSamples(Samples):
             **self.call(call),
             "tool_response": result,
         }
+
+    def compacted(self) -> Payload:
+        # A session that starts again after the compaction.
+        return self.session_start("compact")
 
     def interpret(self, output: Payload | None, stop: bool) -> HookResult:
         data = output or {}
@@ -198,6 +206,9 @@ class CodexSamples(ClaudeSamples):
             result = {"content": [{"type": "text", "text": str(result)}], "isError": True}
         # A failed shell command arrives like a successful one.
         return super().after(call, result, failed=False)
+
+    def compacted(self) -> Payload:
+        return {**self.event(Compacted), "trigger": "auto"}
 
     @staticmethod
     def _patch(body: str) -> ToolCall:

@@ -5,6 +5,7 @@ from .events import AfterTool as AfterTool
 from .events import AgentEvent as AgentEvent
 from .events import AgentName as AgentName
 from .events import BeforeTool as BeforeTool
+from .events import Compacted as Compacted
 from .events import Event as Event
 from .events import NativeEvent as NativeEvent
 from .events import PathOperation as PathOperation

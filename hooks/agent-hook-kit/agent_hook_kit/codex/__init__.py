@@ -3,6 +3,7 @@
 from .adapter import CODEX as CODEX
 from .events import CodexInterrupt as CodexInterrupt
 from .payloads import CodexPayload as CodexPayload
+from .payloads import CodexPostCompact as CodexPostCompact
 from .payloads import CodexPostToolUse as CodexPostToolUse
 from .payloads import CodexPreToolUse as CodexPreToolUse
 from .payloads import CodexSessionEnd as CodexSessionEnd

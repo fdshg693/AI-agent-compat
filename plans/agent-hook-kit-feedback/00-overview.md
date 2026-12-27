@@ -6,7 +6,7 @@ steps: # 上から実行順
   02-missing-file-guard: done
   03-registrations: done
   04-paths: done
-  05-events: in-progress
+  05-events: done
   06-once: todo
   07-snippet-and-check: todo
   08-migrate-agent-tooling: todo

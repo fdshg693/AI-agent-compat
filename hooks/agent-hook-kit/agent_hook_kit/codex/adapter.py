@@ -8,6 +8,7 @@ from ..agent import Agent, _ahk_Parsed
 from ..events import (
     AfterTool,
     BeforeTool,
+    Compacted,
     Event,
     NativeEvent,
     PermissionRequest,
@@ -106,6 +107,9 @@ def _ahk_codex_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
             continued=raw.get("stop_hook_active") is True,
             last_message=_ahk_text(raw, "last_assistant_message"),
         )
+    elif name == "PostCompact":
+        # SessionStart ("compact") does not come for a subagent.
+        event = Compacted(**base)
     return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, also=also)
 
 
@@ -120,6 +124,7 @@ CODEX = Agent(
         Stop: ("Stop",),
         SubagentStart: ("SubagentStart",),
         SubagentStop: ("SubagentStop",),
+        Compacted: ("PostCompact",),
         Question: ("PreToolUse",),
         PermissionRequest: ("PermissionRequest",),
     },
@@ -132,6 +137,7 @@ CODEX = Agent(
         Stop: (Continue, TellUser),
         SubagentStart: (AddContext, TellUser),
         SubagentStop: (Continue, TellUser),
+        Compacted: (TellUser,),
     },
     unsupported={
         (BeforeTool, Ask): "Codex runs the tool without asking. Return Deny, "
@@ -169,6 +175,7 @@ CODEX = Agent(
         ),
         "Stop": (_ahk_CODEX_COMMON_KEYS | {"decision", "reason"}, frozenset()),
         "SubagentStop": (_ahk_CODEX_COMMON_KEYS | {"decision", "reason"}, frozenset()),
+        "PostCompact": (_ahk_CODEX_COMMON_KEYS, frozenset()),
     },
     matchers={Question: ("request_user_input",)},
     parse=_ahk_codex_parse,

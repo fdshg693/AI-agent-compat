@@ -13,6 +13,7 @@ from agent_hook_kit import (
     Agent,
     Ask,
     BeforeTool,
+    Compacted,
     Continue,
     Deny,
     Hook,
@@ -47,6 +48,7 @@ RESPONSES = {
     Stop: {Continue, TellUser},
     SubagentStart: {AddContext, TellUser},
     SubagentStop: {Continue, TellUser},
+    Compacted: {TellUser},
 }
 
 
@@ -199,6 +201,10 @@ def test_output_uses_only_keys_codex_accepts(agent: Agent, tmp_path: Path) -> No
     def subagent_stop(event: SubagentStop) -> Continue | None:
         return responses[0]  # type: ignore[return-value]
 
+    @hook.compacted()
+    def compacted(event: Compacted) -> TellUser | None:
+        return responses[0]  # type: ignore[return-value]
+
     tester = HookTester(hook, agent, cwd=tmp_path)
     call = tester.samples.shell("ls")
     sends = {
@@ -209,6 +215,7 @@ def test_output_uses_only_keys_codex_accepts(agent: Agent, tmp_path: Path) -> No
         Stop: tester.stop,
         SubagentStart: tester.subagent_start,
         SubagentStop: tester.subagent_stop,
+        Compacted: tester.compacted,
     }
     for event, send in sends.items():
         name = agent.events[event][0]

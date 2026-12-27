@@ -8,6 +8,7 @@ from ..agent import Agent, _ahk_Decision, _ahk_Parsed
 from ..events import (
     AfterTool,
     BeforeTool,
+    Compacted,
     Event,
     NativeEvent,
     PermissionRequest,
@@ -80,6 +81,8 @@ def _ahk_claude_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
     problems: tuple[str, ...] = ()
     if name == "SessionStart":
         event = SessionStart(**base, source=_ahk_text(raw, "source"))
+        # PostCompact follows, but Claude Code drops its systemMessage.
+        also = Compacted(**base) if event.source == "compact" else None
     elif name == "SessionEnd":
         event = SessionEnd(**base, reason=_ahk_text(raw, "reason"))
     elif name == "UserPromptSubmit":
@@ -139,6 +142,7 @@ CLAUDE = Agent(
         Stop: ("Stop",),
         SubagentStart: ("SubagentStart",),
         SubagentStop: ("SubagentStop",),
+        Compacted: ("SessionStart",),
         Question: ("PreToolUse",),
         PermissionRequest: ("PermissionRequest",),
     },
@@ -151,13 +155,14 @@ CLAUDE = Agent(
         Stop: (Continue, TellUser),
         SubagentStart: (AddContext, TellUser),
         SubagentStop: (Continue, TellUser),
+        Compacted: (TellUser,),
     },
     unsupported={},
     tool_names=_ahk_CLAUDE_TOOLS.names(),
     searches=_ahk_CLAUDE_TOOLS.searches,
     # Claude Code ignores unknown keys instead of rejecting the output.
     output_keys={},
-    matchers={Question: ("AskUserQuestion",)},
+    matchers={Question: ("AskUserQuestion",), Compacted: ("compact",)},
     parse=_ahk_claude_parse,
     render=_ahk_claude_render,
     own_responses={

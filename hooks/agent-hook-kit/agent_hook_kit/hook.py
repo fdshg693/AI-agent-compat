@@ -10,6 +10,7 @@ from .events import (
     AgentEvent,
     AgentName,
     BeforeTool,
+    Compacted,
     Event,
     NativeEvent,
     PermissionRequest,
@@ -32,6 +33,7 @@ from .responses import (
     StopResponse,
     SubagentStartResponse,
     SubagentStopResponse,
+    TellUser,
 )
 
 OnError = typing.Literal["pass", "deny"]
@@ -62,6 +64,9 @@ _ahk_FSubagentStart = typing.TypeVar(
 )
 _ahk_FSubagentStop = typing.TypeVar(
     "_ahk_FSubagentStop", bound=typing.Callable[[SubagentStop], _ahk_Answer[SubagentStopResponse]]
+)
+_ahk_FCompacted = typing.TypeVar(
+    "_ahk_FCompacted", bound=typing.Callable[[Compacted], _ahk_Answer[TellUser]]
 )
 _ahk_FQuestion = typing.TypeVar("_ahk_FQuestion", bound=typing.Callable[[Question], None])
 _ahk_FPermission = typing.TypeVar(
@@ -239,6 +244,17 @@ class Hook:
 
         def register(function: _ahk_FSubagentStop) -> _ahk_FSubagentStop:
             self._handlers.append(_ahk_Handler(SubagentStop, function, agents=only))
+            return function
+
+        return register
+
+    def compacted(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FCompacted], _ahk_FCompacted]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FCompacted) -> _ahk_FCompacted:
+            self._handlers.append(_ahk_Handler(Compacted, function, agents=only))
             return function
 
         return register

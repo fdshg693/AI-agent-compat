@@ -134,6 +134,14 @@ class SubagentStop(Event):
 
 
 @dataclasses.dataclass(frozen=True)
+class Compacted(Event):
+    """The conversation has been compacted, so the model no longer has what was added before.
+
+    Only for a compaction that is over. ``subagent_id`` tells whose conversation it was.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class Question(Event):
     """The agent has asked the user something and is waiting. Runs before the answer."""
 

@@ -177,6 +177,14 @@ class SubagentStop(Event):
 
 
 @dataclasses.dataclass(frozen=True)
+class Compacted(Event):
+    """The conversation has been compacted, so the model no longer has what was added before.
+
+    Only for a compaction that is over. ``subagent_id`` tells whose conversation it was.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class Question(Event):
     """The agent has asked the user something and is waiting. Runs before the answer."""
 
@@ -973,6 +981,9 @@ def _ahk_codex_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
             continued=raw.get("stop_hook_active") is True,
             last_message=_ahk_text(raw, "last_assistant_message"),
         )
+    elif name == "PostCompact":
+        # SessionStart ("compact") does not come for a subagent.
+        event = Compacted(**base)
     return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, also=also)
 
 
@@ -987,6 +998,7 @@ CODEX = Agent(
         Stop: ("Stop",),
         SubagentStart: ("SubagentStart",),
         SubagentStop: ("SubagentStop",),
+        Compacted: ("PostCompact",),
         Question: ("PreToolUse",),
         PermissionRequest: ("PermissionRequest",),
     },
@@ -999,6 +1011,7 @@ CODEX = Agent(
         Stop: (Continue, TellUser),
         SubagentStart: (AddContext, TellUser),
         SubagentStop: (Continue, TellUser),
+        Compacted: (TellUser,),
     },
     unsupported={
         (BeforeTool, Ask): "Codex runs the tool without asking. Return Deny, "
@@ -1036,6 +1049,7 @@ CODEX = Agent(
         ),
         "Stop": (_ahk_CODEX_COMMON_KEYS | {"decision", "reason"}, frozenset()),
         "SubagentStop": (_ahk_CODEX_COMMON_KEYS | {"decision", "reason"}, frozenset()),
+        "PostCompact": (_ahk_CODEX_COMMON_KEYS, frozenset()),
     },
     matchers={Question: ("request_user_input",)},
     parse=_ahk_codex_parse,
@@ -1071,6 +1085,9 @@ _ahk_FSubagentStart = typing.TypeVar(
 )
 _ahk_FSubagentStop = typing.TypeVar(
     "_ahk_FSubagentStop", bound=typing.Callable[[SubagentStop], _ahk_Answer[SubagentStopResponse]]
+)
+_ahk_FCompacted = typing.TypeVar(
+    "_ahk_FCompacted", bound=typing.Callable[[Compacted], _ahk_Answer[TellUser]]
 )
 _ahk_FQuestion = typing.TypeVar("_ahk_FQuestion", bound=typing.Callable[[Question], None])
 _ahk_FPermission = typing.TypeVar(
@@ -1248,6 +1265,17 @@ class Hook:
 
         def register(function: _ahk_FSubagentStop) -> _ahk_FSubagentStop:
             self._handlers.append(_ahk_Handler(SubagentStop, function, agents=only))
+            return function
+
+        return register
+
+    def compacted(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FCompacted], _ahk_FCompacted]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FCompacted) -> _ahk_FCompacted:
+            self._handlers.append(_ahk_Handler(Compacted, function, agents=only))
             return function
 
         return register

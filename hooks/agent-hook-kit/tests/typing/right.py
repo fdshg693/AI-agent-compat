@@ -8,6 +8,7 @@ from agent_hook_kit import (
     Ask,
     BeforeTool,
     Command,
+    Compacted,
     Continue,
     Deny,
     Hook,
@@ -108,6 +109,12 @@ def child_stops(event: SubagentStop) -> Continue | None:
     raw = claude_payload(event)
     print(raw.get("agent_transcript_path") if raw else None, event.last_message)
     return None if event.continued else Continue("more")
+
+
+@hook.compacted()
+def compacted(event: Compacted) -> TellUser | None:
+    raw = codex_payload(event)
+    return TellUser(raw.get("trigger", "")) if raw is not None else None
 
 
 @hook.question()

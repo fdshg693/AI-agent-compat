@@ -85,6 +85,7 @@ def protect(event: BeforeTool) -> Deny | None:
 | `@hook.stop()`                    | `Stop`              | `continued`（前回の `Continue` で続いた応答か）・`last_message`                                                      |
 | `@hook.subagent_start()`          | `SubagentStart`     | `agent_type`（`Explore` など、ツールが付けた種類の名前）。文脈はサブエージェントに届く                               |
 | `@hook.subagent_stop()`           | `SubagentStop`      | `agent_type`・`continued`・`last_message`（サブエージェントの最後の返答）。`Continue` はサブエージェントを続けさせる |
+| `@hook.compacted()`               | `Compacted`         | 固有の項目は無い。会話の圧縮が終わった。前に渡した文脈は、モデルに残っていないとみなす                               |
 | `@hook.question()`                | `Question`          | `text`。ユーザーに質問して待っている。答えの前に動く                                                                 |
 | `@hook.permission_request()`      | `PermissionRequest` | `tool_name`・`target`（コマンド・パス・URL）・`message`。許可を待っている。ここから答えることはできない              |
 | `@hook.native("claude", "Event")` | `NativeEvent`       | `name`。共通のイベントや応答に無いものを、ツールの名前のまま扱う。応答は `NativeOutput`（生の JSON）                 |
@@ -120,8 +121,9 @@ def protect(event: BeforeTool) -> Deny | None:
 | `SubagentStart` → `TellUser`   | ○      | ○     | ×      | ×       | ×           | ×    |
 | `SubagentStop` → `Continue`    | ○      | ○     | ○      | ○       | ×           | ×    |
 | `SubagentStop` → `TellUser`    | ○      | ○     | ×      | ×       | ×           | ×    |
+| `Compacted` → `TellUser`       | ○      | ○     | ×      | ×       | ×           | ×    |
 
-`SessionEnd` は、Antigravity と Kilo Code に無い。`PromptSubmit` は Antigravity に無い。`Question` と `PermissionRequest` は Cursor に無く、`PermissionRequest` は Antigravity にも無い。`SubagentStart` と `SubagentStop` は Antigravity と Kilo Code に無い。無いイベントの関数は呼ばれず、ビルドが警告する。
+`SessionEnd` は、Antigravity と Kilo Code に無い。`PromptSubmit` は Antigravity に無い。`Question` と `PermissionRequest` は Cursor に無く、`PermissionRequest` は Antigravity にも無い。`SubagentStart` と `SubagentStop` は Antigravity と Kilo Code に無い。`Compacted` は Cursor・Copilot・Antigravity に無い。無いイベントの関数は呼ばれず、ビルドが警告する。
 
 ### ツールごとの違い
 
@@ -142,6 +144,8 @@ def protect(event: BeforeTool) -> Deny | None:
 - **サブエージェントの開始と終了は、数が合うとは限らない。** Claude Code は、圧縮などの内部の処理が終わったときにも、開始なしに `SubagentStop` を出す。`agent_type` が空のものは、キットが関数に渡さない。`--agent` で起動したセッションではそのエージェントの名前が入り、見分けられない。
 - **Copilot では、サブエージェントの終わりに `Stop` も動く。** 先に子の `session_id` で `Stop`、次に親の `session_id` で `SubagentStop` が来る。`subagent_id` はどちらも同じ。
 - **Cursor の `SubagentStart` は受け取るだけで、`SubagentStop` には `subagent_id` が無い。** どちらも文書だけに基づき、実機では確かめていない。
+- **`Compacted` は、圧縮が終わった後だけを表す。** メインでもサブエージェントでも動き、`subagent_id` で見分ける。圧縮の直前のイベントしか無いツール（Cursor・Copilot）は対応しない。圧縮が取りやめになることがあるため。ここから文脈は足せない。
+- **Claude Code の `Compacted` は、`SessionStart`（`source` が `compact`）から作る。** `PostCompact` では `TellUser` の文が捨てられるため。`session_start` の関数もあれば、同じ 1 回の起動で、書いた順に両方が動く。`registrations` に `SessionStart` の matcher を自分で書くときは、`compact` を含める。Codex は `PostCompact`、Kilo Code は `session.compacted` から作る（Kilo Code は実機では確かめていない）。
 - **`Stop.last_message` は、Copilot と Antigravity では transcript の末尾から読む。** 参照したときに初めて読む。Kilo Code では[宣言](#kilo-code-に問い合わせる値)が要る。Cursor では `None`。
 - **`Continue` には上限がある。** Cursor は既定で 5 回、Copilot は連続 8 回。Antigravity の `Stop` は裏の処理が残っていても動く（`fullyIdle` で見分ける）。
 - **Cursor の `SessionStart` は待たれない。** 最初の応答に文脈が間に合うとは限らない。サブエージェントかどうかも分からない（`unknown`）。
