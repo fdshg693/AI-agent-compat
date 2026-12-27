@@ -151,6 +151,8 @@ agent-live --prune                  # 閉じたセッションの記録を消し
 
 ## 読む場所
 
+記録の形式と状態の見分け方の正本は知識スキル（`skills/plugins/ai-tools-knowledge/skills/<tool>-logs/`、Claude Code は `skills/plugins/cc-knowledge/skills/claude-logs-investigate/`）。ここには、`agent-live` が開く場所と制限だけを書く。
+
 | ツール              | 場所                                                                                                                 | 上書き                                                                                |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | claude              | `~/.claude/sessions/<pid>.json`、サブエージェントは `~/.claude/projects/*/<id>/subagents/*.meta.json`                | `AGENT_LIVE_CLAUDE_DIR`・`CLAUDE_CONFIG_DIR`                                          |

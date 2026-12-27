@@ -1,6 +1,6 @@
 ---
 name: agent-logs-cli
-description: AI コーディングツール（Claude Code・Cursor・Cline・Kilo Code・Antigravity・Codex・GitHub Copilot）がこの PC に残すローカルログを、ツールをまたいで一覧・検索・集計する `agent-logs` CLI の使い方を説明する。「前にどのツールで何をしたか探したい」「過去のセッションで特定のコマンドやファイル名が出た箇所を横断検索したい」「ツール別・モデル別・日別のセッション数やトークンを集計したい」「どのツールのログがどこにあるか確かめたい」ときに使う。個々のツールのログ形式そのものを知りたいときは各ツールの `*-logs` 知識スキル（Claude Code は claude-logs-investigate）を使う。
+description: AI コーディングツール（Claude Code・Cursor・Cline・Kilo Code・Antigravity・Codex・GitHub Copilot）がこの PC に残すローカルログを、ツールをまたいで一覧・検索・集計する `agent-logs` CLI の使い方を説明する。「前にどのツールで何をしたか探したい」「過去のセッションで特定のコマンドやファイル名が出た箇所を横断検索したい」「ツール別・モデル別・日別のセッション数やトークンを集計したい」「どのツールのログがどこにあるか確かめたい」ときに使う。個々のツールのログ形式そのものを知りたいときは各ツールの `*-logs` 知識スキル（Claude Code は claude-logs-investigate）、いま開いているセッションの一覧・停止・送信は agent-live-cli を使う。
 # 前提条件: `agent-logs` コマンドが PATH 上にあること（アンブレラのルートで `uv tool install --editable agent-compat/logs/agent-logs`）。このスキルはインストール・セットアップは一切行わない
 # このスキルの設計意図は同階層の README.md 参照（人間のメンテナ向け）
 meta:
@@ -13,7 +13,7 @@ meta:
   requires_skills: claude-logs-investigate, cursor-logs, cline-logs, kilo-logs, antigravity-logs, codex-logs, copilot-logs
   status: experimental
   description: no description
-  version: 1.1.0
+  version: 1.1.1
 ---
 
 # agent-logs CLI の使い方
@@ -21,6 +21,8 @@ meta:
 `agent-logs` は各 AI コーディングツールのローカルログを共通の形（Session / Event）に揃えて、一覧・検索・集計する読み取り専用の CLI。ログを書き換えず、外部へ送らない。インデックスを持たず毎回走査する。
 
 `export` は正規化した Session / Event を手元の NDJSON として標準出力へ流すだけで、外部へは送らない。
+
+終わったものも含む全履歴を読むので、どれがいま動いているかは分からない。それは `agent-live`（`agent-live-cli` スキル）で見る。
 
 フラグの正本は `agent-logs <subcommand> --help`。オプション表はこのスキルに転記しない。
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-live"
-version = "0.1.4"
+version = "0.1.5"
 description = "List the AI coding agent sessions that are open on this machine right now, with their state, and stop one of them or send it a message (Claude Code, Codex, GitHub Copilot, Kilo Code, Cursor, Antigravity, Cline)"
 requires-python = ">=3.11"
 dependencies = []

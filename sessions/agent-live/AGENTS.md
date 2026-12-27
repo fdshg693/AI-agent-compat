@@ -53,7 +53,8 @@ Python パッケージ `agent-live`（依存なし、Python 3.11+）、コマン
 2. `providers/__init__.py` に登録する。
 3. `tests/conftest.py` に架空の台帳を作るフィクスチャを足し、死んだ記録・使い回された PID・壊れたファイルをテストする。
 4. 実機で、ツール自身の一覧と件数・状態を突き合わせる。
-5. README の「読む場所」と対応ツールの説明を直す。
+5. README の「読む場所」と対応ツールの説明を直す。記録の形式は知識スキルに書く。
+6. 終了コード・状態の値・できる操作が変わったら、使い方スキル [agent-live-cli](../../_plugin/agent-compat-tools/skills/agent-live-cli/SKILL.md) も直す。
 
 ### コマンド
 
