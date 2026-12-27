@@ -46,7 +46,7 @@ type: Plan Step
 
 ## 作業単位
 
-- [ ] 呼ばれない関数の警告
+- [x] 呼ばれない関数の警告
 - [ ] `registration_defaults`・`registration_overrides`
 
 ## 進め方

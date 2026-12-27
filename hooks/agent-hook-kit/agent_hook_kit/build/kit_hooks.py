@@ -115,9 +115,14 @@ def _check_responses(handler: _ahk_Handler, agent: Agent, hook_id: str) -> None:
 
 
 def _derive_events(
-    hook: Hook, handlers: list[_ahk_Handler], agent: Agent, warnings: list[str]
+    hook: Hook,
+    handlers: list[_ahk_Handler],
+    spec: AgentSpec,
+    agent: Agent,
+    warnings: list[str],
 ) -> dict[str, dict[str, None] | None]:
     """Event name -> tool names in the matcher; None: every call."""
+    registered = {r["event"] for r in spec.registrations}
     late = {hook.handlers[index] for index in late_positions(hook, agent)}
     events: dict[str, dict[str, None] | None] = {}
     for handler in handlers:
@@ -141,6 +146,12 @@ def _derive_events(
                         f"it has no {' or '.join(kinds)} tool"
                     )
                     continue
+        # One of several events is enough: leaving out PostToolUseFailure can be on purpose.
+        if registered and names and registered.isdisjoint(names):
+            warnings.append(
+                f"{hook.id}: {agent.name} never calls {handler_name(handler)}: "
+                f"the registrations in hook.yaml do not have {' or '.join(names)}"
+            )
         for name in names:
             known = events.get(name, {})
             events[name] = None if tools is None or known is None else {**known, **tools}
@@ -170,13 +181,13 @@ def _denials(hook: Hook, agent: Agent, events: list[str]) -> dict[str, str]:
 
 
 def wanted_events(
-    hook: Hook, agent: Agent, warnings: list[str]
+    hook: Hook, spec: AgentSpec, agent: Agent, warnings: list[str]
 ) -> dict[str, dict[str, None] | None]:
     """Check the hook against one agent; return its events and their tools (None: all)."""
     handlers = [h for h in hook.handlers if h.is_for(agent.name)]
     for handler in handlers:
         _check_responses(handler, agent, hook.id)
-    events = _derive_events(hook, handlers, agent, warnings)
+    events = _derive_events(hook, handlers, spec, agent, warnings)
     if not events:
         raise BuildError(f"{hook.id}: {agent.name} would never call this hook")
     return events

@@ -96,8 +96,8 @@ def _entry(
     """The entry, what its record in the catalog takes from the hook, and Kilo's plugin."""
     agent = load_agent(name)
     hook = load_hook(project, spec)
-    events = wanted_events(hook, agent, warnings)
     declared = spec.agents[name]
+    events = wanted_events(hook, declared, agent, warnings)
     registered = registrations(hook, declared, agent, events)
     guard = start_guard(hook, agent, [r["event"] for r in registered], project.min_python)
     entry = Entry(

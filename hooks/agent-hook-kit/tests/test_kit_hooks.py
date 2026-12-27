@@ -106,8 +106,40 @@ def test_handler_an_agent_never_calls_is_reported(tmp_path: Path) -> None:
     assert result.warnings == ["demo: codex never calls look: it has no read tool"]
 
 
-READ = handler('before_tool(tools=("read",))', "BeforeTool", "Deny | None")
+NAMES = "AddContext, AfterTool, BeforeTool, Deny, SessionStart"
+GUARD = handler('before_tool(tools=("shell",))', "BeforeTool", "Deny | None", "guard")
+AFTER = handler("after_tool()", "AfterTool", "None")
+EXPLAIN = handler("before_tool()", "BeforeTool", "AddContext | None", "explain")
 START = handler("session_start()", "SessionStart", "None", "start")
+
+
+@pytest.mark.parametrize(
+    ("text", "agent", "events", "missing"),
+    [
+        (GUARD + START, "claude", ["PreToolUse"], "start: * SessionStart"),
+        # The other event of AfterTool may be left out on purpose.
+        (AFTER, "claude", ["PostToolUseFailure"], None),
+        (AFTER + START, "claude", ["SessionStart"], "f: * PostToolUse or PostToolUseFailure"),
+        # Cursor calls it after the tool, so that is the event to register.
+        (GUARD + EXPLAIN, "cursor", ["preToolUse"], "explain: * postToolUse"),
+        (GUARD + EXPLAIN, "cursor", ["preToolUse", "postToolUse"], None),
+        # PreInvocation only delivers the context; PreToolUse calls the function.
+        (EXPLAIN, "antigravity", ["PreInvocation"], "explain: * PreToolUse"),
+        (EXPLAIN, "antigravity", ["PreToolUse", "PreInvocation"], None),
+    ],
+)
+def test_function_missing_from_the_registrations_is_reported(
+    tmp_path: Path, text: str, agent: str, events: list[str], missing: str | None
+) -> None:
+    listed = ", ".join(f"{{event: {event}}}" for event in events)
+    result = build(
+        kit_project(tmp_path, body(NAMES, text), f"{{{agent}: {{registrations: [{listed}]}}}}")
+    )
+    expected = missing and missing.replace("*", "the registrations in hook.yaml do not have")
+    assert result.warnings == ([f"demo: {agent} never calls {expected}"] if expected else [])
+
+
+READ = handler('before_tool(tools=("read",))', "BeforeTool", "Deny | None")
 
 
 @pytest.mark.parametrize(

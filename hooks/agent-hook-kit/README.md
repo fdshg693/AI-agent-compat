@@ -219,7 +219,9 @@ agents: # 作るツール
 
 `agents` に書けるのは `claude`・`codex`・`cursor`・`antigravity`・`copilot`・`kilo`。Kilo Code だけは、Python のファイルと、それを呼ぶ TypeScript のプラグインの 2 つができる。`.kilo/plugin/` に両方を置けば動き、登録は要らない（`registrations` も書けない）。
 
-登録するイベントと matcher は、デコレータと `tools` から決まる。ほかに `distributable`・`requires_tools`・`seed_files`（初回だけ置く設定ファイル）を書ける。
+登録するイベントと matcher は、デコレータと `tools` から決まる。`registrations` を書くと、そこに無いイベントの関数は呼ばれない。受けるイベントが 1 つも登録に無い関数は、ビルドが警告する。matcher の中身までは比べないので、matcher が狭くて呼ばれない関数は見つからない。
+
+ほかに `distributable`・`requires_tools`・`seed_files`（初回だけ置く設定ファイル）を書ける。
 
 ### 外部ライブラリを使う
 
