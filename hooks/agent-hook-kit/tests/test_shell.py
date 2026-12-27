@@ -87,6 +87,8 @@ def repo(tmp_path: Path) -> Path:
         ("for f in a.txt; do cat $f; done", []),
         ("git diff a.txt", []),
         ("cat missing.txt", []),
+        ("cat ''", []),
+        ("cat a.txt ~\0 pkg\0/*.txt", []),
         ("python a.txt", []),
         ("", []),
         ("cat 'unclosed", []),

@@ -80,7 +80,7 @@ def protect(event: BeforeTool) -> Deny | None:
 | `@hook.session_start()`           | `SessionStart`      | `source`                                                                                                |
 | `@hook.session_end()`             | `SessionEnd`        | `reason`                                                                                                |
 | `@hook.prompt_submit()`           | `PromptSubmit`      | `prompt`                                                                                                |
-| `@hook.before_tool(tools=...)`    | `BeforeTool`        | `tool_name`・`kind`・`tool_input`・`tool_use_id`・`paths`・`command`・`command_cwd`                     |
+| `@hook.before_tool(tools=...)`    | `BeforeTool`        | `tool_name`・`kind`・`tool_input`・`tool_use_id`・`paths`・`files`・`command`・`command_cwd`            |
 | `@hook.after_tool(tools=...)`     | `AfterTool`         | 上に加えて `outcome`（`succeeded` / `failed` / `unknown`）・`result`・`error`                           |
 | `@hook.stop()`                    | `Stop`              | `continued`（前回の `Continue` で続いた応答か）・`last_message`                                         |
 | `@hook.question()`                | `Question`          | `text`。ユーザーに質問して待っている。答えの前に動く                                                    |
@@ -89,7 +89,7 @@ def protect(event: BeforeTool) -> Deny | None:
 
 どのイベントにも `agent`・`session_id`・`cwd`・`subagent`（`yes` / `no` / `unknown`）・`subagent_id`・`parent_session_id`・`folders`（開いているフォルダ。Cursor と Antigravity だけ）・`transcript_path`・`raw` がある。分からない値は `None`。`tools` は `read`・`write`・`shell`・`other` から選び、省くとすべてのツールが対象になる。どのツール名が当たるかは、`agent-hook-kit snippet` が出す matcher で分かる。MCP のツールは、ファイルを書くものも `other` になる。
 
-`paths` の要素は `path`・`operation`（`read` / `write` / `delete`）・`certain` を持つ。
+`paths` の要素は `path`・`operation`（`read` / `write` / `delete`）・`certain`・`is_folder` を持つ。`files` は、そこからフォルダを除いたもの（まだ無いファイルは残る）。
 
 - `path` は、`cwd` を基準にした絶対パス。`..` は畳んであり、シンボリックリンクは解決していない（`link/../a` のような書き方では、OS が開くファイルと違うことがある）。区切り文字は OS のもの。まだ無いファイルのこともある
 - パッチは、ファイルごとに 1 つずつになる。移動は、元の `delete` と先の `write`
@@ -144,8 +144,8 @@ def protect(event: BeforeTool) -> Deny | None:
 - **Kilo Code では、何も返さない関数を待たない。** 対象は発言とバスのイベントで、届いた順に 1 つずつ動く。15 秒で次へ進むが、フックは止めない（10 分で止める）。ツールの前後の関数と、文脈を返す関数は待ち、15 秒で打ち切る。
 - **Kilo Code の `native` は、バスのイベント（`permission.asked` など）を受けるだけ。** 応答は返せない。
 - **Codex には読み取り専用のツールが無い。** `tools=("read",)` だけでは一度も呼ばれない。`("read", "shell")` にして、`paths` の推定を使う。
-- **`paths` の `certain` が `False` のものは、シェルのコマンドからの推定。** 拾うのは `cat`・`grep` などの読み取りだけで、漏れがある。シェルからの書き込みは拾わない。拒否の根拠にすると抜け道になる。
-- **Claude Code の `Grep`・`Glob` の `paths` は、探す範囲。** フォルダのこともある。
+- **`paths` の `certain` が `False` のものは、シェルのコマンドからの推定。** 拾うのは `cat`・`grep` などの読み取りだけで、漏れがある。拾う形と拾わない形は[使い方スキルの表](../../_plugin/agent-compat-tools/skills/writing-agent-hooks/references/api.md#シェルのコマンドから拾うパス)にある。シェルからの書き込みは拾わない。拒否の根拠にすると抜け道になる。
+- **検索の `paths` は、探す範囲。** フォルダのこともある。シェルの `rg foo .` も同じ。ファイルだけを見るなら `event.files` を使う。検索ツール（Claude Code の `Grep`・`Glob` など）で関数を呼ばないなら、`before_tool`・`after_tool` に `searches=False` を付ける。シェルの検索には効かない。`tools` を省くか `other` を含めると、登録は全部のツールのままで、呼ばれてから外す。
 - **成否が `unknown` になるもの。** Codex の MCP 以外と、Kilo Code のシェル。失敗したコマンドも成功と同じ形で届く。Kilo Code では、失敗したツールの `AfterTool` は動かない。
 - **`session_id` は、サブエージェントの中では Codex だけが親の ID。** Copilot・Antigravity・Kilo Code は子の ID で、Cursor は未確認。状態を保存するキーには `subagent_id` も使う。
 

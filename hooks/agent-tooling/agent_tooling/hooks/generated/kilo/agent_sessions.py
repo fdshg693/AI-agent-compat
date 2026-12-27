@@ -786,7 +786,7 @@ class _ahk_Reader:
         # A leading backslash is an escape (``\\*.py``) far more often than the drive's root.
         if word.windows[:1] != "/":
             readings.append(word.windows)
-        for text in dict.fromkeys(readings):
+        for text in filter(None, dict.fromkeys(readings)):
             path = _ahk_resolve(text, cwd)
             found = self._expand(path) if _ahk_MARK_RE.search(path) else []
             # A pattern without a match stands for itself, as in ``cat app/[id]/page.tsx``.
@@ -834,6 +834,9 @@ def _ahk_shell_paths(
     Unless the tool is known to be PowerShell, a backslash is read as an escape first, and as
     a separator when that gives no existing path: Codex does not say which shell it runs.
     """
+    if "\0" in command:
+        # No shell can run it, and the functions of ``os`` raise on it.
+        return ()
     reader = _ahk_Reader(powershell)
     reader.read(command, cwd)
     return tuple(TouchedPath(path, "read", certain=False) for path in reader.found)
