@@ -62,12 +62,19 @@ type: Plan Step
 - `maintenance/docs/repo-layout.md`: 置き場所の表とサブモジュールの表
 - `sessions/agent-live/AGENTS.md`: 情報源の足し方、開かないファイル、テストで実データを読まないこと
 
+## 実行中に判明した変更
+
+- 一覧の JSON は配列にせず、`{"sessions": [...], "hidden_idle": n}` にした。隠した待機中の件数を JSON でも伝えるため。`--watch --json` は同じ形を 1 行ずつ出す。
+- `--tool` の選択肢は、情報源がある `claude` だけ。`--subagents` は Step 6 で足す。
+- リポジトリの判定は git を起動せず、`.git` を直接読む。
+- 照合: `claude agents --json` と、38 件すべての PID・ID・状態が一致した（`busy` 2・`idle` 36、すべて VS Code）。`waiting` と、端末・background などの起動元は、架空の記録でだけ確かめた。
+
 ## 作業単位
 
-- [ ] パッケージの骨組みを作り、Claude Code のセッションを一覧する
-- [ ] リポジトリ・パス・ツール・状態での絞り込みと JSON 出力を足す
-- [ ] `--watch` を足す
-- [ ] この Mac の `claude agents --json` と件数・状態を突き合わせ、README と AGENTS を書く
+- [x] パッケージの骨組みを作り、Claude Code のセッションを一覧する
+- [x] リポジトリ・パス・ツール・状態での絞り込みと JSON 出力を足す
+- [x] `--watch` を足す
+- [x] この Mac の `claude agents --json` と件数・状態を突き合わせ、README と AGENTS を書く
 - [ ] アンブレラの workspace・登録簿・文書に足す（ポインタの更新と同じコミット）
 
 ## 進め方
