@@ -10,5 +10,8 @@ type: Plan Step
 
 - [ ] Windows・Linux での動作と、Cursor・Antigravity・Cline の実機での動作は確かめられない（プラン作成時）
 - [ ] フックの台帳に、空の `.lock` が 287 件残っている。安全に消すには、フックの側でロック取得後にファイルの同一性を確かめる変更が先に要る（プラン作成時）
+- [ ] `claude agents --json` は、死んだプロセスの記録を消す。公式文書に記載が無い。`claude-logs-investigate` に書く候補（Step 1）
+- [ ] 知識スキル `codex-logs`・`copilot-logs`・`kilo-logs` に、実機で確かめたロックと状態の見分け方を書く候補（Step 1）
+- [ ] 実験の跡が各ツールの履歴に残っている。Kilo の 1 件は `agent-compat` のセッションとして見える（Step 1）
 
 ## 完了記録

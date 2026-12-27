@@ -44,14 +44,29 @@ type: Plan Step
 
 ## 調査結果
 
-（実行後に、ツールごとの判定方法の表を書く。詳細は `progress/01-discovery.md`）
+詳細と、実測か未確認かの区別は [progress/01-discovery.md](progress/01-discovery.md)。
+
+| ツール              | 開いている                                                           | 動作中                                                       | 入力待ち                                    | 待機中                                 | PID の共有                         |
+| ------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------- | -------------------------------------- | ---------------------------------- |
+| Claude Code         | `~/.claude/sessions/<pid>.json` があり、PID と開始時刻が合う         | `status: busy`                                               | `status: waiting`（理由は `waitingFor`）    | `status: idle`                         | しない                             |
+| Codex               | `thread-writer-locks/<id>.lock` がロックされている（有無では見ない） | rollout の最後が `task_started`                              | **見分けられず、動作中に見える**            | 最後が `task_complete`・`turn_aborted` | `exec` はしない。app-server はする |
+| Copilot CLI         | `inuse.<pid>.lock` があり、PID がロックより前に始まっている          | `events.jsonl` の依頼が終わっていない                        | `permission.requested` に対応する完了が無い | 最後が `session.usage_checkpoint`      | しない                             |
+| Kilo                | **動作中のときだけ分かる**                                           | 完了時刻の無い assistant メッセージがあり、Kilo が動いている | **見分けられず、動作中に見える**            | **閉じたものと見分けられない**         | する。どのプロセスかも分からない   |
+| Cursor・Antigravity | フックの台帳（未確認）                                               | `unknown`                                                    | `unknown`                                   | `unknown`                              | 不明                               |
+| Cline               | JSON の `pid` が生きていて `ended_at` が無い（未確認）               | `unknown`                                                    | `unknown`                                   | `unknown`                              | 不明                               |
+
+- 4 つの状態は共通で使える。ただし Codex と Kilo の「動作中」には許可待ちが混ざる。
+- 強制終了すると、4 ツールとも「動作中」の記録が残る。記録だけで判断せず、プロセスかロックの生存を必ず確かめる。
+- Claude Code はファイルを正にする。`claude agents --json` は死んだ記録を消すので、一覧では、ファイルを読めないときの代わりにだけ使う。
+- `--watch` は 2〜3 秒ごとに回せる見込み。遅いのは `lsof`（0.24 秒）だけ。
+- VS Code の画面が要る 2 点（Codex 拡張のスレッドがロックを持つか、Copilot の `copilot-runtime` がロックを作るか）は未確認。Step 3 で使い捨てのタブを開いてもらうときに一緒に確かめる。
 
 ## 作業単位
 
-- [ ] Claude Code の情報源と状態の判定を決める
-- [ ] Codex の情報源と状態の判定を決める
-- [ ] Copilot・Kilo の情報源と状態の判定を決める
-- [ ] 残り 3 ツールで出せる項目をまとめ、Step 4〜7 に反映する
+- [x] Claude Code の情報源と状態の判定を決める
+- [x] Codex の情報源と状態の判定を決める
+- [x] Copilot・Kilo の情報源と状態の判定を決める
+- [x] 残り 3 ツールで出せる項目をまとめ、Step 4〜7 に反映する
 
 ## 進め方
 
