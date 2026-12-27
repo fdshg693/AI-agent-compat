@@ -6,7 +6,7 @@ steps: # 上から実行順
   02-research-control-claude: done
   03-research-control-others: done
   04-design: done
-  05-core-and-claude: in-progress
+  05-core-and-claude: paused
   06-codex-copilot-kilo: todo
   07-registry-and-old-cli: todo
   08-stop: todo
