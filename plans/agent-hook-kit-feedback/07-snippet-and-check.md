@@ -52,8 +52,16 @@ type: Plan Step
 
 - [x] 登録の組み立てを `registration.py` へ移す（出力は変えない）
 - [x] `uv-script`・`uv-project` と `--in-place`
-- [ ] `check-registrations`
+- [x] `check-registrations`
 
 ## 進め方
 
 - **実行主体**: メインのエージェント。`snippet` の出力を設定ファイルに書いたら `check-registrations` が通ることを、ツールごとにテストする。
+
+## 実行中に判明した変更
+
+- Claude Code の登録では、`bash`・`powershell` のキー（Step 2 で足した Copilot 対策）の有無も見る。無いと Copilot がツールを拒否するため。
+- `on_error="deny"` のフックに、止めない終わり方のコマンドが付いているときも誤りにする。
+- `generated/` を直接指す登録は、ファイルがあっても、今のビルドが作らないものなら誤りにする。次のビルドで消えるため。
+- 設定ファイルは、`check-registrations` を動かした git リポジトリのものだけを読む。アンブレラの登録を同じ関数で照合すると 26 件出た。どれもファイルが古いか、Step 2 より前の登録で、Step 8 の入れ直しで消えるはず。入れ直した後にもう一度照合する。
+- `uv-project` のプロジェクトは、`skill-tools` に合わせて git リポジトリの直下とした。

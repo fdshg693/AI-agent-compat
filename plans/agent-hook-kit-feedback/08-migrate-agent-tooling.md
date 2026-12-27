@@ -48,6 +48,7 @@ type: Plan Step
 - 落とし穴: 今の `scoped_rules` は、記録した後に文字数の上限で規則を切るので、切られた規則は二度と渡らない。上限に収まるものを決めてから、それだけを `claim` する。
 - 落とし穴: `Compacted` の無いツールでは「呼ばれない関数」の警告が出る。関数に `agents=(...)` を付けて絞り、警告 0 件を保つ。
 - 落とし穴: 圧縮のイベントを足すと、登録が増える。登録のコマンドの変更（Step 2）と合わせて 1 回で入れ直す。Codex では信頼が外れる。
+- 入れ直した後に、アンブレラの登録を今のビルドと照合する。`check-registrations` は `agent-compat` の中の設定しか読まないので、`agent_hook_kit.registration.check_registrations(<アンブレラのルート>, <ルートから見た generated/>, build(<agent-tooling のプロジェクト>))` を呼び、`problems` が空になることを見る（入れ直す前は 26 件）。
 - 落とし穴: アンブレラの Codex 用の `nested_agents_md`・`scoped_rules`・`agent_sessions` は、ユーザーが意図して外している。戻さない。
 
 ## ルール更新ポイント

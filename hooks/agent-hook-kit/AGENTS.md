@@ -17,7 +17,7 @@
 | `declared.py`                      | 戻り値の注釈を読む。ビルドとテスト補助用で、フックには入らない                                                                                    |
 | `testing/`                         | フックの作者向けのテスト補助。フックには入らない                                                                                                  |
 | `build/`                           | 1 ファイルにまとめるビルダー。フックには入らない（下の「ビルドの契約」）                                                                          |
-| `registration.py`                  | ツールごとの登録の置き場所と、フックを起動するコマンドの組み立て。フックには入らない                                                              |
+| `registration.py`                  | ツールごとの登録の置き場所、フックを起動するコマンドの組み立て（`snippet`）、設定ファイルとの照合（`check-registrations`）。フックには入らない    |
 | `cli.py`・`templates/`             | コマンドと、`init` が書くひな形。フックには入らない                                                                                               |
 
 ### 守ること
@@ -71,7 +71,7 @@
 
 1. `<agent>/` に `adapter.py`・`payloads.py`・`__init__.py` を書く
 2. `build/kit_hooks.py` の `KIT_AGENTS` に足す。ペイロードに `hook_event_name` が無ければ `_GUARD_EVENT` にも足す（起動の判定が使う）
-3. `build/hook_specs.py` の `AGENTS`・`REGISTRATION_KEYS`、`registration.py` の `REGISTRATION`・`command`・`document` に足す。起動できないときの終了コードをツールが拒否とみなすなら、`START_FAILURE_EXIT` に、止めない終了コードを足す。配置と登録は `skill-tools` が行うので、そちらの対応が先に要る
+3. `build/hook_specs.py` の `AGENTS`・`REGISTRATION_KEYS`、`registration.py` の `REGISTRATION`・`command`・`document`・`_entries`（`document` の逆）に足す。登録の JSON が 1 つでなければ `_settings_files` にも足す。起動できないときの終了コードをツールが拒否とみなすなら、`START_FAILURE_EXIT` に、止めない終了コードを足す。配置と登録は `skill-tools` が行うので、そちらの対応が先に要る
 4. `testing/samples.py` にペイロードの見本と、出力の読み方を書く
 5. `tests/test_shared_hook.py`・`test_readme.py`・`test_kit_hooks.py` の一覧に足し、README の表と「ツールごとの違い」を書く
 

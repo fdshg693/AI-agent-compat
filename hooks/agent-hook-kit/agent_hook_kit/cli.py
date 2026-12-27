@@ -1,4 +1,4 @@
-"""``agent-hook-kit``: start a hook project, build it, try a hook, show its registration."""
+"""``agent-hook-kit``: start a hook project, build it, try a hook, show and check its registration."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import typing
 from pathlib import Path
 from typing import Any
 
-from .registration import KILO_PLUGINS, REGISTRATION, UNQUOTABLE, document
+from .registration import KILO_PLUGINS, REGISTRATION, UNQUOTABLE, check_registrations, document
 
 if typing.TYPE_CHECKING:
     from .build.builder import Build
@@ -276,6 +276,40 @@ def _snippet(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- check-registrations ---
+
+
+def _check_registrations(args: argparse.Namespace) -> int:
+    from .build import build
+
+    project = _load(args)
+    repository = _repository(project)
+    result = build(project)
+    _warn(result.warnings)
+    unknown = sorted(set(args.require) - {hook_id for hook_id, _ in result.records})
+    if unknown:
+        raise _UsageError(f"--require: no such hook: {', '.join(unknown)}")
+    report = check_registrations(
+        repository,
+        _generated(project, repository),
+        result,
+        required=args.require,
+        project_option="" if args.project == Path() else f' --project "{args.project}"',
+    )
+    for agent, hook_ids in report.registered.items():
+        print(f"{agent}: {', '.join(hook_ids)}")
+    if not report.registered:
+        print("no hook of this project is registered in this repository")
+    by_fix: dict[str, list[str]] = {}
+    for problem in report.problems:
+        by_fix.setdefault(problem.fix, []).append(problem.message)
+    for fix, messages in by_fix.items():
+        for message in messages:
+            print(f"error: {message}", file=sys.stderr)
+        print(f"  fix: {fix}", file=sys.stderr)
+    return 1 if report.problems else 0
+
+
 # --- arguments ---
 
 
@@ -334,6 +368,20 @@ def _parser() -> argparse.ArgumentParser:
         help="register the file in the generated folder instead of a copy of it",
     )
     snippet.set_defaults(run=_snippet)
+
+    registrations = commands.add_parser(
+        "check-registrations",
+        parents=[project],
+        help="fail if a registration in this repository does not match the build",
+    )
+    registrations.add_argument(
+        "--require",
+        action="append",
+        default=[],
+        metavar="HOOK",
+        help="also fail if this hook is not registered for any agent (repeatable)",
+    )
+    registrations.set_defaults(run=_check_registrations)
     return parser
 
 

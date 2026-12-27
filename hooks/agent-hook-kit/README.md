@@ -47,6 +47,20 @@ agent-hook-kit run protect_generated --agent codex --write generated/a.py   # �
 
 自分のリポジトリだけで使うフックは、コピーせずに `generated/` の中のファイルを直接登録できる。`agent-hook-kit snippet protect_generated --agent claude --in-place` が、git リポジトリの直下から見たパスで JSON を出す。コピーし忘れによるずれが無くなる。`seed_files` のあるフックと Kilo Code では使えない（決まった場所に置かないと動かないため）。
 
+### 登録のずれを見つける
+
+`agent-hook-kit check-registrations` は、この git リポジトリの登録を今のビルドと比べ、ずれがあれば直すコマンドと一緒に出して終了コード 1 で終わる。`build --check` と一緒に CI で使える。登録は手書きでも `skill-tools` で入れたものでもよい。
+
+見るのは、`generated/` か、各ツールのフックのフォルダ（`.claude/hooks/` など）の中のファイルを起動する登録。
+
+- **ビルドにあるフック**: ファイルの有無と中身、イベント・matcher・`timeout` などの値、`python3` と `uv` のどちらで起動するか、[ファイルが無いときにツールを止めるかどうか](#失敗したとき)。コマンドの文字列の全体は比べない
+- **ビルドに無いフック**: 自分で書いたものとみなし、ファイルがあるかだけを見る
+- Kilo Code は登録が無いので、`.kilo/plugin/` に置いたファイルを比べる
+
+どこにも登録していないフックは、誤りにしない。登録が外れたことにも気づきたいフックは `--require <フック ID>` で指定する。どれか 1 つのツールに登録があれば通る。
+
+読むのは、`snippet` が貼り先として示す JSON と、`.claude/settings.local.json`、`.github/hooks/` の直下のほかの JSON だけ。ホームの設定や `.codex/config.toml` の登録と、フックを無効にする設定は見ない。
+
 ## 書き方
 
 ```python
@@ -331,7 +345,7 @@ agents:
 **登録したフックのファイルが無いと、ツールが全部止まることがある。** `python3` は、ファイルが無いと終了コード 2 で終わる。Claude Code・Codex・Cursor はこれを拒否とみなし、Copilot の `preToolUse` は 0 以外をすべて拒否する。
 
 - `"pass"` のフックでは、`snippet` と `skill-tools`（0.36.0 以降）が、止めない終わり方をするコマンドで登録する。フックは動かず、Claude Code などでは失敗として表示される。Copilot では debug のログにしか残らない。
-- `"deny"` のフックと、0.4.0 より前の `snippet` で登録したフックは止まる。AI もシェルや編集を使えなくなるので、別の端末でファイルを元の場所に戻すか、設定ファイルから登録を消す。
+- `"deny"` のフックと、0.4.0 より前の `snippet` で登録したフックは止まる。AI もシェルや編集を使えなくなるので、別の端末でファイルを元の場所に戻すか、設定ファイルから登録を消す。この状態は [`check-registrations`](#登録のずれを見つける) で見つかる。
 - 登録はファイルをコピーした後に足し、消すときは登録から消す。
 
 - 必要な項目の欠落で呼ばれなくなるのは、`before_tool` と `prompt_submit` の関数だけ。`after_tool` は、パスが読めないと `paths` が空のまま呼ばれる。
