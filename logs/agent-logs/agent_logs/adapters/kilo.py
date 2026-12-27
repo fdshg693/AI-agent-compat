@@ -5,7 +5,7 @@ Spec: skills/plugins/ai-tools-knowledge/skills/kilo-logs/SKILL.md
 - Root: ``AGENT_LOGS_KILO_DIR`` > ``$XDG_DATA_HOME/kilo`` > ``~/.local/share/kilo``; the DB
   is ``<root>/kilo.db`` unless ``KILO_DB`` names an absolute file (the last two env vars
   are ignored when ``AGENT_LOGS_HOME`` makes the run hermetic).
-- Opened with ``mode=ro`` (never ``immutable``: rows still in the WAL would be missing).
+- The DB can be large and is opened once per session, so one copy serves the whole run.
 - Only the ``session``, ``message``, ``part`` and ``project`` tables are ever queried; the
   same DB holds ``account`` / ``credential`` / ``session_share`` secrets. ``auth.json`` is
   never opened. Columns are discovered with ``PRAGMA table_info`` (the schema drifts).
@@ -115,7 +115,7 @@ class KiloAdapter(Adapter):
         if self._usable(db):
             last = max((m for m in (mtime(db), mtime(Path(str(db) + "-wal"))) if m), default=None)
             try:
-                with open_sqlite(db, mode="ro") as conn:
+                with open_sqlite(db, shared=True) as conn:
                     if "session" in _tables(conn):
                         count = conn.execute("SELECT count(*) FROM session").fetchone()[0]
             except (sqlite3.Error, OSError) as exc:
@@ -153,7 +153,7 @@ class KiloAdapter(Adapter):
         if not self._usable(db):
             return
         try:
-            with open_sqlite(db, mode="ro") as conn:
+            with open_sqlite(db, shared=True) as conn:
                 yield from self._sessions(conn, db, filters)
         except (sqlite3.Error, OSError) as exc:
             self.warn(f"{db}: {exc}", file=db)
@@ -256,7 +256,7 @@ class KiloAdapter(Adapter):
     def parent_session(self, session: Session) -> Session | None:
         # Newer sessions have smaller ids, so a child is listed before its parent.
         db = session.ref[0] if isinstance(session.ref, tuple) else self.db_path()
-        with open_sqlite(db, mode="ro") as conn:
+        with open_sqlite(db, shared=True) as conn:
             row = conn.execute(
                 "SELECT parent_id FROM session WHERE id = ?", (session.parent_id,)
             ).fetchone()
@@ -278,7 +278,7 @@ class KiloAdapter(Adapter):
         else:
             db, sid = Path(session.path or self.db_path()), session.id
         try:
-            with open_sqlite(db, mode="ro") as conn:
+            with open_sqlite(db, shared=True) as conn:
                 tables = _tables(conn)
                 if "message" not in tables:
                     return
@@ -457,7 +457,7 @@ class KiloAdapter(Adapter):
             else (Path(session.path or self.db_path()), session.id)
         )
         try:
-            with open_sqlite(db, mode="ro") as conn:
+            with open_sqlite(db, shared=True) as conn:
                 if "part" not in _tables(conn):
                     return
                 rows = conn.execute(

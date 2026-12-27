@@ -12,7 +12,7 @@ Python パッケージ `agent-logs`（本体は依存なし、Python 3.11+）、
 | `agent_logs/adapters/<tool>/`     | 保存形式が複数あるツールのパッケージ（例: `cline/`）。アダプタと docstring は `__init__.py`、読み取りは形式ごとのモジュール                                                              |
 | `agent_logs/adapters/__init__.py` | アダプタの登録簿                                                                                                                                                                         |
 | `agent_logs/paths.py`             | ルートの解決（`AGENT_LOGS_HOME` ほか）、パス正規化、Junction を辿らない走査                                                                                                              |
-| `agent_logs/readers.py`           | JSONL のストリーム読み、JSON、読み取り専用の SQLite                                                                                                                                      |
+| `agent_logs/readers.py`           | JSONL のストリーム読み、JSON、SQLite の一時コピー                                                                                                                                        |
 | `agent_logs/timeutil.py`          | 時刻の正規化（ISO・epoch・protobuf・Cursor の `<timestamp>` タグ）                                                                                                                       |
 | `agent_logs/query.py`・`stats.py` | フィルタ・検索・集計（アダプタを横断）                                                                                                                                                   |
 | `agent_logs/tags.py`              | タグのファイル（場所・読み書き・検証）。セッションへの付与と継承は `query.py` の `with_inherited`                                                                                        |
@@ -26,7 +26,7 @@ Python パッケージ `agent-logs`（本体は依存なし、Python 3.11+）、
 
 ### 守ること
 
-- **ログは読み取り専用。** ログのある場所に何も書かない（SQLite は `readers.open_sqlite` で開く。`-wal`/`-shm` が増える疑いがあるツールは `mode="copy"`）。
+- **ログは読み取り専用。** ログのある場所に何も書かない。SQLite は必ず `readers.open_sqlite` で開く。一時コピーを読むので、元の DB を開かない（`mode=ro` でも、ほかに開いているプロセスが無い WAL の DB には `-wal`・`-shm` が残る）。セッションごとに開く大きい DB は `shared=True` にして、1 回の実行（`readers.snapshots`）で 1 つのコピーを使い回す。セッションごとに別の DB には付けない（コピーが溜まる）。
 - **外部と通信してよいのは `agent_logs/remote/` だけ。** 使うのは `push`・`pull`・`init` だけで、`cli.py` のそのコマンドの関数の中で読み込む。ほかのコマンドが読み込まないことを `tests/test_remote_config.py` で守る。サブコマンドを足したら、そこの一覧にも足す。
 - **保管先の作り方を知らない。** `infra/` のコード・`.env`・Terraform の出力を読まず、接続情報は `agent-logs` の設定ファイルだけから取る。開いているリポジトリの設定は読まない。
 - **例外の文を出さない。** SQLite などの例外は、会話の本文を写すことがある。警告は `ReadWarning.safe` で出し、`note:` や `error:` にも、ログを読んで出た例外の文を入れない。直し方の案内は `self.warn` の `hint=` に渡す。`self.warn` の文そのものは `push` の承認の記録（`signature`）の元なので、変えると承認が無効になる。毎回変わる値（一時コピーのパスなど）も入れない。
@@ -39,11 +39,11 @@ Python パッケージ `agent-logs`（本体は依存なし、Python 3.11+）、
 - **`pull` は、手元の写しを減らさない側に倒す。** 消すのは、保管先に同じセッションの別の版があり、それを手元に置けたときだけ。決まりは `remote/pull.py` の docstring。キーは `bundle.parse_any_key` で検査してからパスにする。
 - **`export` も同じ。** ネットワークを使わず、ログのある場所へ書き込まない。正規化結果は標準出力の NDJSON だけで、アップロードしない。
 - **認証情報を開かない。** 各アダプタの docstring に読まないファイル・表・フィールドを書き、テストで確かめる。
-- **手元に書くのは、`agent-logs` 自身の状態と設定だけ。** `tag` は状態フォルダの `tags.jsonl` に追記だけをする。`init` は設定ファイルと `push/<保管先>.json`、`push` は `push/` の下だけに書く（一時ファイルは終わったら消す）。`pull` は写しのフォルダ（`paths.archive_dir`）と、ロックの `pull/` だけに書く。
+- **手元に書くのは、`agent-logs` 自身の状態と設定だけ。** `tag` は状態フォルダの `tags.jsonl` に追記だけをする。`init` は設定ファイルと `push/<保管先>.json`、`push` は `push/` の下だけに書く（一時ファイルは終わったら消す）。`pull` は写しのフォルダ（`paths.archive_dir`）と、ロックの `pull/` だけに書く。ほかに書くのは、`readers.py` が作る一時コピーだけ（SIGTERM・SIGHUP で止まっても `clean_exit` で消す）。
 - **タグの書式は公開している。** `agent-logs` を import しないプログラム（agentflow）も書く。変えるときは `tags.VERSION` を上げ、README と書く側も直す（無視されても困らない任意の項目を足すだけなら、版は上げない）。壊れた行は `note:` で知らせ、警告にしない（追記専用で残り続けるので、`export` の終了コードが 2 のままになる）。
 - **起動元（`origin`）は、確かめた値だけを対応させる。** `set_origin` に、ログの値と、意味を確かめた値の対応表を渡す。確かめていない値は別の値に寄せず、ログのまま出す。値が無ければ `null`。場所から決まるツールは `derive_origin` を使う。値の意味の正本は知識スキル。
 - **ツール名からアダプタを引かない。** セッションの続きを読むときは `Session.adapter`（`query.py` が入れる）を使う。同じツールのアダプタは、場所ごとに複数ありうる。
-- **タグの行の `root` にある場所も読む（codex と copilot だけ）。** `adapters.with_extra_roots` が場所ごとにアダプタを足す。対応するアダプタは `reads_extra_roots` を立て、`extra_root` があるときは付随するファイル（DB・索引）もその下だけから読む。環境変数の場所と組み合わせない。DB は `mode="copy"` で開く（使われていない home では、`ro` でも `-wal`・`-shm` が残る）。無くなった場所は警告にせず、`sources` に「無い」と出すだけにする（`export` の終了コードを 2 にしないため）。
+- **タグの行の `root` にある場所も読む（codex と copilot だけ）。** `adapters.with_extra_roots` が場所ごとにアダプタを足す。対応するアダプタは `reads_extra_roots` を立て、`extra_root` があるときは付随するファイル（DB・索引）もその下だけから読む。環境変数の場所と組み合わせない。無くなった場所は警告にせず、`sources` に「無い」と出すだけにする（`export` の終了コードを 2 にしないため）。
 - **サブエージェントは、`parent_id` の有無ではなく `Session.is_subagent` で見分ける。** codex の `parent_id` には fork 元も入る。`source` で分からないツールは `Session.child` を立てる。親が一覧に出ない・後に出ることがあるツールは `parent_session` を書く（タグと起動元の継承に使う）。
 - **`iter_activities` は、1 回の利用を 1 件の `Activity` に組み立てて返す。** 複数の記録に分かれた利用を、集計する側に組み立て直させない。`Event` と `export` の出力は変えない。
   - 読める種類を `activity_kinds` で宣言する。宣言しない種類は「対応していない」と表示され、0 件とは区別される。形を確かめていない種類は宣言しない。

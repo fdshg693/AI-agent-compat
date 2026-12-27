@@ -254,7 +254,7 @@ class CursorAdapter(Adapter):
         out: dict[str, _Meta] = {}
         ws_root = db.parent.parent / "workspaceStorage"
         ws_cache: dict[str, str | None] = {}
-        with open_sqlite(db) as conn:
+        with open_sqlite(db, shared=True) as conn:
             tables = {
                 r[0]
                 for r in conn.execute(
@@ -306,7 +306,7 @@ class CursorAdapter(Adapter):
             return {}
         out: dict[str, str] = {}
         try:
-            with open_sqlite(db) as conn:
+            with open_sqlite(db, shared=True) as conn:
                 if "cursorDiskKV" not in {
                     r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
                 }:

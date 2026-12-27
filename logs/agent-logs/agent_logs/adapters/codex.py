@@ -227,8 +227,7 @@ class CodexAdapter(Adapter):
         if not db.is_file():
             return {}
         try:
-            # In a home nobody is using, even a read-only open leaves -wal / -shm files behind.
-            with open_sqlite(db, mode="copy" if self.extra_root else "ro") as conn:
+            with open_sqlite(db) as conn:
                 if "threads" not in table_names(conn):
                     return {}
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(threads)")}

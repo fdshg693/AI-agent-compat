@@ -38,7 +38,7 @@ class SdkReader:
 
     def index_rows(self, db: Path) -> dict[str, dict[str, Any]]:
         try:
-            with open_sqlite(db, mode="ro") as conn:
+            with open_sqlite(db) as conn:
                 if "sessions" not in table_names(conn):
                     return {}
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}

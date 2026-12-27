@@ -35,7 +35,7 @@ from agent_logs.adapters.base import Adapter, ReadWarning
 from agent_logs.model import Filters, Session
 from agent_logs.query import iter_events, iter_sessions
 from agent_logs.remote import config, device, state
-from agent_logs.remote.common import clean_exit, short, size
+from agent_logs.remote.common import short, size
 from agent_logs.remote.init import confirm_device, device_in_use
 from agent_logs.remote.stores import Store, StoreError
 
@@ -59,8 +59,7 @@ class Result:
 
 def run(args: argparse.Namespace) -> int:
     try:
-        with clean_exit():
-            return _run(args)
+        return _run(args)
     except (config.ConfigError, state.StateError, state.AlreadyRunning, StoreError) as exc:
         print(f"error: {exc}", file=sys.stderr)
     except OSError as exc:

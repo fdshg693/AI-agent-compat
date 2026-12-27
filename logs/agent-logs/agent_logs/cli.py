@@ -33,6 +33,7 @@ from agent_logs.query import (
     iter_sessions,
     search,
 )
+from agent_logs.readers import clean_exit, snapshots
 from agent_logs.stats import (
     ACTIVITY_KEYS,
     GROUP_KEYS,
@@ -354,6 +355,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         with contextlib.suppress(AttributeError, ValueError):
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+    with clean_exit(), snapshots():
+        return _run(args)
+
+
+def _run(args: argparse.Namespace) -> int:
     if args.command in REMOTE_COMMANDS:
         try:
             return REMOTE_COMMANDS[args.command](args)

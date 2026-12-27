@@ -3,8 +3,8 @@ type: Plan
 status: implementing-in-progress
 steps: # 上から実行順
   safe-warnings: done # 警告に例外の文を出さない
-  sqlite-side-files: in-progress # 計測してから、DB の開き方を決めて直す
-  wrap-up: todo
+  sqlite-side-files: done # 計測してから、DB の開き方を決めて直す
+  wrap-up: in-progress
 ---
 
 # agent-logs の読み取りで、本文を漏らさず、ログの場所に何も残さない 実装プラン
@@ -66,3 +66,6 @@ steps: # 上から実行順
 ## 報告事項
 
 ## 完了記録
+
+- 3 つとも直した。警告は全コマンドで `safe`、DB は全ツールで一時コピー、タグのファイルが消えたときの注意は README の「保管先へ送る」。
+- 新しいテスト（`tests/test_readers.py`・`tests/test_warnings.py`）は、変更前のコードで失敗し、変更後に通る。全テストも通る。

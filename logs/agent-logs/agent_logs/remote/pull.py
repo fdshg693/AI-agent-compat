@@ -24,7 +24,7 @@ from pathlib import Path
 from agent_logs import archive, bundle
 from agent_logs.paths import archive_dir
 from agent_logs.remote import config, state
-from agent_logs.remote.common import clean_exit, short, size
+from agent_logs.remote.common import short, size
 from agent_logs.remote.stores import Store, Stored, StoreError
 
 WORKERS = 8
@@ -61,8 +61,7 @@ class Job:
 
 def run(args: argparse.Namespace) -> int:
     try:
-        with clean_exit():
-            return _run(args)
+        return _run(args)
     except (config.ConfigError, state.AlreadyRunning, StoreError) as exc:
         print(f"error: {short(str(exc))}", file=sys.stderr)
     except OSError as exc:

@@ -15,8 +15,6 @@ Spec: skills/plugins/ai-tools-knowledge/skills/antigravity-logs/SKILL.md (+ form
   with the newest ``last_modified_time``. Title / workspace fall back to any root's summary.
   Title: user rename in ``annotations/<id>.pbtxt`` > summary ``title`` > first line of
   ``preview`` (``title`` is often empty).
-- SQLite is always opened with ``mode="copy"`` (``mode=ro`` was suspected of leaving
-  ``-wal``/``-shm`` next to the originals).
 - Tokens: ``input_tokens`` / ``output_tokens`` / ``cache_read_tokens`` of each
   ``PLANNER_RESPONSE`` step, put on the first event emitted for that step. No cost.
 - Tool results carry no name / id: they are paired in order with the calls of the
@@ -135,7 +133,7 @@ class AntigravityAdapter(Adapter):
         if not db.is_file():
             return []
         try:
-            with open_sqlite(db, mode="copy") as conn:
+            with open_sqlite(db) as conn:
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(conversation_summaries)")}
                 if "conversation_id" not in cols:
                     self.warn(f"{db}: no conversation_summaries table", kind="index", file=db)
