@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
 import os
+import shutil
+import tempfile
 import typing
 import uuid
+import weakref
 
 from ..agent import Agent
 from ..declared import late_handlers
 from ..events import BeforeTool, NativeEvent, Stop, SubagentStop
 from ..hook import Hook
 from ..runtime import _ahk_process, _ahk_run_command
+from ..state import _ahk_STATE_VARIABLE
 from .samples import HookResult, Payload, ToolCall, samples_for
 
 
@@ -33,6 +38,9 @@ class HookTester:
         self.samples = samples_for(agent)
         # Unique, because some hooks (and the Antigravity adapter) keep files per session.
         self.session_id = f"test-{uuid.uuid4().hex}"
+        # Where ``Once`` keeps its records while this tester runs the hook.
+        self.state_folder = tempfile.mkdtemp(prefix="agent-hook-kit-test-")
+        weakref.finalize(self, shutil.rmtree, self.state_folder, ignore_errors=True)
 
     def before(self, call: ToolCall, **extra: object) -> HookResult:
         """Everything the ``before_tool`` functions do about one call.
@@ -111,7 +119,8 @@ class HookTester:
 
     def command(self, name: str, *args: str) -> int:
         """Run a command of the hook; return its exit code. Exceptions and stdout are the test's."""
-        code = _ahk_run_command(self.hook, self.agent, (name, *args))
+        with self._own_state():
+            code = _ahk_run_command(self.hook, self.agent, (name, *args))
         if code is None:
             raise ValueError(f"{self.hook.id} has no command {name!r}")
         return code
@@ -143,6 +152,19 @@ class HookTester:
         every_late = late_handlers(self.hook, self.agent)
         late = {new for new, index in enumerate(positions) if index in every_late}
         problems: list[str] = []
-        output = _ahk_process(hook, self.agent, text, late, problems)
+        with self._own_state():
+            output = _ahk_process(hook, self.agent, text, late, problems)
         result = self.samples.interpret(None if output is None else json.loads(output), stop)
         return dataclasses.replace(result, error="; ".join(problems) or None)
+
+    @contextlib.contextmanager
+    def _own_state(self) -> typing.Iterator[None]:
+        before = os.environ.get(_ahk_STATE_VARIABLE)
+        os.environ[_ahk_STATE_VARIABLE] = self.state_folder
+        try:
+            yield
+        finally:
+            if before is None:
+                os.environ.pop(_ahk_STATE_VARIABLE, None)
+            else:
+                os.environ[_ahk_STATE_VARIABLE] = before

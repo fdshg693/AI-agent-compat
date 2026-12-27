@@ -11,6 +11,7 @@
 | `agent.py`                         | `Agent`。ツール 1 つ分の対応表と変換の関数を持つデータ                                                                                            |
 | `runtime.py`・`log.py`             | 実行部（読み取り・分岐・出力・失敗時の扱い）とデバッグログ                                                                                        |
 | `tools.py`・`patch.py`・`shell.py` | ツールの引数の読み取り（ツール名とキーの表）、パッチとシェルのコマンドからのパスの取り出し                                                        |
+| `state.py`・`folders.py`           | 「1 回だけ」の記録 `Once` と、ほかのユーザーが書けない一時フォルダ（`antigravity/relay.py` も使う）                                               |
 | `payload.py`                       | Claude Code と Codex に共通の JSON の読み書き                                                                                                     |
 | `claude/` など 6 つ                | ツール別の変換（`adapter.py`）と生ペイロードの型（`payloads.py`）。`antigravity/relay.py` は文脈の受け渡し、`kilo/bridge.ts` はプラグインのひな形 |
 | `declared.py`                      | 戻り値の注釈を読む。ビルドとテスト補助用で、フックには入らない                                                                                    |
@@ -24,7 +25,7 @@
 - **標準ライブラリだけを使う。** `dependencies = []` を保つ。`pyyaml` と `ruff` を使ってよいのは `build/` だけで、extra の `build` に置く。
 - **フックに入る部分（`testing/`・`build/`・`cli.py`・`declared.py`・`templates/` 以外）は Python 3.11 で動かす。** 下限は `build/project.py` の `OLDEST_PYTHON` で、`requires-python` とそろえる。3.12 以降の構文と標準ライブラリを使わない。上げ下げは、アンブレラの `registry/versions.yaml` の方針で決め、手元の端末に入っている版では決めない。
 - **1 ファイルにまとめても壊れない書き方にする。** 全モジュールが利用者のコードと同じ名前空間に入る。
-  - 公開 API（`__init__.py` から出す名前）以外のトップレベルの名前は `_ahk_` で始め、モジュールの間でも重ねない
+  - 公開 API（`__init__.py` から出す名前と、`agent_hook_kit.state` から直接 import する `Once`）以外のトップレベルの名前は `_ahk_` で始め、モジュールの間でも重ねない
   - 標準ライブラリは `import json` の形だけで import する。`from dataclasses import field` は利用者の `field` と衝突する
   - キットの中は `from .events import Stop` の形だけ。別名、`from . import events`、関数の中の import は使わない
 - **対応可否は `Agent` の表にだけ書く。** 実行部・ビルド・README の表が同じものを使う。出せない応答は `unsupported` に理由と代わりの手段を書く。

@@ -14,6 +14,7 @@ from agent_hook_kit import (
     Hook,
     PromptSubmit,
     Question,
+    SessionEnd,
     SessionStart,
     Stop,
     SubagentStart,
@@ -26,6 +27,7 @@ from agent_hook_kit.claude import (
     ClaudePromptExpansion,
     claude_payload,
 )
+from agent_hook_kit.state import Once
 
 hook = Hook("wrong", on_error="block")  # E: arg-type
 
@@ -146,3 +148,8 @@ def needs_something_else(event: Stop) -> None:
 @hook.on(ClaudeCwdChanged)
 def misreads(event: ClaudeCwdChanged) -> None:
     print(event.cwd_new)  # E: attr-defined
+
+
+@hook.session_end()
+def unknown_scope(event: SessionEnd) -> None:
+    Once(hook.id, event, scope="subagent").reset()  # E: arg-type

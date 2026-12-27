@@ -7,7 +7,7 @@ steps: # 上から実行順
   03-registrations: done
   04-paths: done
   05-events: done
-  06-once: todo
+  06-once: done
   07-snippet-and-check: todo
   08-migrate-agent-tooling: todo
   09-docs-and-release: todo
@@ -67,7 +67,7 @@ steps: # 上から実行順
 
 ### 新規
 
-- `KIT/agent_hook_kit/state.py`、`KIT/agent_hook_kit/registration.py`（登録コマンドの組み立てと検査。`cli.py` から分ける）
+- `KIT/agent_hook_kit/state.py`・`folders.py`、`KIT/agent_hook_kit/registration.py`（登録コマンドの組み立てと検査。`cli.py` から分ける）
 - `KIT/tests/test_state.py`・`test_registration.py`
 
 ### 変更

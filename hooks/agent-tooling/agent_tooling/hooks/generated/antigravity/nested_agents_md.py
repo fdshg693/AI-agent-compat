@@ -50,9 +50,9 @@ import dataclasses
 import os
 import typing
 import json
-import hashlib
 import stat
 import tempfile
+import hashlib
 import time
 import uuid
 import re
@@ -542,9 +542,9 @@ def antigravity_asks_review(event: ToolEvent) -> bool:
     return isinstance(metadata, dict) and metadata.get("RequestFeedback") is True
 
 
-# --- inlined from agent_hook_kit/antigravity/relay.py ---
+# --- inlined from agent_hook_kit/folders.py ---
 def _ahk_private_folder(name: str) -> str:
-    """A folder nobody else can write to: its files end up in front of the model."""
+    """A folder nobody else can write to: what is in it decides what the model gets."""
     owner = os.getuid() if hasattr(os, "getuid") else None
     suffix = "" if owner is None else f"-{owner}"
     parent = os.path.join(tempfile.gettempdir(), f"agent-hook-kit{suffix}")
@@ -560,6 +560,7 @@ def _ahk_private_folder(name: str) -> str:
     return folder
 
 
+# --- inlined from agent_hook_kit/antigravity/relay.py ---
 def _ahk_antigravity_relay(
     hook_id: str, parsed: _ahk_Parsed, decision: _ahk_Decision
 ) -> _ahk_Decision:

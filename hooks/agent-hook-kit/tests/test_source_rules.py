@@ -10,6 +10,8 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parents[1] / "agent_hook_kit"
 # Not part of a built hook.
 AUTHORING_ONLY = {"testing", "build", "cli.py", "declared.py"}
+# Public names that authors import from the module itself, because no __init__.py exports them.
+IMPORTED_DIRECTLY = {"state.py": {"Once"}}
 MODULES = sorted(
     path
     for path in PACKAGE.rglob("*.py")
@@ -41,10 +43,12 @@ def defined(tree: ast.Module) -> list[str]:
 
 def test_top_level_names_cannot_collide_with_the_authors() -> None:
     public = exported()
+    assert not public & set().union(*IMPORTED_DIRECTLY.values())
     owner: dict[str, Path] = {}
     for path in MODULES:
+        direct = IMPORTED_DIRECTLY.get(path.relative_to(PACKAGE).as_posix(), set())
         for name in set(defined(ast.parse(path.read_text(encoding="utf-8")))):
-            assert name in public or name.startswith("_ahk_"), f"{path}: {name}"
+            assert name in public | direct or name.startswith("_ahk_"), f"{path}: {name}"
             assert owner.setdefault(name, path) == path, f"{name}: {path} and {owner[name]}"
 
 

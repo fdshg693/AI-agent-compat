@@ -196,6 +196,36 @@ def done(event: Stop) -> None:
 
 付けずに読むと例外になり、テストでも `error` で分かる。Kilo が答えなければ `None`。ほかのツールでは宣言は無視され、`kilo_root_session` は `None` を返す。
 
+### 1 回だけ渡す
+
+同じ文を何度も渡さないための記録。`agent_hook_kit.state` から import する。
+
+```python
+from agent_hook_kit.state import Once
+
+
+@hook.before_tool(tools=("read", "write"))
+def add_rule(event: BeforeTool) -> AddContext | None:
+    once = Once(hook.id, event, scope="agent")
+    return AddContext(RULE) if once.claim("rule") else None
+
+
+@hook.compacted()
+def forget(event: Compacted) -> None:
+    Once(hook.id, event, scope="agent").reset()
+```
+
+- `claim(key)` は、そのキーで初めてのときだけ `True` を返す。フックが同時に動いても、`True` になるのは 1 つだけ。文が変わったら渡し直すなら、キーに文のハッシュも入れる。
+- **`claim` するのは、実際に渡すものだけにする。** `claim` した後に文字数の上限などで切った文は、もう渡らない。
+- `scope="agent"` は、メインとサブエージェントを 1 つずつ別に記録する。文脈を渡すならこちらを使う。サブエージェントには、親に渡した文脈が見えない。Cursor はサブエージェントかどうかが分からないので、`session_id` だけで分ける。
+- `scope="session"` は `session_id` ごとに記録する。サブエージェントも親の ID になる Claude Code と Codex では、親と共有する（[ツールごとの違い](#ツールごとの違い)）。
+- `reset()` は、同じ `scope` の記録だけを消す。サブエージェントの圧縮で呼んでも、親の `agent` の記録は残る。`Compacted` の無いツールでは、圧縮の後に渡し直せない。
+- 記録できないとき（`session_id` が無い、どのサブエージェントか分からない、書き込めない）は、`claim` が毎回 `True` を返す。回数の制限や拒否の根拠には使わない。
+- 置き場所は一時フォルダの下で、環境変数 `AGENT_HOOK_KIT_STATE` にフォルダを指定すると変わる。14 日間新しい記録が増えなかったものは、次に新しい記録を作るときに消える。
+- `HookTester` は、テスターごとに別の場所（`tester.state_folder`）を使う。`agent-hook-kit run --payload` は普段の場所を使うので、同じペイロードの 2 回目は渡らない。
+
+数を数える、値を覚えるといった状態は扱わない。
+
 ### フックではないコマンド
 
 できたファイルを、人や別のプロセスが引数付きで起動するときの入口。

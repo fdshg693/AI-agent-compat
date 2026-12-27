@@ -36,6 +36,7 @@ from agent_hook_kit.claude import (
     claude_read_result,
 )
 from agent_hook_kit.codex import CODEX, codex_payload
+from agent_hook_kit.state import Once
 
 hook = Hook("right", on_error="deny")
 
@@ -156,6 +157,11 @@ def again(command: Command) -> int | None:
 @hook.command("--show")
 def show(command: Command) -> None:
     print(*command.args)
+
+
+@hook.session_start()
+def once(event: SessionStart) -> AddContext | None:
+    return AddContext("x") if Once(hook.id, event, scope="agent").claim("x") else None
 
 
 def call_directly(event: BeforeTool) -> str:

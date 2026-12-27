@@ -22,11 +22,11 @@ type: Plan Step
 
 ### 新規
 
-- `KIT/agent_hook_kit/state.py`、`KIT/tests/test_state.py`
+- `KIT/agent_hook_kit/state.py`・`folders.py`、`KIT/tests/test_state.py`
 
 ### 変更
 
-- `KIT/agent_hook_kit/testing/tester.py`（置き場所をテストごとの一時フォルダにする）、`KIT/tests/{test_source_rules,test_process}.py`、`KIT/README.md`
+- `KIT/agent_hook_kit/testing/tester.py`（置き場所をテストごとの一時フォルダにする）、`KIT/agent_hook_kit/antigravity/relay.py`、`KIT/tests/test_source_rules.py`、`KIT/tests/typing/{right,wrong}.py`、`KIT/README.md`
 
 ## 決定事項・注意点／落とし穴
 
@@ -34,7 +34,7 @@ type: Plan Step
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | 作るときに、フックの ID・イベント・`scope`（`session` か `agent`）を渡す         | フックの間で記録が混ざらないようにする。フィードバックの例には ID が無いが、イベントは自分のフックを知らない |
 | 1 件を 1 ファイルとし、排他的に作れたら「初めて」とする                          | ツールの並列の呼び出しでは、フックも同時に動く。1 つの JSON の読み書きでは記録が消える                       |
-| `scope="agent"` のキーには `session_id` と `subagent_id` の両方を入れる          | Codex のサブエージェントは、`session_id` が親と同じ                                                          |
+| `scope="agent"` のキーには `session_id` と `subagent_id` の両方を入れる          | Codex のサブエージェントは、`session_id` が親と同じ。親の ID が分かれば `session_id` の代わりに使う          |
 | `reset()` は、作ったときの `scope` の分だけを消す                                | サブエージェントの圧縮で、親の記録を消さない                                                                 |
 | 記録できないとき（`session_id` が無い、書き込めない）は `claim` が `True` を返す | 二度渡すほうが、一度も渡らないよりよい                                                                       |
 | 置き場所は一時フォルダの下。環境変数で変えられ、`HookTester` は自動で分ける      | 今の `cache.py` と同じ場所の考え方。テストどうしが影響しない                                                 |
@@ -52,8 +52,15 @@ type: Plan Step
 
 ## 作業単位
 
-- [ ] `Once` と、テスト補助の置き場所の切り替え。複数のプロセスから同時に `claim` して、`True` が 1 つだけになるテストを含む
+- [x] `Once` と、テスト補助の置き場所の切り替え。複数のプロセスから同時に `claim` して、`True` が 1 つだけになるテストを含む
 
 ## 進め方
 
 - **実行主体**: メインのエージェント。
+
+## 実行中に判明した変更
+
+- Copilot の `session_id` は、サブエージェントの開始・終了では親、ツールの呼び出しでは子の ID になる。そのままキーにすると同じサブエージェントの記録が割れるので、`scope="agent"` では `parent_session_id` を優先する。
+- どのサブエージェントか分からないとき（`subagent` が `yes` で `subagent_id` が無い）も、記録せずに `True` を返す。メインの記録と混ざるため。
+- ほかのユーザーが書けない一時フォルダを作る関数を、`antigravity/relay.py` から `folders.py` に移して共用した。
+- 日数は 14 日、置き場所の環境変数は `AGENT_HOOK_KIT_STATE`。同時の `claim` のテストは `test_state.py` に置いた。
