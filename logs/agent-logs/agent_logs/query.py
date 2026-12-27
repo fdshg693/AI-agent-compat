@@ -35,12 +35,13 @@ def filter_sessions(sessions: Iterable[Session], f: Filters) -> Iterator[Session
 
 
 def with_inherited(adapter: Adapter, sessions: Iterable[Session]) -> Iterator[Session]:
-    """Add the tags, and give subagents the tags and the missing origin of their parent. A
+    """Set the adapter, add the tags, and give subagents the tags and the missing origin of their parent. A
     session that only names a parent (a fork) gets neither. Runs before any filter, so a parent is
     found even when it is filtered out."""
     known: dict[str, Session | None] = {}
 
     def fill(s: Session) -> Session:
+        s.adapter = adapter
         known[s.id] = s  # before looking up: a broken log could link in a circle
         s.tags = dict(adapter.tags.get(s.id, {}))
         if s.is_subagent and s.parent_id and (s.origin is None or adapter.tags):
@@ -76,10 +77,9 @@ def iter_sessions(adapters: list[Adapter], f: Filters) -> Iterator[Session]:
             a.warn(f"listing failed ({type(exc).__name__}: {exc})")
 
 
-def iter_events(
-    adapter: Adapter, s: Session, f: Filters | None = None, *, outcomes: bool = False
-) -> Iterator[Event]:
+def iter_events(s: Session, f: Filters | None = None, *, outcomes: bool = False) -> Iterator[Event]:
     """``outcomes`` also fills ``Event.ok`` where that takes extra reading."""
+    adapter: Adapter = s.adapter
     try:
         for e in adapter.iter_tool_events(s) if outcomes else adapter.iter_events(s):
             if f is not None:
@@ -94,29 +94,29 @@ def iter_events(
         adapter.warn(f"{s.id}: reading events failed ({type(exc).__name__}: {exc})")
 
 
-def find_session(adapters: list[Adapter], ref: str) -> tuple[Adapter, Session] | None:
+def find_session(adapters: list[Adapter], ref: str) -> Session | None:
     """Resolve ``<id>``, an id prefix, or ``<tool>:<id>``. Exact match wins over prefix."""
     tool = None
     if ":" in ref:
         head, tail = ref.split(":", 1)
         if head in {a.name for a in adapters}:
             tool, ref = head, tail
-    prefix_hits: list[tuple[Adapter, Session]] = []
+    prefix_hits: list[Session] = []
     for a in adapters:
         if tool and a.name != tool:
             continue
         try:
             for s in with_inherited(a, a.iter_sessions(Filters())):
                 if s.id == ref:
-                    return a, s
+                    return s
                 if s.id.startswith(ref):
-                    prefix_hits.append((a, s))
+                    prefix_hits.append(s)
         except Exception as exc:  # noqa: BLE001
             a.warn(f"listing failed ({type(exc).__name__}: {exc})")
     if len(prefix_hits) == 1:
         return prefix_hits[0]
     if len(prefix_hits) > 1:
-        ids = ", ".join(f"{a.name}:{s.id}" for a, s in prefix_hits[:5])
+        ids = ", ".join(f"{s.tool}:{s.id}" for s in prefix_hits[:5])
         raise LookupError(f"ambiguous session prefix {ref!r}: {ids}")
     return None
 
@@ -154,9 +154,8 @@ def search(
     kinds: set[str] | None = None,
     width: int = 120,
 ) -> Iterator[Hit]:
-    by_name = {a.name: a for a in adapters}
     for s in iter_sessions(adapters, f):
-        for e in iter_events(by_name[s.tool], s, f):
+        for e in iter_events(s, f):
             if kinds and e.kind not in kinds:
                 continue
             for field_text in (e.text, e.tool_name):

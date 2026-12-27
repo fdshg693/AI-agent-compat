@@ -52,10 +52,9 @@ def iter_activities(
     Copies made by a fork share ``Activity.key`` with the original. Whichever is read
     first is kept, so a copy still counts when its original is outside the selection.
     """
-    by_name = {a.name: a for a in adapters}
     seen: set[tuple] = set()
     for s in iter_sessions(adapters, f) if sessions is None else sessions:
-        adapter = by_name[s.tool]
+        adapter = s.adapter
         try:
             for act in adapter.iter_activities(s):
                 if act.ts and ((f.since and act.ts < f.since) or (f.until and act.ts > f.until)):

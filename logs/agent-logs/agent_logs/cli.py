@@ -388,18 +388,15 @@ def cmd_sessions(args, adapters, f: Filters) -> int:
 
 def cmd_show(args, adapters, f: Filters) -> int:
     try:
-        found = find_session(adapters, args.session)
+        s = find_session(adapters, args.session)
     except LookupError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    if not found:
+    if not s:
         print(f"error: session not found: {args.session}", file=sys.stderr)
         return 1
-    adapter, s = found
     kinds = _kinds(args.kind)
-    events = [
-        e for e in iter_events(adapter, s, Filters(role=args.role)) if not kinds or e.kind in kinds
-    ]
+    events = [e for e in iter_events(s, Filters(role=args.role)) if not kinds or e.kind in kinds]
     if args.json:
         _ndjson(e.to_dict(include_raw=args.raw) for e in events)
         return 0
@@ -466,8 +463,8 @@ def cmd_activity(args, adapters, f: Filters) -> int:
         if not found:
             print(f"error: session not found: {args.session}", file=sys.stderr)
             return 1
-        adapters = [found[0]]
-        sessions = filter_sessions(iter([found[1]]), f)
+        adapters = [found.adapter]
+        sessions = filter_sessions(iter([found]), f)
     note = unsupported_note(adapters, args.kind)
     if note:
         print(f"note: {note}", file=sys.stderr)
@@ -630,10 +627,9 @@ def cmd_export(_args, adapters, f: Filters) -> int:
     ``--since`` / ``--until`` select sessions only. Events are not cut by time,
     so a session that spans the cutoff still starts at its first event.
     """
-    by_name = {a.name: a for a in adapters}
     for session in iter_sessions(adapters, f):
         _emit({"record": "session", **session.to_dict()})
-        for event in iter_events(by_name[session.tool], session):
+        for event in iter_events(session):
             _emit({"record": "event", **event.to_dict()})
     return 0
 
@@ -647,21 +643,20 @@ def cmd_tag(args, adapters, _f: Filters) -> int:
         return 2
     new |= dict.fromkeys(args.remove)
     try:
-        found = find_session(adapters, args.session)
+        s = find_session(adapters, args.session)
     except LookupError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    if not found:
+    if not s:
         print(f"error: session not found: {args.session}", file=sys.stderr)
         return 1
-    adapter, s = found
     try:
         tags.append(s.tool, s.id, new)
     except OSError as exc:
         print(f"error: the tags were not saved: {exc}", file=sys.stderr)
         return 1
-    _load_tags([adapter])
-    print(f"{s.tool}:{s.id}  {_tags(adapter.tags.get(s.id, {})) or '(no tags)'}")
+    _load_tags([s.adapter])
+    print(f"{s.tool}:{s.id}  {_tags(s.adapter.tags.get(s.id, {})) or '(no tags)'}")
     return 0
 
 

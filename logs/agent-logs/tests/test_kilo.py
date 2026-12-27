@@ -161,7 +161,7 @@ def test_secret_tables_never_read(fixture_home, monkeypatch):
 def test_find_session(fixture_home):
     fixture_home("kilo")
     a = KiloAdapter()
-    assert find_session([a], "kilo:" + SUB)[1].parent_id == MAIN
+    assert find_session([a], "kilo:" + SUB).parent_id == MAIN
 
 
 def test_cli_end_to_end(fixture_home, capsys):

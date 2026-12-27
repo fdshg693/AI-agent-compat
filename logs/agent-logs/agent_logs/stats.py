@@ -103,10 +103,9 @@ def aggregate(adapters: list[Adapter], f: Filters, by: str) -> list[Bucket]:
         adapters = [a for a in adapters if a.mcp_tool_names]
     sessions: Iterable[Session] = iter_sessions(adapters, f)
     if by in TOOL_KEYS:
-        by_name = {a.name: a for a in adapters}
         for s in sessions:
             waiting: dict[str, Bucket] = {}  # call id -> bucket, until its result
-            for e in iter_events(by_name[s.tool], s, f, outcomes=True):
+            for e in iter_events(s, f, outcomes=True):
                 if e.kind == "tool_result":
                     b = waiting.pop(e.call_id or "", None)
                 elif e.kind == "tool_call" and (key := _call_key(s.tool, e.tool_name, by)):
@@ -314,11 +313,10 @@ def unused_skills(adapters: list[Adapter], f: Filters) -> list[Candidate]:
     adapters = [a for a in adapters if a.lists_skill_candidates]
     if not adapters:
         return []
-    by_name = {a.name: a for a in adapters}
     sessions = list(iter_sessions(adapters, f))
     found: dict[str, Candidate] = {}
     for s in sessions:
-        adapter = by_name[s.tool]
+        adapter = s.adapter
         try:
             for name, ts in adapter.iter_skill_candidates(s):
                 if ts and ((f.since and ts < f.since) or (f.until and ts > f.until)):

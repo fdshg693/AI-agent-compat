@@ -64,8 +64,8 @@ def test_events(fixture_home):
 def test_find_session(fixture_home):
     fixture_home("claude")
     a = ClaudeAdapter()
-    assert find_session([a], "3333")[1].id == OTHER
-    assert find_session([a], "claude:aaaa")[1].source == "subagent"
+    assert find_session([a], "3333").id == OTHER
+    assert find_session([a], "claude:aaaa").source == "subagent"
 
 
 def test_cli_end_to_end(fixture_home, capsys):

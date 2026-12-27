@@ -200,7 +200,7 @@ def test_a_failing_session_becomes_a_warning():
             yield Activity(session_id=session.id, tool=self.name, kind="skill")
 
     a = Broken()
-    sessions = [Session(id="bad", tool="broken"), Session(id="good", tool="broken")]
+    sessions = [Session(id=i, tool="broken", adapter=a) for i in ("bad", "good")]
     # An activity without a time survives --since.
     since = Filters(since=datetime(2026, 1, 1, tzinfo=timezone.utc))
     assert [x.session_id for x in iter_activities([a], since, sessions)] == ["good"]

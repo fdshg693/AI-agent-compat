@@ -208,7 +208,7 @@ def test_secret_files_never_opened(fixture_home, monkeypatch):
 def test_find_session(fixture_home):
     fixture_home("cline")
     a = ClineAdapter()
-    assert find_session([a], "17800001")[1].id == B
+    assert find_session([a], "17800001").id == B
 
 
 def test_cli_end_to_end(fixture_home, capsys):

@@ -60,6 +60,9 @@ class Session:
     origins: list[str] = field(default_factory=list, repr=False, compare=False)
     # Set by adapters whose ``source`` does not tell a subagent (never serialized).
     child: bool = field(default=False, repr=False, compare=False)
+    # The adapter that read it (never serialized; set by ``query``). Use this, not the tool
+    # name, to read more of the session: one tool can have several adapters.
+    adapter: Any = field(default=None, repr=False, compare=False)
     # Adapter-private locator (never serialized): whatever iter_events needs.
     ref: Any = field(default=None, repr=False, compare=False)
 
@@ -71,7 +74,7 @@ class Session:
     def to_dict(self) -> dict[str, Any]:
         out = {}
         for f in fields(self):
-            if f.name in ("ref", "origins", "child"):
+            if f.name in ("ref", "adapter", "origins", "child"):
                 continue
             out[f.name] = _jsonable(getattr(self, f.name))
         return out
