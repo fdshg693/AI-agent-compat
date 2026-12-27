@@ -27,8 +27,13 @@ Copilot・Codex・Kilo で `iter_activities` を実装する。Cursor・Cline・
 - Codex の fork とサブエージェントの rollout には、元の履歴が写る。`forked_from_id` のあるファイルでは、元の rollout にある `call_id` を数えない。元のファイルが無いときは数える。`<skill>` ブロックには `call_id` が無いので、写しの範囲（時刻が作成と同じ秒のもの）で除く。
 - **Kilo**: `task` で同じ子を再開すると、複数の呼び出しが同じ `child_id` を持ちうる。呼び出しはそれぞれ残し、合計の重複は Step 4 で防ぐ。
 - Kilo の background の `task` は、子が終わる前に `completed` になる。`duration_ms` は `null` にし、時間は子のセッションから求める。
-- Cursor・Cline・Antigravity は、Step 6 で実データの記録を確かめた種類だけを実装する。確かめられなかった種類は推測で実装せず、「対応していない」とする。Cursor はまだ確かめていないので、下の Cursor の項目は今の知識からの注意。
-- **Cursor**: 記録に時刻が無く、直前のユーザーの行の時刻（分単位）を使う。`--since` の境目では正確でない。
+- Cursor・Cline・Antigravity は、Step 6 で実データの記録を確かめた種類だけを実装する。確かめられなかった種類は推測で実装せず、「対応していない」とする。
+- **Cursor**:
+  - 記録に時刻が無く、直前のユーザーの行の時刻（分単位）を使う。`--since` の境目では正確でない。
+  - スキル: `<manually_attached_skills>` の `Skill Name:` は `recorded`・`trigger: user`。`Read` の `input.path` が `SKILL.md` で終わるものは `inferred`。同じセッションの同じスキルは 1 回とする。
+  - サブエージェント: `Task`・`Subagent` に加えて、`CallDynamicTool` の `namespace: cursor`・`toolName: Task` を数える。`GetDynamicTools` は数えない。`name` は `subagent_type`。`child_id` と `duration_ms` は `store.db` の結果の `agentId`・`durationMs` から取る。IDE のセッションは `store.db` が無いので、どちらも `null`。
+  - フック: `store.db` の結果のうち、`Hook blocked with message:` で始まる `rejected.reason` を `blocked` とする。ほかの `reason` 付きの拒否も `blocked` とし、`evidence` は `inferred` にする（決まった文が無い）。`<hooks_context>` は `sessionStart` の成功とする。`name` と時間は `null`、理由は出さない。対応していると示すときの注意は Antigravity と同じ。IDE は「対応していない」とする。
+  - `store.db` は読み取り専用で開き、`latestRootBlobId` から辿ったメッセージだけを読む。`*EncryptionKey` は保持しない。
 - **Antigravity**:
   - スキル: `USER_INPUT` の `<SKILL>The user has explicitly invoked the (<名前>) skill.` は `recorded`・`trigger: user`。`read_file` の `args.Path` が `SKILL.md` で終わるものは `inferred`。Codex と同じく、同じセッションの同じスキルは 1 回とする。
   - サブエージェント: `invoke_subagent` の `TypeName` を `name`、結果の `conversationId` を `child_id` にする。結果の `DONE` は起動の成功だけなので、`duration_ms` は `null`（時間は子のセッションから求める）。`ERROR` は失敗とする。`args.Subagents`（配列）の形も受け付ける。
