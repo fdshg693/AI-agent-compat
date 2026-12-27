@@ -47,8 +47,8 @@ if __name__ == "__main__":
     _ahk_guard_sys.excepthook = _ahk_guard_crashed
 
 import dataclasses
-import typing
 import os
+import typing
 import json
 import hashlib
 import stat
@@ -91,6 +91,11 @@ class TouchedPath:
     path: str
     operation: PathOperation
     certain: bool
+
+    @property
+    def is_folder(self) -> bool:
+        """Looked up each time it is read. False when the path does not exist."""
+        return os.path.isdir(self.path)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -139,6 +144,12 @@ class ToolEvent(Event):
     # The command line when kind is "shell", and the folder it starts in.
     command: str | None
     command_cwd: str | None
+
+    @property
+    def files(self) -> tuple[TouchedPath, ...]:
+        """``paths`` without the folders, such as what a search covers. Files that do not
+        exist (yet) are included."""
+        return tuple(path for path in self.paths if not path.is_folder)
 
 
 @dataclasses.dataclass(frozen=True)

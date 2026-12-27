@@ -81,6 +81,25 @@ def test_claude_search_without_a_path_covers_the_working_directory(tmp_path: Pat
     assert [p.path for p in events[0].paths] == [str(tmp_path)]
 
 
+def test_files_leaves_out_folders(tmp_path: Path) -> None:
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "a.txt").write_text("x")
+    tester, events = record(CLAUDE, tmp_path)
+    tester.before(ToolCall("Grep", {"pattern": "x"}))
+    tester.before(ToolCall("Grep", {"pattern": "x", "path": "a.txt"}))
+    tester.before(tester.samples.shell("rg x pkg a.txt"))
+    # Not written yet.
+    tester.before(tester.samples.write("new.txt", "x"))
+    assert [[(Path(p.path).name, p.is_folder) for p in e.paths] for e in events] == [
+        [(tmp_path.name, True)],
+        [("a.txt", False)],
+        [("pkg", True), ("a.txt", False)],
+        [("new.txt", False)],
+    ]
+    names = [[Path(p.path).name for p in e.files] for e in events]
+    assert names == [[], ["a.txt"], ["a.txt"], ["new.txt"]]
+
+
 def test_claude_failure_is_a_separate_event(tmp_path: Path) -> None:
     tester, events = record(CLAUDE, tmp_path)
     call = tester.samples.shell("false")

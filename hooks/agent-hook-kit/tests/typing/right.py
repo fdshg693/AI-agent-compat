@@ -60,7 +60,7 @@ def before(event: BeforeTool) -> Deny | Ask | AddContext | None:
 
 @hook.before_tool()
 def deny_only(event: BeforeTool) -> Deny | None:
-    return None
+    return Deny("no") if any(path.operation == "write" for path in event.files) else None
 
 
 @hook.after_tool()
