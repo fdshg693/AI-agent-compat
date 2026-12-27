@@ -4,11 +4,11 @@
 
 ### 責務の境界
 
-- **環境変数・`.env`・`hook_dir()` を読まない。** 設定値（鳴らすファイル、有効/無効、文言、秒数、プロジェクト名、再実行するエントリ）はすべて引数で受け取る。`STOP_ALERT_*` や `.env` の解決はアダプタ側の約束事
+- **環境変数・`.env`・`hook_dir()` を読まない。** 設定値（鳴らすファイル、有効/無効、文言、秒数、プロジェクト名、再実行するエントリ）はすべて引数で受け取る。`STOP_ALERT_*` や `.env` の解決はフックの本体（`hooks/scenarios/<id>/body.py`）の約束事
 - **例外を外に出さない。stdout に書かない。** フックの stdout はエージェントが解釈する。失敗は戻り値で表す
-- 戻り値は `ok`／`mode`（／`detail`）を持つ dict。アダプタはそのままログ（`logs/<hook id>/`）へ書き、テストもこの形に依存する
+- 戻り値は `ok`／`mode`（／`detail`）を持つ dict。フックの本体はそのままログ（`logs/<hook id>/`）へ書き、テストもこの形に依存する
 - 判定順は「OS（表に無ければ `unsupported`）→ 有効/無効（`disabled`）→ バックエンド」
-- どのイベントで出すか・文言・アプリ名はアダプタが決める。`notify/` は投稿・整形だけ
+- どのイベントで出すか・文言・アプリ名はフックの本体が決める。`notify/` は投稿・整形だけ
 
 ### 構成
 
@@ -55,7 +55,7 @@
 - 置き場所は `<state_dir>/state.json`。既定の `state_dir` は `notify_state_dir(local_app_data)` ＝ `<LOCALAPPDATA>/agent-tooling/notify`（`LOCALAPPDATA` の値は呼び出し元が読んで渡す）。フックの配置先・エージェント（Claude・Kilo）によらず 1 つ
 - 形: `{"version": 1, "global": {"snooze_until": <epoch 秒>, "mute_until": <epoch 秒>}, "sessions": {"<session_id>": {同じ形}}}`。期限付きの値だけを持ち、解除＝値を消す、期限切れ＝無視（書き込み時に掃除）。セッションの抑止は最長 12 時間（`_STATE_SESSION_MAX_SECONDS`）
 - スヌーズ＝音も窓も出さない、消音＝音だけ止める。書き込みは一時ファイル + `os.replace`。読めない・壊れた・版が違うファイルは「抑止なし」
-- `notify_suppression(state_dir, session_id)` は `{"snooze": {"scope", "until"} | None, "mute": 同じ形 | None}` を返す。`_POPUP_WINDOWS` にある OS（Windows）だけで判定し、それ以外の OS・`state_dir` 無し・例外は抑止なし。`notify_sound`／`notify_popup` の `enabled` への合成はアダプタが行う（判定順を崩さないため）。`suppression_reason()` はログ用の 1 語（例 `mute:session`）
+- `notify_suppression(state_dir, session_id)` は `{"snooze": {"scope", "until"} | None, "mute": 同じ形 | None}` を返す。`_POPUP_WINDOWS` にある OS（Windows）だけで判定し、それ以外の OS・`state_dir` 無し・例外は抑止なし。`notify_sound`／`notify_popup` の `enabled` への合成はフックの本体が行う（判定順を崩さないため）。`suppression_reason()` はログ用の 1 語（例 `mute:session`）
 - 書き込み・解除（`_state_set`・`_state_clear`）は窓だけが使うので公開 API にしない
 
 identifier 付きで出す・消す API（scenario `notify` が使う）:
@@ -73,7 +73,7 @@ macOS の通知は次の順に試す。
 2. ヘルパーの終了コードが 3（ユーザーが拒否）なら何もしない。それ以外の失敗（無い・未決定・エラー・タイムアウト）なら osascript（値は argv で渡す）で出す。結果の `helper` に失敗理由を残す
 3. `notification_id` が空なら最初から osascript。osascript は許可が無くても終了コード 0 なので、`mode: osascript` は「出た」とは限らない
 
-同じ `notification_id` をほぼ同時に投稿しない。ヘルパーは「同じ id を消してから出す」ので、2 プロセスが重なると取り消し合って両方とも表示されないことがある（戻り値はどちらも `ok: true`）。1 つの操作で複数のイベントが発火するときは、呼び出し側（アダプタ）が 1 件だけ投稿する
+同じ `notification_id` をほぼ同時に投稿しない。ヘルパーは「同じ id を消してから出す」ので、2 プロセスが重なると取り消し合って両方とも表示されないことがある（戻り値はどちらも `ok: true`）。1 つの操作で複数のイベントが発火するときは、呼び出し側（フックの本体）が 1 件だけ投稿する
 
 ヘルパーの既定の置き場所は `~/Library/Application Support/agent-tooling/notify/<Name>.app`（`mac_helper_app()`）。フックの配置先（プロジェクト・グローバル）によらず 1 つで済ませるため。ビルドと LaunchServices への登録は `just --justfile agent-compat/hooks/agent-tooling/justfile notify-helper-mac <claude|codex|kilo|antigravity|copilot>`、初回だけ `<Name>.app/Contents/MacOS/<Name> authorize` を手動で実行して許可する。バンドル ID は既定で `local.agent-tooling.<agent>-notify`（`bundle_prefix` で変えられる）。終了コードは `main.swift` と `macos.py` で合わせる（0 成功・1 その他・2 未決定・3 拒否）
 

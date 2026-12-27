@@ -14,7 +14,7 @@
 | Cline          | なし（プラグイン / CLI hook はある）                                                            | [cline-plugin-writer](../../../../../skills/plugins/ai-tools-knowledge/skills/cline-plugin-writer/SKILL.md) |
 | GitHub Copilot | [copilot-hooks](../../../../../skills/plugins/ai-tools-knowledge/skills/copilot-hooks/SKILL.md) | 同左                                                                                                        |
 
-このディレクトリの `generated/` にアダプタが無いのは Cline（command hook 契約が無い）だけ。
+このディレクトリの `generated/` に無いのは Cline（command hook 契約が無い）だけ。
 
 ## Codex
 

@@ -1,7 +1,6 @@
 # Hook Scenarios
 
-`scenarios/` contains independent hook behaviors, not agent-specific adapters
-or generated scripts. Each behavior gets exactly one directory under this
+`scenarios/` contains independent hook behaviors, not generated scripts. Each behavior gets exactly one directory under this
 folder. The existing `nested_agents_md/` scenario continues to read and inject
 `AGENTS.md`; the `scoped_rules/` scenario reads Claude Rules; the
 `agent_sessions/` scenario writes/removes session entries in the registry and

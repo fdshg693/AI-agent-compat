@@ -1,1 +1,1 @@
-"""Multi-scenario injection hooks built from core/, scenarios/, and adapters/."""
+"""The hooks (scenarios/), what they share (common/) and their build."""

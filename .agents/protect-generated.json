@@ -5,7 +5,7 @@
         "hooks/agent-tooling/agent_tooling/hooks/generated/**",
         "!hooks/agent-tooling/agent_tooling/hooks/generated/README.md"
       ],
-      "source": "hooks/agent-tooling/agent_tooling/ (hooks/scenarios/, adapters/, core/, notify/) or hooks/agent-hook-kit/agent_hook_kit/; generated/sourcemap.json maps every line to its source",
+      "source": "hooks/agent-tooling/agent_tooling/ (hooks/scenarios/, hooks/common/, core/, notify/) or hooks/agent-hook-kit/agent_hook_kit/; generated/sourcemap.json maps every line to its source",
       "command": "just --justfile hooks/agent-tooling/justfile generate"
     },
     {

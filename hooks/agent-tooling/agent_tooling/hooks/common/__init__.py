@@ -1,1 +1,1 @@
-"""Shared AGENTS.md discovery. Adapters must not put agent JSON schemas here."""
+"""What several hooks share. Nothing here knows an agent's JSON or imports agent-hook-kit."""

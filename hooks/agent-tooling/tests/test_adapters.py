@@ -1,4 +1,4 @@
-"""Adapter stdin/stdout contracts. Does not start GUI agents."""
+"""stdin/stdout of the context hooks. Does not start GUI agents."""
 
 from __future__ import annotations
 

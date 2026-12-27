@@ -1,4 +1,4 @@
-"""Agent-session adapter contracts: stdin payload -> registry side effects."""
+"""The agent_sessions hook: stdin payload -> registry side effects."""
 
 from __future__ import annotations
 
@@ -327,6 +327,6 @@ def test_kilo_in_node():
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_all_adapters_exist():
+def test_built_for_every_agent():
     for agent in ("claude", "codex", "cursor", "antigravity", "copilot", "kilo"):
         assert (GENERATED / agent / "agent_sessions.py").is_file()

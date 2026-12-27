@@ -16,7 +16,7 @@ generate-check:
 rules-check:
     uv run python -c "from pathlib import Path; from agent_tooling.hooks.scenarios.scoped_rules.discovery import validate_rules; validate_rules(Path('.'))"
 
-# Unit tests for discovery, inliner, and adapter stdin/stdout
+# Unit tests of the hooks, their generated files and the two CLIs
 test:
     uv run pytest "{{justfile_directory()}}/tests"
 

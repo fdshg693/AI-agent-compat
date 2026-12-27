@@ -1,1 +1,1 @@
-"""Portable agent context sources and hook adapters."""
+"""Portable agent context sources and cross-tool hooks."""

@@ -1,8 +1,8 @@
 # Agent Tooling
 
 Portable Python package for agent context discovery and cross-tool hook
-artifacts. The package keeps filesystem-oriented context sources separate from
-AI-tool-specific input and output adapters.
+artifacts. It holds what each hook does; the input and output formats of the AI
+tools belong to [agent-hook-kit](../agent-hook-kit/README.md).
 
 ## Layout
 
@@ -13,7 +13,7 @@ AI-tool-specific input and output adapters.
 - `agent_tooling/checks/` holds the advisory coverage check that reads the
   staged Git index and builds the report rendered by `agent-context-check`.
 - `agent_tooling/hooks/` contains the independent hook scenarios (written with
-  `agent-hook-kit`), the builder, and tracked generated artifacts.
+  `agent-hook-kit`), the build entry point, and tracked generated artifacts.
 - `tests/` contains unit tests that do not start an agent application.
 
 `nested_agents_md` reads only `AGENTS.md` candidates. `scoped_rules` reads only

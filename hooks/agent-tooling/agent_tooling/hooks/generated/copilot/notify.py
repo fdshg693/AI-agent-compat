@@ -3123,7 +3123,7 @@ def notify_suppression(state_dir: Path | None, session_id: str = "") -> dict:
 
     戻り値は `{"snooze": {"scope": "global"|"session", "until": <epoch 秒>} | None,
     "mute": 同じ形 | None}`。スヌーズは音も窓も、消音は音だけを止める合図で、
-    `notify_sound`／`notify_popup` の `enabled` への合成はアダプタが行う。
+    `notify_sound`／`notify_popup` の `enabled` への合成はフックの本体が行う。
     抑止のボタンを持つ OS（`_POPUP_WINDOWS` にある OS＝Windows）だけで判定し、
     それ以外の OS・`state_dir` が無い・状態ファイルが読めないときは抑止なしを返す。
     """

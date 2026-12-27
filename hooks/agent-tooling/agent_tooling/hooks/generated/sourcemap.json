@@ -5624,39 +5624,11 @@
         },
         {
           "start": 1609,
-          "end": 1658,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/recommend_skills/body.py",
-          "sourceStart": 39,
-          "sourceEnd": 88
-        },
-        {
-          "start": 1659,
-          "end": 1661,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 1662,
-          "end": 1691,
-          "kind": "inlined",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/recommend_skills/body.py",
-          "sourceStart": 90,
-          "sourceEnd": 119
-        },
-        {
-          "start": 1692,
-          "end": 1694,
-          "kind": "formatted",
-          "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
-        },
-        {
-          "start": 1695,
           "end": 1830,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/recommend_skills/body.py",
-          "sourceStart": 121,
-          "sourceEnd": 256
+          "sourceStart": 39,
+          "sourceEnd": 260
         },
         {
           "start": 1831,

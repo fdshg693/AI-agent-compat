@@ -8,30 +8,26 @@
 
 - `core/` — ツール非依存のパス正規化・コマンド解析・glob照合・注入文の組み立て
 - `scenarios/` — 配布・登録のメタデータ `hook.yaml` と、`agent-hook-kit` で書いたフックの本体 `body.py`、フックごとの入力・探索の処理、seed
-- `../notify/` — 端末種別ごとの通知（音・視覚通知）。アダプタから呼ぶ共通処理で、約束事は [../notify/AGENTS.md](../notify/AGENTS.md)
+- `../notify/` — 端末種別ごとの通知（音・視覚通知）。フックの本体から呼ぶ共通処理で、約束事は [../notify/AGENTS.md](../notify/AGENTS.md)
 - `build/build.py` — ビルドの起動口。ビルダーの本体は [agent-hook-kit](../../../agent-hook-kit/AGENTS.md#ビルドの契約) の `agent_hook_kit/build/`、このパッケージの設定は [`agent-hook-kit.toml`](../../agent-hook-kit.toml)
 
 `generated/` は生成物。手編集しない。`generated/sourcemap.json`（配布ファイルの行範囲 → 元のソースの行、再ビルドのコマンド。形式は [generated/README.md](generated/README.md)）は skill-tools の `hooks upstream` が読む契約で、形を変えるなら `SOURCEMAP_SCHEMA_VERSION`（`schemaVersion`）を上げる。ソースまたは `.claude/rules/` を変えたら `just --justfile agent-compat/hooks/agent-tooling/justfile generate`（lefthook も同じ入力変更で再生成する）。`nested_agents_md` は `AGENTS.md` だけを読み、`scoped_rules` は `.claude/rules/**/*.md` だけを読む。入力を相互に fallback させない。`agent_sessions` はファイルを読まず、開始/終了/CWD変更を `core/sessions.py` のレジストリ（env `AGENT_SESSIONS_DIR`、既定はユーザー単位）へ適用するだけで、コンテキストを注入しない。
 
-### フックを足す（標準）
+### フックを足す
 
-[agent-hook-kit](../../../agent-hook-kit/README.md) で書く。
+[agent-hook-kit](../../../agent-hook-kit/README.md) で書く。書き方はこの 1 通りで、標準入力や生の JSON を自分で扱うと `tests/test_hook_rules.py` が失敗する（[agent-tooling の「守ること」](../../AGENTS.md#守ること)）。
 
 1. `scenarios/<id>/body.py` に `hook = Hook("<id>")` と関数を書く。ツールごとの違いは、`nested_agents_md` の `SETTINGS` のように `event.agent` で引く設定にする
 2. `scenarios/<id>/hook.yaml` に `module: agent_tooling.hooks.scenarios.<id>.body` と `agents` を書く。`registrations` は、導かれる登録に無いもの（`statusMessage` など）が要るときだけ書く
 3. テストは `agent_hook_kit.testing.HookTester` で書き、ビルドする
 
-### 旧来のフックにエージェントを足す
-
-1. `scenarios/<scenario>/` に入力契約を置き、`../adapters/<agent>/<scenario>.py`（KiloはTS sidecarも）を追加する（`build/` / `tests/` / `generated/` は import しない）
-2. `scenarios/<scenario>/hook.yaml` の `agents` に同じ agent を足す。ソースと出力は置き場所の規約から決まり、アダプタが無ければビルドエラーになる
-3. ビルドして `generated/<agent>/<scenario>.*` と `generated/catalog.json` を更新する
+エージェントを足すときは、`hook.yaml` の `agents` に足し、`body.py` の設定にそのツールの値を足す。
 
 ### Claude 専用フック
 
 旧 `.claude/hooks/*.py` の11本（`block_large_read` / `inject_env_vars` / `long_run_collector` / `long_run_statement_collector` / `task_tracker_session` / `summarize_read` / `summarize_webfetch` / `translate_prompt` / `recommend_skills` / `skill_usage_tracker` / `skill_enquete_stop`）も scenario として扱う。
 
-- 書き方は「フックを足す（標準）」と同じ。`hook.yaml` の `agents` は `claude` だけ。ツールの引数と結果は、`agent_hook_kit.claude` の関数（`claude_read` など）で読む
+- 書き方は「フックを足す」と同じ。`hook.yaml` の `agents` は `claude` だけ。ツールの引数と結果は、`agent_hook_kit.claude` の関数（`claude_read` など）で読む
 - フックどうしで共有する処理（`aim_client`・`long_run_state`・`skill_enquete_state`・`skill_frontmatter`・`env`）は `common/` に置く。`common/` はキットを import しないので、イベントは渡さず、読み取った値を渡す
 - `HOOK_LOG` の記録は `with debug_log(hook.id) as log:` で書く。`inject_env_vars` は、環境変数の値を記録にもユーザーへの表示にも出さない
 - パスは `hooks/common/paths.py` に従う。フック自身の `config/<id>.yaml`・`.env`・`state/`・`logs/`・`alert.wav` は `hook_dir()`（配置されたファイルの隣。`.claude/hooks/` に置けば従来と同じ場所）、プロジェクト側（`.claude/tasks/`、スキルの roots）は `resolve_project_dir(cwd)`（`CLAUDE_PROJECT_DIR` → イベントの `cwd` → git top level → cwd）
@@ -49,13 +45,14 @@ scenario ごとの配布・登録メタデータ。ビルドが検証し、フ�
 ```yaml
 id: nested_agents_md # = ディレクトリ名
 description: 1行の説明
+module: agent_tooling.hooks.scenarios.nested_agents_md.body # 必須。hook を定義した本体
 distributable: true # 既定 true。false はこのリポジトリへの自己インストール専用
 requires_tools: [aim] # 任意。repo-tools.yaml のキー（存在しなければビルドエラー）
 agents:
   claude:
-    runner: python # python（既定）/ uv-script（PEP 723 必須）/ uv-project（distributable: false 必須）
+    runner: python # python（既定）/ uv-script（dependencies 必須）/ uv-project（distributable: false 必須）
     project_imports: [aim_cli] # runner: uv-project のときだけ。残してよい非stdlib import
-    registrations: # kilo 以外は1件以上。kilo は書かない（配置だけで有効）
+    registrations: # 任意。省くと本体の関数から導く。kilo は書かない（配置だけで有効）
       - event: PreToolUse
         matcher: Read|Edit|Write|Bash # 任意（CwdChanged のように非対応なら省略）
         timeout: 10 # ツール別に許可されたキーのみ
@@ -77,7 +74,7 @@ just --justfile agent-compat/hooks/agent-tooling/justfile rules-check
 just --justfile agent-compat/hooks/agent-tooling/justfile generate-check
 ```
 
-Cline は stdin JSON の command hook が無いので生成対象に出さない。GitHub Copilot は `nested_agents_md`・`scoped_rules` を作らない（ネストした `AGENTS.md`・`CLAUDE.md` と `.claude/rules/` を Copilot が自分で読む）。Kilo だけプラグイン形（薄い TS が隣の Python を spawn）。scenario ごとに TS + Python の 2 ファイルで、キットで書いたフックの TS はビルドが作る。
+Cline は stdin JSON の command hook が無いので生成対象に出さない。GitHub Copilot は `nested_agents_md`・`scoped_rules` を作らない（ネストした `AGENTS.md`・`CLAUDE.md` と `.claude/rules/` を Copilot が自分で読む）。Kilo だけプラグイン形（薄い TS が隣の Python を spawn）。scenario ごとに TS + Python の 2 ファイルで、TS はビルドが作る。
 
 worktree で流しても、`build.py` は隣にある `agent-hook-kit` とフックのソースを使う（アンブレラの venv の editable はメインのチェックアウトを指すので、起動口が検索パスの先頭に入れている）。テストは venv のものを使うので、worktree では `PYTHONPATH` の先頭に、その worktree の `agent-tooling` と `agent-hook-kit` を入れる。
 
@@ -87,7 +84,7 @@ worktree で流しても、`build.py` は隣にある `agent-hook-kit` とフッ
 
 ### 配置は skill-tools
 
-lefthook もこのディレクトリの作業も、各ツールの hooks.json / 慣例ディレクトリへはコピーしない。配置と登録は `skill-tools hooks install`（[tools/skill-tools/docs/hooks.md](../../../../../tools/skill-tools/docs/hooks.md)）が `generated/catalog.json` を読んで行う。登録するイベント・matcher・オプションの正本は各 `scenarios/<id>/hook.yaml` で、コマンド文字列（配置先パス・runner）は installer が組み立てる。生成元の `../adapters/` ではなく `generated/` を配置・実行する。
+lefthook もこのディレクトリの作業も、各ツールの hooks.json / 慣例ディレクトリへはコピーしない。配置と登録は `skill-tools hooks install`（[tools/skill-tools/docs/hooks.md](../../../../../tools/skill-tools/docs/hooks.md)）が `generated/catalog.json` を読んで行う。登録するイベント・matcher・オプションの正本は各 `scenarios/<id>/hook.yaml` で、コマンド文字列（配置先パス・runner）は installer が組み立てる。ソースの `body.py` ではなく `generated/` を配置・実行する。
 
 - 他プロジェクト: `skill-tools hooks install --agent <agent> <hook-id>`（配置先・登録ファイルの既定表は [tools/skill-tools/docs/hooks.md](../../../../../tools/skill-tools/docs/hooks.md)）
 - このリポジトリ: 入れるフックはアンブレラの `.claude/skill-tools.hooks.yaml`（gitignore。サンプル `.claude/skill-tools.hooks.example.yaml` をコピーして編集）の `hooks.install` で選び、リポジトリ直下で `just hooks-install`（`skill-tools hooks sync`）。フックの中身を変えたら `just hooks-update`。成果物は gitignore
@@ -96,11 +93,11 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 各ツール固有の注意（登録内容そのものは `hook.yaml` を見る）:
 
 - Codex: `nested_agents_md` と `scoped_rules` は `.codex/hooks.json` の同じ matcher に2 commandとして並ぶ。`additionalContextLimit` は hooks.json 側のキー。`.codex/hooks.json` の定義・並び順を変えたら（`notify` の追加・`hooks update` を含む）Codex の `/hooks` で信頼し直す（信頼状態は `config.toml` の `[hooks.state]`）
-- Claude Code: `permissionDecision` を返すのは、拒否する `protect_generated` だけ。`CwdChanged` は matcher 非対応なので `hook.yaml` に書かない
+- Claude Code: `permissionDecision` を返すのは、拒否する `protect_generated`・`block_large_read` と、コマンドの書き換えに許可が要る `inject_env_vars` だけ。`CwdChanged` は matcher 非対応なので `hook.yaml` に書かない
 - Cursor: `postToolUse` の matcher は `Shell|Read|Write|Grep|Delete`（Shell だけに落とさない）。command はプロジェクトルート相対
-- Antigravity: 同じスクリプトを `PreToolUse`（必ず `decision` を返す）と `PreInvocation`（文脈を渡す）の両方に登録する。渡し方は、`nested_agents_md` が `injectSteps[].systemMessage.systemMessage`、旧来の `scoped_rules` が非推奨の `injectSteps[].ephemeralMessage`
+- Antigravity: 同じスクリプトを `PreToolUse`（必ず `decision` を返す）と `PreInvocation`（文脈を渡す）の両方に登録する。渡し方は `injectSteps[].systemMessage.systemMessage`
 - GitHub Copilot: 登録は camelCase のイベント名（`sessionStart` など）。camelCase 名のペイロードには**イベント名が入らない**ので、キットがフィールドの形で判別する。PascalCase 名で登録したときの Claude 互換のペイロードは受けない。サブエージェント内のイベントには `agentId`・`parentAgentId` が付き、`sessionId` はサブエージェントの ID になる。`preToolUse` は非 0 終了・クラッシュで呼び出しを拒否する（fail-closed）ので、拒否が目的の `protect_generated` だけが登録する。ほかのフックは無出力で常に exit 0。Copilot はリポジトリの `.claude/settings.json` の `hooks` も読むので、Claude 用フックを文字列の `command` で登録すると Copilot でも（`agent: claude` として、PascalCase のペイロードで）走る。いまのアンブレラの `command` + `args` 形式は Copilot が `args` を捨てるので走らない（失敗がログに残るだけ）。文字列の `command` で登録されて起動しても、生成物の Copilot CLI の判定で何もせずに終わる（「ビルド契約」）
-- Kilo（旧来のフック）: TS は `@kilocode/*` 以外の npm 依存を持たない単一ファイル。`tool.execute.after` で Python を spawn し、戻り `additionalContext` を `output.output` 末尾へ載せる。`args` は書き換えない。throw しない
+- Kilo: TS はキットの橋渡し（`agent_hook_kit/kilo/bridge.ts`）からビルドが作る。フックごとの TS は書かない
 
 #### protect_generated（生成物への直接編集の拒否）
 
@@ -121,15 +118,15 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 - Cursor: `sessionStart` / `sessionEnd`（CWDは `workspace_roots[0]`。クラウドでは発火しない）
 - Antigravity: 初回 `PreInvocation`（`invocationNum==0`）を疑似開始、`Stop`（`fullyIdle`）を疑似終了、`PreToolUse`（`run_command` の `args.Cwd`）でCWD更新。PreToolUseは `{"decision":"allow"}`、Stop/PreInvocationは `{}`
 - GitHub Copilot: `sessionStart`（`source` が `resume` でも開始）/ `sessionEnd`（**無出力**。CWD変更イベントは無く開始時CWDを保持）。サブエージェントのイベントは無視。PID は取れない（Copilot の PID の環境変数が無く、親は呼び出しごとのシェル。Windows では短命の `python.exe` のシムになることもある）ので `pid_source: "unknown"` で登録し、TTL に任せる
-- Kilo: TS の `event` hook が `session.created` / `session.deleted` / `session.updated` を検知して `.py` を spawn（`pid_source: "host"`、`session.idle` は終了扱いしない）
+- Kilo: `KiloSessionChanged`（`session.created` / `session.deleted` / `session.updated`。`pid_source: "host"`、`session.idle` は終了扱いしない）
 
 #### notify（ユーザーの操作が要るときの通知）
 
-`notify` は注入せず、ユーザーの操作が要るイベントでセッション単位の通知を出し、応答したイベントで消す。`agent_sessions` と同じく 1 artifact がペイロードのイベント名で分岐する。どのイベントで出す・消すか・文言はアダプタ、投稿・削除・整形は `../notify/`（`notify_post`／`notify_remove`／`format_title`）。通知の identifier はセッション ID で、同じセッションの通知は最新の 1 件だけ残る。
+`notify` は注入せず、ユーザーの操作が要るイベントでセッション単位の通知を出し、応答したイベントで消す。`agent_sessions` と同じく 1 artifact がペイロードのイベント名で分岐する。どのイベントで出す・消すか・文言は `scenarios/notify/body.py`、投稿・削除・整形は `../notify/`（`notify_post`／`notify_remove`／`format_title`）。通知の identifier はセッション ID で、同じセッションの通知は最新の 1 件だけ残る。
 
 - Claude: 出す＝`PreToolUse`（`AskUserQuestion`・`ExitPlanMode`）/ `PermissionRequest`（`AskUserQuestion`・`ExitPlanMode` を除く。`PreToolUse` と同時に発火し、同じ identifier の投稿が macOS で取り消し合って表示されないため。除く集合は `PreToolUse` の matcher と揃える）/ `Notification`（`elicitation_dialog|elicitation_url_dialog`）/ `Stop`、消す＝`UserPromptSubmit` / `PostToolUse`（同じ matcher）/ `SessionEnd`（同期。ヘルパーを 2 秒で打ち切る）。それ以外は `async: true`。**無出力**（`UserPromptSubmit` の stdout はコンテキストに入る）
 - Codex: 出す＝`PreToolUse`（`^request_user_input$`）/ `PermissionRequest` / `Stop`（`<proposed_plan>` を含めばプラン確認待ち）、消す＝`UserPromptSubmit` / `PostToolUse`（同じ matcher）/ `Interrupt`・`SessionEnd`（同期・`timeout: 3`。ヘルパーを 2 秒で打ち切る）。それ以外は `async: true`（codex の許可キーに `async` を足し、skill-tools の `catalog.py` も同じ変更で受け付ける）。**無出力で常に exit 0**（Codex は exit 2 を Stop・UserPromptSubmit・PreToolUse のブロックとして扱う）。ヘルパーは `CodexNotify.app`
-- Kilo: TS sidecar（`notify.ts`）が `event`（`session.status` の idle・`permission.*`・`question.*`・`session.deleted`）と `chat.message` を受け、セッション ID を `client.session.get` で親を辿ってルートセッションの ID・自身がルートか・ルートの作業ディレクトリに解決（キャッシュ）し、隣の `notify.py` に `{event, id, root, cwd, body, properties}` を渡す。全イベントを 1 本のキューで直列に処理し（`asked` → `replied` が入れ替わらないように）、ハンドラはキューを待たない。spawn は非同期（`spawnSync` で Kilo を止めない）。idle 以外の `session.status` は Python を起動しない。idle（ルートのみ）だけ `client.session.messages` で最後のアシスタント発言を本文にする。`session.deleted` は get できないので `info` から判定。出す＝idle（ルート）/ `permission.asked` / `question.asked`、消す＝`permission.replied`・`question.replied`・`question.rejected` / `chat.message`・`session.deleted`（ルートのみ。子の `chat.message` はサブエージェントの起動）。ヘルパーは `KiloNotify.app`
+- Kilo: 出す＝`session.status` の idle（ルートのみ。本文は最後のアシスタント発言）/ `permission.asked` / `question.asked`、消す＝`permission.replied`・`question.replied`・`question.rejected` / `chat.message`・`session.deleted`（ルートのみ。子の `chat.message` はサブエージェントの起動）。セッションの親と最後の発言は `@kilo_needs("root_session", "last_message")` で橋渡しに調べさせる。橋渡しはイベントを 1 本の列で順に処理し（`asked` → `replied` が入れ替わらないように）、Kilo を待たせない。ヘルパーは `KiloNotify.app`
 - Antigravity: 出す＝`PreToolUse`（`ask_question`）/ `Stop`（`fullyIdle` のときだけ。`NO_TOOL_CALL`＝完了で、同じ会話で先に `write_file` が `args.ArtifactMetadata.RequestFeedback` でプランの確認を求めていたら 📋 プラン確認待ち。`ERROR`・`MAX_*`＝停止の通知。本文は `transcriptPath` の最後の `PLANNER_RESPONSE`）、消す＝`PostToolUse`（`ask_question`）/ `PreInvocation`（このフックが通知を出した印のファイルがあるときだけ）/ `Stop`（`USER_CANCELED`）。許可待ちに当たるイベントが無いので許可待ちは対象外。サブエージェント（`conversationId` ≠ `rootConversationId`）のイベントは無視し、identifier は `rootConversationId`。キャンセルでは Stop が来ないので、❓ は次の入力（`PreInvocation`）まで残る。`async` が無く全部同期なので、ヘルパー・osascript を 2 秒で打ち切る（`timeout: 5`）。**常に JSON を 1 つ出して exit 0**（PreToolUse は `{"decision":"allow"}`、それ以外は `{}`。Stop で `continue` を返さない）。ヘルパーは `AntigravityNotify.app`
 - GitHub Copilot: 出す＝`notification`（`permission_prompt` は 🔐 許可待ち、`elicitation_dialog` は ❓ 質問。本文は `message`）/ `agentStop`（✅ 完了。本文は `transcriptPath` の `events.jsonl` の、トップレベルに `agentId` の無い最後の `assistant.message`）、消す＝`userPromptSubmitted`・`postToolUse`（このフックが通知を出した印のファイルがあるときだけ。ツールごとの呼び出しを軽く保つ）/ `sessionEnd`。`agent_idle` は `agentStop` と同じターンで重なるので使わない。サブエージェントの `agentStop`・`userPromptSubmitted`・`sessionEnd` は無視し、`notification`・`postToolUse` は `parentAgentId` に寄せる（サブエージェント内の許可待ちも親セッションの通知になる）。identifier は `sessionId`。`notification` 以外は同期なので、ヘルパー・osascript を 2 秒で打ち切る（`timeout: 5`）。**無出力で常に exit 0**（`agentStop` で `decision` を返さない）。`notification` は cloud agent では発火しない。ヘルパーは `CopilotNotify.app`
 - 対応は macOS（`ClaudeNotify.app` 等のヘルパーが無いと、出すのは osascript になり、消すことはできない）と WSL（Windows のトースト通知。Tag で置き換え・削除する）。Windows などは何もしない
@@ -137,14 +134,14 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 
 #### agent_mailbox（セッション開始時の依頼・返信のお知らせ）
 
-[agent-mailbox](../../../../../tools/agent-mailbox/README.md) の受信箱を 1 会話に 1 回だけ取り、この環境宛の依頼・返信・着手中の依頼があれば知らせる。設定の読み込み・場所の判定・取得・文面は `scenarios/agent_mailbox/`、イベントの受け方・ヘッドレスの判定・出し方は各アダプタ。端末ごとの設定（`~/.config/agent-mailbox/config.toml`）が要るので、グローバルに入れて使う。
+[agent-mailbox](../../../../../tools/agent-mailbox/README.md) の受信箱を 1 会話に 1 回だけ取り、この環境宛の依頼・返信・着手中の依頼があれば知らせる。設定の読み込み・場所の判定・取得・文面は `scenarios/agent_mailbox/`、イベントの受け方とヘッドレスの判定は同じフォルダの `body.py`。端末ごとの設定（`~/.config/agent-mailbox/config.toml`）が要るので、グローバルに入れて使う。
 
-| ツール      | イベント                                               | 出し方                                                                | 動かさない場合                                                                                      |
-| ----------- | ------------------------------------------------------ | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Claude      | `SessionStart`（`startup`・`resume`・`clear`）         | `systemMessage`（ユーザー）と `additionalContext`（AI）               | `CLAUDE_CODE_SESSION_ATTENDED` が `0`。変数が無い版だけ `CLAUDE_CODE_ENTRYPOINT` が `sdk-` で始まる |
-| Codex       | 同上（最初の入力を送った時に動く）                     | 同上                                                                  | `transcript_path` の 1 行目の `payload.source` が `exec`                                            |
-| Antigravity | `SessionStart`                                         | `injectSteps[].systemMessage.systemMessage`（AI だけ）。無ければ `{}` | サブエージェント（`conversationId` ≠ `rootConversationId`）。`agy -p` は見分けられない              |
-| Kilo        | `chat.message`（TS がセッション ID ごとに 1 回へ絞る） | `output.parts` に `synthetic: true` のテキストを足す（AI だけ）       | `parentID` がある。`permission` の `question` が `deny`（`kilo run`）                               |
+| ツール      | イベント                                              | 出し方                                                                | 動かさない場合                                                                                      |
+| ----------- | ----------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Claude      | `SessionStart`（`startup`・`resume`・`clear`）        | `systemMessage`（ユーザー）と `additionalContext`（AI）               | `CLAUDE_CODE_SESSION_ATTENDED` が `0`。変数が無い版だけ `CLAUDE_CODE_ENTRYPOINT` が `sdk-` で始まる |
+| Codex       | 同上（最初の入力を送った時に動く）                    | 同上                                                                  | `transcript_path` の 1 行目の `payload.source` が `exec`                                            |
+| Antigravity | `SessionStart`                                        | `injectSteps[].systemMessage.systemMessage`（AI だけ）。無ければ `{}` | サブエージェント（`conversationId` ≠ `rootConversationId`）。`agy -p` は見分けられない              |
+| Kilo        | `chat.message`（橋渡しがセッションごとに 1 回へ絞る） | `output.parts` に `synthetic: true` のテキストを足す（AI だけ）       | `parentID` がある。`permission` の `question` が `deny`（`kilo run`）                               |
 
 - `AGENT_MAILBOX_DISABLE=1` でどのツールでも止まる。無人で起動する側が渡す（`agentflow` の `agy` コアなど）。判定に使う値が読めなければ対話とみなして知らせる
 - 起動を止めない。常に exit 0 で、通信は名前解決を含めて 4 秒で打ち切り、再送しない。未設定の端末では何も出さない
@@ -164,7 +161,7 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 - generated の shebang の次がエントリ docstring であること、`from .` / `from agent_tooling.` / 非 stdlib import が残っていないこと（`test_generated_matches_builder_contract`。lefthook の `generate-check` と二重にしない）
 - `catalog.json` が `hook.yaml` に一致し、参照ファイルが実在すること、生成物が最新であること（`test_builder.py`）。`hook.yaml` の検証・seed コピー・PEP 723・インライナーの拒否条件は、ビルダーのある `agent-hook-kit` のテストで固定する
 - `nested_agents_md`・`protect_generated` は、`HookTester` で本体を、stdin JSON で生成物を試す（`test_adapters.py`・`test_codex_parity.py`・`test_protect_generated.py`）。Kilo の TS は node で本物の Python とつなぐ（`tests/kilo/nested_agents_md.test.mjs`）
-- 旧来の各アダプタは、stdin JSON → stdout のキーを検証する
+- フックのモジュールが、ツールとの JSON のやり取りを自作していないこと（`test_hook_rules.py`）
 - `notify`・`stop_alert` は、本体が import した `../notify/` の関数を差し替え、`HookTester` でイベントごとの呼び出しと内容を検証する（`test_notify_adapters.py`・`claude_hooks/test_claude_only_hooks.py`）。Kilo の `notify` は node で本物の Python とつなぐ（`tests/kilo/notify.test.mjs`）
 - `agent_sessions` は `AGENT_SESSIONS_DIR` を一時ディレクトリへ差し替え、6ツール分の start/cwd/end でファイル作成・更新・削除と `pid_source` を検証する（`test_agent_session_adapters.py`。Kilo の TS は `tests/kilo/agent_sessions.test.mjs`、レジストリ本体は `test_sessions_registry.py`）
 - `agent_mailbox` は`HookTester` の本体を手元の模擬サーバーにつないで 4 ツール分の出力を検証する（`test_agent_mailbox.py`。Kilo の TS は `tests/kilo/agent_mailbox.test.mjs`）

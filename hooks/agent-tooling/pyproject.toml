@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "agent-tooling"
 version = "0.1.0"
-description = "Portable agent context sources and cross-tool hook adapters"
+description = "Portable agent context sources and cross-tool hooks"
 requires-python = ">=3.11"
 dependencies = []
 
 # agent-hook-kit builds generated/, and tests import the yaml-using Claude hooks
-# (recommend_skills, skill_usage_tracker). Distributed hooks declare their own deps (PEP 723).
+# (recommend_skills, skill_usage_tracker). Hooks declare their own deps in hook.yaml.
 [dependency-groups]
 dev = ["pyyaml>=6.0", "agent-hook-kit[build]"]
 
