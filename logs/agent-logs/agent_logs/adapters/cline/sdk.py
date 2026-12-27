@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from agent_logs.adapters.base import set_origin
 from agent_logs.adapters.cline.common import (
     EventTally,
     load_json,
@@ -25,6 +26,8 @@ from agent_logs.readers import dumps_compact, open_sqlite, table_names, text_of
 from agent_logs.timeutil import parse_ts
 
 
+# ``subagent`` and ``unknown`` do not say where a session was started.
+_ORIGINS = {"cli": "terminal", "vscode": "vscode", "unknown": None}
 _REFUSED = "requires approval in a TTY session"
 
 
@@ -94,6 +97,7 @@ class SdkReader:
         if s.source == "subagent" or row.get("is_subagent") in (1, True, "1"):
             s.source = "subagent"
         s.parent_id = parent or row.get("parent_session_id") or None
+        set_origin(s, [v for v in [pick("source")] if v != "subagent"], _ORIGINS)
         s.cwd = pick("cwd")
         s.project = normalize_path(pick("workspace_root") or s.cwd)
         s.started_at = parse_ts(pick("started_at"))

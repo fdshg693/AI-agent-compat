@@ -4,6 +4,8 @@ Spec: skills/plugins/ai-tools-knowledge/skills/antigravity-logs/SKILL.md (+ form
 
 - Base: ``AGENT_LOGS_ANTIGRAVITY_DIR`` > ``~/.gemini``; the three roots below it are all
   scanned and conversations are de-duplicated by id. ``Session.source`` is the root name.
+  ``origin`` follows from it, except for ``antigravity``, which the IDE, the CLI and the
+  agent manager share.
 - Per conversation, 3-level fallback:
   1. body from ``brain/<id>/.system_generated/logs/transcript_full.jsonl``
      (else the truncated ``transcript.jsonl``);
@@ -39,13 +41,14 @@ from pathlib import Path
 from typing import Any
 
 from agent_logs.activity import skill_from_path
-from agent_logs.adapters.base import Adapter
+from agent_logs.adapters.base import Adapter, derive_origin
 from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import home, list_dir, mtime, normalize_path, tool_root
 from agent_logs.readers import dumps_compact, iter_jsonl, open_sqlite, text_of
 from agent_logs.timeutil import parse_ts
 
 ROOTS = ("antigravity", "antigravity-cli", "antigravity-ide")
+_ORIGINS = {"antigravity-cli": "terminal", "antigravity-ide": "ide"}
 _SUMMARY_COLS = (
     "conversation_id",
     "title",
@@ -107,6 +110,10 @@ class AntigravityAdapter(Adapter):
     activity_gaps = {
         "hook": "only denials, blocked stops and injected messages are recorded, not every run"
     }
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._by_id: dict[str, _Conv] = {}  # every conversation, also those filtered out
 
     def base(self) -> Path:
         return tool_root(self.name, home() / ".gemini")
@@ -224,7 +231,9 @@ class AntigravityAdapter(Adapter):
     # ------------------------------------------------------------ sessions
 
     def iter_sessions(self, filters: Filters) -> Iterator[Session]:
-        for conv in self._conversations():
+        conversations = self._conversations()
+        self._by_id = {c.id: c for c in conversations}
+        for conv in conversations:
             p = conv.primary
             if filters.since:
                 latest = max(
@@ -245,20 +254,24 @@ class AntigravityAdapter(Adapter):
             if s is not None:
                 yield s
 
+    def parent_session(self, session: Session) -> Session | None:
+        conv = self._by_id.get(session.parent_id or "")
+        if conv is None:
+            return None
+        s = Session(id=conv.id, tool=self.name, source=conv.primary.root)
+        _link(s, _summary_of(conv))
+        return s
+
     def _session(self, conv: _Conv) -> Session | None:
         p = conv.primary
         cands = [p, *conv.others]
-        summ_c = next((c for c in cands if c.summary), None)
-        if p.summary is None and summ_c is not None:
-            # newest summary among the other roots
-            summ_c = max((c for c in cands if c.summary), key=lambda c: _key(c.summary_time))
-        summary = p.summary or (summ_c.summary if summ_c else None) or {}
+        summary = _summary_of(conv)
         s = Session(id=conv.id, tool=self.name, source=p.root)
         uris = _json_list(summary.get("workspace_uris"))
         if uris:
             s.cwd = str(uris[0])
             s.project = normalize_path(s.cwd)
-        s.parent_id = summary.get("parent_conversation_id") or None
+        _link(s, summary)
         title = None
         for c in cands:
             if c.annotation:
@@ -488,6 +501,21 @@ def _json_dict(text: str | None) -> dict[str, Any]:
     except json.JSONDecodeError:
         return {}
     return value if isinstance(value, dict) else {}
+
+
+def _summary_of(conv: _Conv) -> dict[str, Any]:
+    """The summary row of its own root, else the newest one among the other roots."""
+    if conv.primary.summary:
+        return conv.primary.summary
+    found = [c for c in conv.others if c.summary]
+    return max(found, key=lambda c: _key(c.summary_time)).summary or {} if found else {}
+
+
+def _link(s: Session, summary: dict[str, Any]) -> None:
+    # Set for subagents only: a fork leaves it empty.
+    s.parent_id = summary.get("parent_conversation_id") or None
+    s.child = s.parent_id is not None
+    derive_origin(s, _ORIGINS.get(s.source or ""))
 
 
 def _key(dt: datetime | None) -> float:

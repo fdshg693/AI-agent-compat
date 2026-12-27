@@ -17,7 +17,17 @@ from agent_logs.query import filter_sessions, iter_events, iter_sessions
 
 ACTIVITY_KEYS = ("skill", "subagent", "hook")
 TOOL_KEYS = ("tool-name", "mcp-server")
-GROUP_KEYS = ("tool", "project", "model", "day", "month", "source", *TOOL_KEYS, *ACTIVITY_KEYS)
+GROUP_KEYS = (
+    "tool",
+    "project",
+    "model",
+    "day",
+    "month",
+    "source",
+    "origin",
+    *TOOL_KEYS,
+    *ACTIVITY_KEYS,
+)
 _TOKEN_FIELDS = ("tokens_in", "tokens_out", "tokens_cache_read", "tokens_cache_write")
 _MCP_NAME = re.compile(r"mcp__(.+?)__.+", re.S)
 
@@ -63,6 +73,8 @@ def _session_key(s: Session, by: str) -> str:
         return s.tool
     if by == "source":
         return f"{s.tool}/{s.source or '-'}"
+    if by == "origin":
+        return s.origin or "(unknown)"
     if by == "project":
         return s.project or s.cwd or "(unknown)"
     if by == "model":

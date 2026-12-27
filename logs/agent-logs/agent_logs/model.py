@@ -27,6 +27,8 @@ ROLES = ("user", "assistant", "system", "tool")
 # Activity.kind / Activity.status values
 ACTIVITY_KINDS = ("skill", "subagent", "hook")
 ACTIVITY_STATUSES = ("ok", "error", "blocked")
+# Session.source values of a session that another session started
+SUBAGENT_SOURCES = ("subagent", "workflow")
 
 
 @dataclass
@@ -49,13 +51,26 @@ class Session:
     tokens_cache_write: int | None = None
     cost: float | None = None  # USD
     path: str | None = None  # main file / DB the session was read from
+    # Where it was started: terminal, vscode, ide, desktop, print, sdk, or the recorded value
+    # when its meaning is not known. A guess: a value can be inherited from the parent process.
+    origin: str | None = None
+    origin_raw: list[str] | None = None  # values as recorded, in the order they appear
+    # ``origin_raw`` in the vocabulary of ``origin`` (never serialized; for --origin).
+    origins: list[str] = field(default_factory=list, repr=False, compare=False)
+    # Set by adapters whose ``source`` does not tell a subagent (never serialized).
+    child: bool = field(default=False, repr=False, compare=False)
     # Adapter-private locator (never serialized): whatever iter_events needs.
     ref: Any = field(default=None, repr=False, compare=False)
+
+    @property
+    def is_subagent(self) -> bool:
+        """Not the same as having ``parent_id``, which can also name the origin of a fork."""
+        return self.child or self.source in SUBAGENT_SOURCES
 
     def to_dict(self) -> dict[str, Any]:
         out = {}
         for f in fields(self):
-            if f.name == "ref":
+            if f.name in ("ref", "origins", "child"):
                 continue
             out[f.name] = _jsonable(getattr(self, f.name))
         return out
@@ -138,6 +153,7 @@ class Filters:
     until: datetime | None = None
     project: str | None = None  # case-insensitive substring of the normalized project path
     role: str | None = None
+    origins: set[str] | None = None  # any of the session's origins
 
 
 def _jsonable(value: Any) -> Any:

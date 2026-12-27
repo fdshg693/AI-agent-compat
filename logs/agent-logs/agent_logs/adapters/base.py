@@ -7,6 +7,12 @@ Each adapter reads one tool's local logs read-only and yields normalized objects
   work early (e.g. file mtime < ``filters.since``) but need not apply them exactly;
   ``query.filter_sessions`` applies all filters afterwards. Session token/cost totals
   must already be de-duplicated (prefer the tool's own cumulative values).
+- ``Session.origin``: set it with ``set_origin``. Map only values whose meaning was checked;
+  an unknown value is passed on as recorded, and a missing one stays ``None``. When
+  ``Session.source`` does not tell that a session is a subagent, set ``Session.child``.
+- ``parent_session(session)``: the parent of a subagent, with at least ``id``, ``parent_id``,
+  ``source`` / ``child`` and the origin. Asked only when ``iter_sessions`` has not returned
+  the parent (yet), so it must not depend on the filters.
 - ``iter_events(session)``: ``Event`` objects in chronological order for a session
   returned by ``iter_sessions``. Tokens on events are counted once per model response.
 - ``iter_activities(session)``: ``Activity`` objects (any order), one per use of a skill,
@@ -27,7 +33,7 @@ per-file errors (``self.warn``) instead of raising.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -68,6 +74,20 @@ def tally_records(
     return tally
 
 
+def set_origin(session: Session, values: Iterable[Any], known: Mapping[str, str | None]) -> None:
+    """Set the origin from recorded ``values`` (in order; the first one decides)."""
+    raw = list(dict.fromkeys(str(v) for v in values if v))
+    session.origin_raw = raw or None
+    session.origins = list(dict.fromkeys(o for v in raw if (o := known.get(v, v))))
+    session.origin = session.origins[0] if session.origins else None
+
+
+def derive_origin(session: Session, origin: str | None) -> None:
+    """Set an origin that follows from where the session was found, not from a value in it."""
+    session.origin = origin
+    session.origins = [origin] if origin else []
+
+
 class Adapter:
     name: str = ""
     env_var: str = ""  # AGENT_LOGS_<TOOL>_DIR
@@ -91,6 +111,9 @@ class Adapter:
 
     def iter_sessions(self, filters: Filters) -> Iterator[Session]:
         raise NotImplementedError
+
+    def parent_session(self, session: Session) -> Session | None:
+        return None
 
     def iter_events(self, session: Session) -> Iterator[Event]:
         raise NotImplementedError

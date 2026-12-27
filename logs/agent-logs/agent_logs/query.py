@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 from agent_logs.adapters.base import Adapter
@@ -19,7 +19,7 @@ def session_in_range(s: Session, f: Filters) -> bool:
     return not (f.until and (start is None or start > f.until))
 
 
-def filter_sessions(sessions: Iterator[Session], f: Filters) -> Iterator[Session]:
+def filter_sessions(sessions: Iterable[Session], f: Filters) -> Iterator[Session]:
     for s in sessions:
         if f.tools and s.tool not in f.tools:
             continue
@@ -27,14 +27,45 @@ def filter_sessions(sessions: Iterator[Session], f: Filters) -> Iterator[Session
             continue
         if not project_matches(s.project or s.cwd, f.project):
             continue
+        if f.origins and f.origins.isdisjoint(s.origins):
+            continue
         yield s
+
+
+def with_inherited(adapter: Adapter, sessions: Iterable[Session]) -> Iterator[Session]:
+    """Give subagents what only their parent knows. Runs before any filter, so a parent is
+    found even when it is filtered out."""
+    known: dict[str, Session | None] = {}
+
+    def fill(s: Session) -> Session:
+        known[s.id] = s  # before looking up: a broken log could link in a circle
+        if s.is_subagent and s.parent_id and s.origin is None:
+            parent = parent_of(s)
+            if parent is not None:
+                s.origin, s.origin_raw, s.origins = parent.origin, parent.origin_raw, parent.origins
+        return s
+
+    def parent_of(s: Session) -> Session | None:
+        if s.parent_id not in known:
+            try:
+                parent = adapter.parent_session(s)
+            except Exception as exc:  # noqa: BLE001
+                adapter.warn(f"{s.id}: reading its parent failed ({type(exc).__name__}: {exc})")
+                parent = None
+            known[s.parent_id] = parent
+            if parent is not None:
+                fill(parent)
+        return known[s.parent_id]
+
+    for s in sessions:
+        yield fill(s)
 
 
 def iter_sessions(adapters: list[Adapter], f: Filters) -> Iterator[Session]:
     """Sessions of every adapter; an adapter crash becomes a warning."""
     for a in adapters:
         try:
-            yield from filter_sessions(a.iter_sessions(f), f)
+            yield from filter_sessions(with_inherited(a, a.iter_sessions(f)), f)
         except Exception as exc:  # noqa: BLE001
             a.warn(f"listing failed ({type(exc).__name__}: {exc})")
 
@@ -69,7 +100,7 @@ def find_session(adapters: list[Adapter], ref: str) -> tuple[Adapter, Session] |
         if tool and a.name != tool:
             continue
         try:
-            for s in a.iter_sessions(Filters()):
+            for s in with_inherited(a, a.iter_sessions(Filters())):
                 if s.id == ref:
                     return a, s
                 if s.id.startswith(ref):

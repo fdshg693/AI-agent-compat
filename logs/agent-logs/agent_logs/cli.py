@@ -67,6 +67,13 @@ def _choices_arg(allowed: Sequence[str]):
     return parse
 
 
+def _origins_arg(value: str) -> set[str]:
+    names = {v.strip() for v in value.split(",") if v.strip()}
+    if not names:
+        raise argparse.ArgumentTypeError("expected at least one origin")
+    return names
+
+
 def _time_arg(value: str) -> datetime:
     try:
         return parse_cli_time(value)
@@ -80,9 +87,20 @@ def _common(p: argparse.ArgumentParser, *, role: bool = False) -> None:
     g.add_argument("--since", type=_time_arg, help="ISO date/time or relative (30m, 12h, 7d, 2w)")
     g.add_argument("--until", type=_time_arg, help="ISO date/time or relative")
     g.add_argument("--project", help="case-insensitive substring of the project path")
+    _session_filters(g)
     if role:
         g.add_argument("--role", choices=ROLES, help="only events with this role")
     p.add_argument("--json", action="store_true", help="machine-readable output (NDJSON)")
+
+
+def _session_filters(g) -> None:
+    g.add_argument(
+        "--origin",
+        type=_origins_arg,
+        help="comma list: where the session was started (terminal, vscode, ide, desktop, print, "
+        "sdk, or a value as recorded). A guess from the log; any match counts for a session "
+        "resumed elsewhere",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -178,6 +196,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="keep sessions that start at or before this time; events inside them are not cut",
     )
     g.add_argument("--project", help="case-insensitive substring of the project path")
+    _session_filters(g)
     return parser
 
 
@@ -193,6 +212,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         until=getattr(args, "until", None),
         project=getattr(args, "project", None),
         role=getattr(args, "role", None),
+        origins=getattr(args, "origin", None),
     )
     pipe_closed = False
     try:
@@ -264,6 +284,7 @@ def cmd_sessions(args, adapters, f: Filters) -> int:
         (
             "TOOL",
             "SOURCE",
+            "ORIGIN",
             "SESSION",
             "STARTED",
             "ENDED",
@@ -277,6 +298,7 @@ def cmd_sessions(args, adapters, f: Filters) -> int:
             (
                 s.tool,
                 s.source or "",
+                s.origin or "",
                 s.id,
                 _fmt_time(s.started_at),
                 _fmt_time(s.ended_at),

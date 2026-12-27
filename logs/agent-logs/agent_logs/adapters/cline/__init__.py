@@ -16,6 +16,7 @@ Spec: skills/plugins/ai-tools-knowledge/skills/cline-logs/SKILL.md
   (``cursor-legacy`` etc. for forks), and ``<data>/tasks/`` (old CLI / JetBrains) ->
   ``source="cli-legacy"``. Events come from ``ui_messages.json`` (``partial`` entries are
   skipped); ``api_conversation_history.json`` is not read.
+- ``origin`` comes from the recorded ``source`` (A) or the editor the task was found in (B).
 - De-duplication: a legacy task whose id is an SDK session id, or is referenced by an SDK
   session's ``metadata.legacyTask`` / ``migratedFromLegacyTask``, is skipped (A wins).
 - Tokens/cost: A counts ``metrics`` once per assistant message id; the session total is
@@ -209,6 +210,18 @@ class ClineAdapter(Adapter):
                 s = self._legacy.session(tid, source, td, history.get(tid))
                 if s:
                     yield s
+
+    def parent_session(self, session: Session) -> Session | None:
+        pid = session.parent_id or ""
+        rows = self._index()
+        row = rows.get(pid)
+        meta = read_json(self.root() / "sessions" / pid / f"{pid}.json")
+        if row is None and not isinstance(meta, dict):
+            return None
+        s = self._sdk.session(pid, meta if isinstance(meta, dict) else None, row, None, None)
+        if s:
+            s.parent_id = parent_of(row, rows)
+        return s
 
     # ------------------------------------------------------------ events
 

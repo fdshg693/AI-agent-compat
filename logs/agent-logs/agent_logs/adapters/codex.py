@@ -21,6 +21,8 @@ Spec: skills/plugins/ai-tools-knowledge/skills/codex-logs/SKILL.md
   carries the delta to the previous total (repeated / null rows emit nothing).
   ``tokens_in`` = ``input_tokens - cached_input_tokens`` (OpenAI counts cached input inside
   ``input_tokens``), ``tokens_cache_read`` = ``cached_input_tokens``. No cost is recorded.
+- ``origin`` comes from ``session_meta.originator``. ``session_meta.source`` is not used: it
+  says ``vscode`` for the desktop app and some terminal sessions too.
 - ``session_meta`` / ``turn_context`` are metadata and never emitted (``base_instructions``).
   ``auth.json`` is never opened.
 - Skills: a ``<skill>`` user message is a recorded use. Otherwise the only trace is a command
@@ -48,7 +50,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_logs.activity import skills_read_by
-from agent_logs.adapters.base import Adapter, tally_records
+from agent_logs.adapters.base import Adapter, set_origin, tally_records
 from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import home, list_dir, mtime, normalize_path, walk_files
 from agent_logs.readers import dumps_compact, iter_jsonl, open_sqlite, table_names
@@ -59,6 +61,13 @@ try:  # Python 3.14+
 except ImportError:  # pragma: no cover - depends on the interpreter
     _zstd = None
 
+_ORIGINS = {
+    "codex_vscode": "vscode",
+    "codex_cli_rs": "terminal",
+    "codex-tui": "terminal",
+    "codex_exec": "print",
+    "Codex Desktop": "desktop",
+}
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 _NAME = re.compile(rf"^rollout-.*?(?P<thread>{_UUID})(?:_(?P<rollout>{_UUID}))?\.jsonl(?:\.zst)?$")
 # legacy-mode duplicates of response_item content
@@ -287,7 +296,7 @@ class CodexAdapter(Adapter):
         meta_ts = parse_ts(meta.get("timestamp"))
         if meta_ts:
             s.started_at = meta_ts
-        s.parent_id = _parent_of(meta)
+        _link(s, meta)
         title = index.get(thread_id) or row.get("name") or row.get("title")
         if not title and tally.first_user:
             title = (
@@ -298,6 +307,18 @@ class CodexAdapter(Adapter):
         for k, v in st.totals().items():
             setattr(s, k, v)
         return s
+
+    def parent_session(self, session: Session) -> Session | None:
+        for path, source in self._rollouts():
+            m = _NAME.match(path.name)
+            if m.group("thread") != session.parent_id or m.group("rollout"):
+                continue
+            first = next(self._records(path), {})
+            if first.get("type") == "session_meta" and isinstance(first.get("payload"), dict):
+                s = Session(id=session.parent_id, tool=self.name, source=source)
+                _link(s, first["payload"])
+                return s
+        return None
 
     # ------------------------------------------------------------ events
 
@@ -700,6 +721,15 @@ def _parent_of(meta: dict[str, Any]) -> str | None:
     if meta.get("forked_from_id"):
         return str(meta["forked_from_id"])
     return None
+
+
+def _link(s: Session, meta: dict[str, Any]) -> None:
+    """Parent and origin from ``session_meta``."""
+    s.parent_id = _parent_of(meta)
+    src = meta.get("source")
+    spawned = meta.get("parent_thread_id") or _spawn_of({"payload": meta}).get("parent_thread_id")
+    s.child = bool(spawned) and isinstance(src, dict) and "subagent" in src
+    set_origin(s, [meta.get("originator")], _ORIGINS)
 
 
 def _spawn_of(first: dict[str, Any] | None) -> dict[str, Any]:

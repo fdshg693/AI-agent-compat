@@ -10,6 +10,8 @@ Spec: skills/plugins/cc-knowledge/skills/claude-logs-investigate/log-format.md
 - One API response is split across several ``assistant`` lines sharing ``message.id``;
   usage is counted once per id (the last value seen). Session cost comes from the
   last ``cost-state`` (cumulative); subagent sessions have no cost.
+- ``origin`` comes from the ``entrypoint`` of the records. A session resumed elsewhere has
+  several.
 - ``api-request*`` lines are dropped before parsing; ``session-owner`` and other
   metadata records are never emitted. ``~/.claude/.credentials.json`` is never opened.
 
@@ -37,12 +39,19 @@ from pathlib import Path
 from typing import Any
 
 from agent_logs.activity import script_name
-from agent_logs.adapters.base import Adapter
+from agent_logs.adapters.base import Adapter, set_origin
 from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import home, list_dir, mtime, normalize_path, walk_files
 from agent_logs.readers import dumps_compact, iter_jsonl, read_json, text_of
 from agent_logs.timeutil import parse_ts
 
+_ORIGINS = {
+    "cli": "terminal",
+    "claude-vscode": "vscode",
+    "sdk-cli": "print",  # claude -p
+    "sdk-py": "sdk",
+    "sdk-ts": "sdk",
+}
 _SKIP_LINES = ('"type":"api-request',)
 # Known records that are metadata or may hold identifiers/secrets: never emitted.
 _IGNORED = {
@@ -184,6 +193,7 @@ class ClaudeAdapter(Adapter):
             ("tokens_in", "tokens_out", "tokens_cache_read", "tokens_cache_write")
         )
         ai_title = custom_title = None
+        entrypoints: dict[str, None] = {}
         try:
             for rec, ev in self._walk(path):
                 t = rec.get("type")
@@ -197,6 +207,8 @@ class ClaudeAdapter(Adapter):
                     and isinstance(rec.get("totalCostUSD"), (int, float))
                 ):
                     s.cost = float(rec["totalCostUSD"])
+                if rec.get("entrypoint"):
+                    entrypoints[str(rec["entrypoint"])] = None
                 if s.cwd is None and rec.get("cwd") and t in ("user", "attachment", "assistant"):
                     s.cwd = rec["cwd"]
                 ts = parse_ts(rec.get("timestamp"))
@@ -218,6 +230,7 @@ class ClaudeAdapter(Adapter):
         except OSError as exc:
             self.warn(f"{path}: {exc}")
             return None
+        set_origin(s, entrypoints, _ORIGINS)
         s.title = custom_title or ai_title or s.title
         s.project = normalize_path(s.cwd)
         s.message_count, s.tool_call_count = msgs, calls

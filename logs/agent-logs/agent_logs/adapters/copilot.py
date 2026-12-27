@@ -9,6 +9,8 @@ Spec: skills/plugins/ai-tools-knowledge/skills/copilot-logs/SKILL.md
 - A directory without ``events.jsonl`` (a session that was only opened) is skipped.
 - ``Session.source`` is the host from ``workspace.yaml`` ``client_name``: ``github/cli`` ->
   ``cli``, ``sdk`` with ``vscode.metadata.json`` -> ``vscode``, anything else as recorded.
+- ``origin`` comes from ``client_name`` and, for a session continued in another host,
+  ``last_client_name``. ``sdk`` means VS Code only next to ``vscode.metadata.json``.
 - ``workspace.yaml`` is read as flat top-level ``key: value`` lines (no YAML dependency);
   it only fills cwd / title / times that ``events.jsonl`` lacks.
 - Tokens: the session total is the last ``session.shutdown.data.modelMetrics`` (summed over
@@ -38,7 +40,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from agent_logs.adapters.base import Adapter, tally_records
+from agent_logs.adapters.base import Adapter, set_origin, tally_records
 from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import home, list_dir, mtime, normalize_path
 from agent_logs.readers import dumps_compact, iter_jsonl
@@ -50,6 +52,7 @@ _HIDDEN = {"system.message", "instruction.update", "hook.start", "hook.end"}
 # metadata-only event types
 _META = {"session.start", "session.context_changed", "session.resume"}
 _HOSTS = {"github/cli": "cli"}
+_ORIGINS = {"github/cli": "terminal", "vscode-agent-host": "vscode"}
 _ACTIVITY_LINES = ('"skill.invoked', '"subagent.', '"hook.')
 _SKILL_TRIGGERS = {"agent-invoked": "model", "user-invoked": "user"}
 _HOOK_DENIAL = "Denied by preToolUse hook"
@@ -120,7 +123,10 @@ class CopilotAdapter(Adapter):
     def _summarize(self, d: Path, events: Path) -> Session | None:
         ws = _read_flat_yaml(d / "workspace.yaml")
         client = ws.get("client_name")
-        if client == "sdk" and (d / "vscode.metadata.json").is_file():
+        origins = _ORIGINS
+        if "sdk" in (client, ws.get("last_client_name")) and (d / "vscode.metadata.json").is_file():
+            origins = {**_ORIGINS, "sdk": "vscode"}
+        if client == "sdk" and "sdk" in origins:
             source = "vscode"
         else:
             source = _HOSTS.get(client or "", client)
@@ -131,6 +137,7 @@ class CopilotAdapter(Adapter):
             path=str(events),
             ref=events,
         )
+        set_origin(s, [client, ws.get("last_client_name")], origins)
         st = _State()
         try:
             tally = tally_records(s, self._walk(events, st, session_id=s.id))

@@ -63,13 +63,21 @@ type: Plan Step
 - サブエージェントは、孫も含めて親のタグを引き継ぎ、自分のタグが勝つ。引き継ぐのは `source` がサブエージェントのものだけ。codex の `parent_id` には fork 元も入るので、`parent_id` だけで引き継ぐと、人が fork したセッションに `via=agentflow` が付く。
 - `Event` の出力は変えない。セッション行に項目が増えるので、今の定期アップロードでは、対象期間のセッションが 1 回だけ上げ直される。
 
+**実行中に判明した変更**
+
+- copilot は `last_client_name` も見る。始めたホストと最後に使ったホストが違うセッションが 1 件あり、「複数の値は出た順で全部」の規則に合わせた。
+- antigravity のルート `antigravity` は IDE・CLI・エージェントマネージャの共用なので `null`。`antigravity-cli`→`terminal`、`antigravity-ide`→`ide`。
+- codex の古い形式（`session_meta` が無い 19 件）には `originator` が無く、`null` になる。
+- 場所から決めた値（cursor・antigravity・Cline の旧形式）は、ログにあった値ではないので `origin_raw` を `null` にする。
+- テストは、フィクスチャを増やさず、一時コピーの値を書き換えて確かめる。
+
 ## ルール更新ポイント
 
 - `logs/agent-logs/AGENTS.md`: 新しいツールを足すときに `origin` を決めること、対応を確かめていない値は、別の値に寄せずログのまま出すこと（値が無ければ `null`）。タグの書式を変えるときは `v` を上げ、書く側（agentflow）も直すこと。
 
 ## 作業単位
 
-- [ ] `origin`・`origin_raw` と `--origin`・`stats --by origin`
+- [x] `origin`・`origin_raw` と `--origin`・`stats --by origin`
 - [ ] タグのファイルと `tag` コマンド、`--tag`・`stats --by tag:<key>`
 - [ ] README・AGENTS.md・使い方スキル
 

@@ -17,6 +17,7 @@ Spec: skills/plugins/ai-tools-knowledge/skills/cursor-logs/{SKILL.md,format.md}
   (one bounded SELECT of narrow columns) and ``cursorDiskKV`` primary-key lookups of
   ``composerData:<id>`` for the model name. Bubble bodies and ``ItemTable`` are not read.
 - A session id found in B is ``source="cli"``, in C ``source="ide"``, else ``"transcript"``.
+  ``origin`` follows from it: ``terminal`` for B, ``ide`` for C, else not known.
 - Project is the cwd from B/C; the lossy ``<enc-cwd>`` dir name is only used to map to a
   cwd already known from B/C (case-insensitive). Tokens/cost are not available (``None``).
 - Activities: calls come from A, which has the times; outcome, child id and duration from B.
@@ -41,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_logs.activity import skill_from_path
-from agent_logs.adapters.base import Adapter
+from agent_logs.adapters.base import Adapter, derive_origin
 from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import appdata, home, list_dir, mtime, normalize_path
 from agent_logs.readers import dumps_compact, iter_jsonl, open_sqlite, read_json, text_of
@@ -53,6 +54,7 @@ _SKILLS_TAG = re.compile(r"<manually_attached_skills>(.*?)(?:</manually_attached
 _SKILL_NAME = re.compile(r"^\s*Skill Name:[ \t]*(\S+)", re.M)
 _HOOK_DENIAL = "Hook blocked with message:"
 _TITLE_MAX = 80
+_ORIGINS = {"cli": "terminal", "ide": "ide"}
 
 
 @dataclass
@@ -354,6 +356,7 @@ class CursorAdapter(Adapter):
                 s.source = "subagent"
             else:
                 s.source = meta.source if meta else "transcript"
+            derive_origin(s, _ORIGINS.get(meta.source) if meta else None)
             if meta:
                 s.cwd, s.title = meta.cwd, meta.title
                 s.started_at, s.ended_at = meta.started_at, meta.ended_at
@@ -363,6 +366,15 @@ class CursorAdapter(Adapter):
             s = self._summarize(f, s)
             if s:
                 yield s
+
+    def parent_session(self, session: Session) -> Session | None:
+        pid = session.parent_id or ""
+        meta = self._cli_meta().get(pid) or self._ide_meta().get(pid)
+        if meta is None:
+            return None
+        s = Session(id=pid, tool=self.name, source=meta.source)
+        derive_origin(s, _ORIGINS.get(meta.source))
+        return s
 
     def _summarize(self, path: Path, s: Session) -> Session | None:
         msgs = calls = 0

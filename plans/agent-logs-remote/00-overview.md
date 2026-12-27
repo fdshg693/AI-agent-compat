@@ -1,8 +1,8 @@
 ---
 type: Plan
-status: ready
+status: implementing-started
 steps: # 上から実行順
-  01-origin-and-tags: todo
+  01-origin-and-tags: in-progress
   02-extra-roots: todo
   03-push: todo
   04-azure-store: todo

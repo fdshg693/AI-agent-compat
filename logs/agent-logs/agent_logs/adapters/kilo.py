@@ -25,6 +25,7 @@ Spec: skills/plugins/ai-tools-knowledge/skills/kilo-logs/SKILL.md
   it has no duration. Interrupted and refused calls are not failures (status ``None``).
   Plugin (hook) runs are not recorded.
 - Sessions with ``parent_id`` (subagent / ``task`` tool) get ``source="subagent"``.
+- ``origin`` stays ``None``: the DB does not tell the extension from the CLI.
 - Project is ``project.worktree`` (``directory`` when the project is ``global``/``/``);
   ``cwd`` is ``session.directory``.
 - The VS Code extension's globalStorage is only reported by ``detect()`` (legacy
@@ -247,6 +248,23 @@ class KiloAdapter(Adapter):
             else None,
             path=str(db),
             ref=(db, sid),
+        )
+
+    def parent_session(self, session: Session) -> Session | None:
+        # Newer sessions have smaller ids, so a child is listed before its parent.
+        db = session.ref[0] if isinstance(session.ref, tuple) else self.db_path()
+        with open_sqlite(db, mode="ro") as conn:
+            row = conn.execute(
+                "SELECT parent_id FROM session WHERE id = ?", (session.parent_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return Session(
+            id=session.parent_id or "",
+            tool=self.name,
+            source="subagent" if row["parent_id"] else "main",
+            parent_id=row["parent_id"] or None,
+            ref=(db, session.parent_id),
         )
 
     # ------------------------------------------------------------ events
