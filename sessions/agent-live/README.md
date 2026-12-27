@@ -4,6 +4,12 @@
 
 開発中。一覧・停止・送信ができる。対象は Claude Code・Codex・GitHub Copilot・Kilo Code と、実機で未確認の Cursor・Antigravity・Cline。確認した OS は macOS だけで、Linux・Windows の処理は書いてあるが未確認。
 
+macOS でも、次は `agent-live` から実機で試していない（同じ起動方式のプロセスやテストで確かめた）。
+
+- VS Code の実際のタブで開いている Claude Code の停止と、そこへの送信
+- 許可の確認を省くモードで承認待ちになる送信
+- タブを閉じた後の Claude Code への送信、VS Code 拡張の Codex への送信
+
 ## インストール
 
 Python 3.11 以上。実行時の依存は無い。
@@ -115,6 +121,8 @@ VS Code の拡張は、タブを閉じるまでセッションを残す。`idle`
 
 ツールごとの制限:
 
+- **Claude Code の `LAST ACTIVITY` は、状態が最後に変わった時刻。** 長い応答の途中では進まない。サブエージェントは記録の更新時刻。
+- `agent-live` を実行しているセッション自身にも `stop,send` と出るが、実行すると断る。
 - **Codex と Kilo の許可待ちは `busy` に見える。** 記録に違いが無く、`waiting` にはならない。
 - **Kilo は動作中のセッションだけを出す。** 待機中は、閉じたものと見分けられない。`--all` か `--state idle` を付けると、その旨を標準エラーに出す。
 - **Cursor・Antigravity は、フック `agent_sessions` を入れた場所のセッションだけを出す。** 状態は分からず、いつも `unknown`。PID が分からない記録は、最後の動きから 12 時間で閉じたとみなす（`AGENT_SESSIONS_TTL` で秒数を変える）。
