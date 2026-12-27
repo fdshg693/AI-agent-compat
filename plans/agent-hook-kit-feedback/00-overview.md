@@ -10,7 +10,7 @@ steps: # 上から実行順
   06-once: done
   07-snippet-and-check: done
   08-migrate-agent-tooling: paused
-  09-docs-and-release: in-progress
+  09-docs-and-release: paused
   99-wrap-up: todo
 ---
 

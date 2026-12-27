@@ -44,6 +44,19 @@ type: Plan Step
 
 - なし
 
+## 実行中に判明した変更
+
+- 今の例にはテストが無かったので、`KIT/tests/test_recipes.py` が `SKILL.md` と `recipes.md` のフックを全部取り出して、型検査とビルドまで通す。`docs_for_files` は動きも確かめる。
+- `api.md` から README へのリンクは `main` にした。タグの URL は、公開するまで URL の検査で止まる。
+- キットの `pyproject.toml` の版は、コミットのたびにフックが上げる。タグは、版が 0.4.0 のコミット（`a65eb76`）に打つ。
+
+## 中断メモ
+
+- **済んだこと**: 例・文書・版（`a65eb76`）。このコミットを `git+file://` でまっさらなリポジトリに入れ、`uv add --dev` と `uvx` の両方で `init`・`build`・`run`・`snippet --in-place`・`check-registrations`・テストまで通した
+- **残り**: 下の `[ ]` の 3 項目
+- **次にやること**: `tools`、`agent-compat` の順に push し、`a65eb76` にタグ `agent-hook-kit-v0.4.0` を打つ。公開した URL から同じ確認をして、フィードバックを `resolve --as fixed --fixed-in 0.4.0` する
+- **再開条件**: push・タグ・`main` へのマージについてのユーザーの了承。ほかの端末の `skill-tools` を 0.36.0 以降に上げること（`main` に載ると、古いものでは `hooks` のコマンドが止まる）
+
 ## 作業単位
 
 - [x] `recipes.md` の例とそのテスト
