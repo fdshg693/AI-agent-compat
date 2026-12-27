@@ -8,7 +8,7 @@ steps: # 上から実行順
   04-design: done
   05-core-and-claude: done
   06-codex-copilot-kilo: done
-  07-registry-and-old-cli: todo
+  07-registry-and-old-cli: done
   08-stop: todo
   09-send: todo
   10-skill-and-docs: todo
@@ -114,7 +114,7 @@ Step 4 で、同じ日に次の回答を得た。対応表・コマンド・終�
 ### 変更
 
 - `agent-compat/`: `README.md`・`AGENTS.md`、`_plugin/agent-compat-tools/`（`README.md`・`.claude-plugin/plugin.json`）、`logs/README.md`、`hooks/README.md`
-- `agent-compat/hooks/agent-tooling/`: `pyproject.toml`・`README.md`・`AGENTS.md`・`agent_tooling/core/sessions.py`・`agent_tooling/hooks/`（`AGENTS.md`・`scenarios/agent_sessions/`・生成物）・`tests/test_sessions_registry.py`
+- `agent-compat/hooks/agent-tooling/`: `pyproject.toml`・`README.md`・`AGENTS.md`・`agent_tooling/core/sessions.py`・`agent_tooling/hooks/`（`AGENTS.md`・`scenarios/agent_sessions/`・生成物）・`tests/{test_sessions_registry,test_agent_session_adapters}.py`
 - アンブレラ: `pyproject.toml`（workspace）・`registry/repo-tools.yaml`・`registry/device-setup.yaml`・`registry/ai-tools.yaml`・`uv.lock`・`maintenance/docs/repo-layout.md`・`maintenance/docs/tool-companion-skills.md`
 - `skills/plugins/`（`skills` サブモジュール）: 調べて分かった形式を、各ツールの `*-logs` と `claude-logs-investigate` に書く
 

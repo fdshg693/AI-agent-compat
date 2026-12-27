@@ -22,5 +22,8 @@ type: Plan Step
 - [ ] Kilo の応答中のファイル `session-turn/` を `kilo-logs` に書く候補（Step 6）
 - [ ] 調査中に `state_5.sqlite` を `sqlite3` で開いたとき、空の `-wal` と `-shm` が `~/.codex/` にできた。害は無い。`agent-logs` も `mode=ro` で開くので、同じことが起きる見込み（Step 6）
 - [ ] 実験の跡: 4 ツールに使い捨てのセッションの履歴が増えた（Step 6）
+- [ ] ほかの端末でも、入れ済みの `agent_sessions` を `skill-tools hooks update agent_sessions` で更新する必要がある（Step 7）
+- [ ] Cline は、動作中に `ended_at` を消し、再開しても `started_at` を変えない（ソースで確認）。`cline-logs` の「無いか古い」を直す候補（Step 7）
+- [ ] フックの台帳に残る古い記録は消していない。`agent-live --prune` で消せる（Step 7）
 
 ## 完了記録

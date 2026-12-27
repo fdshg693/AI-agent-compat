@@ -58,12 +58,22 @@ type: Plan Step
 - `agent-compat/hooks/agent-tooling/README.md`・`AGENTS.md`: コマンドの説明を `agent-live` への案内に替え、台帳の形式を「`agent-live` が読む契約」と書く
 - `agent-compat/hooks/README.md`・`agent_tooling/hooks/AGENTS.md`: 旧コマンドの案内を直す
 
+## 実行中に判明した変更
+
+- Cline は `started_at` と PID の開始時刻を比べない。ソースでは、再開したセッションが元の `started_at` を引き継ぐ。代わりに、ファイルの更新がプロセスの開始より後であることを条件にした。`ended_at` は動作中には消えるので、あれば閉じたとみなす。
+- 台帳の PID も、記録の `started_at` より後に始まったプロセスなら使い回しとみなす。
+- `--prune` は 1 回だけ動き、`--watch` とは一緒に使えない（旧コマンドは更新のたびに消せた）。閉じた記録を出す旧 `--all` と、同じ PID の記録をまとめる処理は引き継がない。
+- `core/sessions.py` の生存判定・掃除・`AGENT_SESSIONS_TTL` は、使う側が無くなったので消した。判定は `agent-live` だけが持つ。
+- Codex のロックを調べられない OS（Windows）では、旧コマンドで見えていたものが消えないよう、フックの台帳にあるものを出す。
+- 実機の確認: 使い捨ての `claude -p` で、更新したフックが `claude` の PID を `agent` として記録し、終了で消えた。Cursor は、フックに架空のイベントを渡して書いた記録を `agent-live` で読んだ。
+- `agent_sessions` はグローバルに入っていなかったので、更新したのはアンブレラ（Claude・Kilo）と `skills`・`tools`・`agent-compat`・`site`（Claude）だけ。
+
 ## 作業単位
 
-- [ ] macOS の PID の不具合を`_ps_value` のテスト付きで直し、フックを再生成する
-- [ ] 台帳を情報源に足し、重なりの扱いと掃除を入れる
-- [ ] 旧コマンドを消し、参照と文書を直す
-- [ ] 入れ済みのフックを、入っているリポジトリごとに更新する（グローバルはユーザーの了承を得てから）
+- [x] macOS の PID の不具合を`_ps_value` のテスト付きで直し、フックを再生成する
+- [x] 台帳を情報源に足し、重なりの扱いと掃除を入れる
+- [x] 旧コマンドを消し、参照と文書を直す
+- [x] 入れ済みのフックを、入っているリポジトリごとに更新する（グローバルはユーザーの了承を得てから）
 
 ## 進め方
 
