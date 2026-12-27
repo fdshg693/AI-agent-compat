@@ -12,8 +12,8 @@ steps: # 上から実行順
   08-stop: done
   09-send: done
   10-skill-and-docs: done
-  11-dogfood: paused
-  99-wrap-up: todo
+  11-dogfood: done
+  99-wrap-up: paused
 ---
 
 # 実行中セッションの一覧と操作（agent-live）実装プラン - 概要
