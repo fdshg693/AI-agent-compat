@@ -62,13 +62,6 @@ type: Plan Step
 - `maintenance/docs/repo-layout.md`: 置き場所の表とサブモジュールの表
 - `sessions/agent-live/AGENTS.md`: 情報源の足し方、開かないファイル、テストで実データを読まないこと
 
-## 中断メモ
-
-- **済んだこと**: パッケージ・テスト・`agent-compat` 側の文書（`488f6e2`）。アンブレラの登録も書き、`uv run agent-live` とテスト、登録簿の検査が通ることを確かめた
-- **残り**: アンブレラのコミットだけ。変更はアンブレラの作業ツリーに未ステージで残っている（`pyproject.toml`・`uv.lock`・`registry/repo-tools.yaml`・`registry/device-setup.yaml`・`maintenance/docs/repo-layout.md`・`maintenance/docs/repo-tools-config.md` と `agent-compat` のポインタ）
-- **次にやること**: 最後の作業単位にチェックを付けて `done` にし、`agent-compat` でコミットしてから、上のファイルをアンブレラでコミットする
-- **再開条件**: `workflow` サブモジュールにある、ほかの作業の未コミットの変更が片付くこと（ポインタ更新の事前検査が止まる）
-
 ## 実行中に判明した変更
 
 - 一覧の JSON は配列にせず、`{"sessions": [...], "hidden_idle": n}` にした。隠した待機中の件数を JSON でも伝えるため。`--watch --json` は同じ形を 1 行ずつ出す。
@@ -82,7 +75,7 @@ type: Plan Step
 - [x] リポジトリ・パス・ツール・状態での絞り込みと JSON 出力を足す
 - [x] `--watch` を足す
 - [x] この Mac の `claude agents --json` と件数・状態を突き合わせ、README と AGENTS を書く
-- [ ] アンブレラの workspace・登録簿・文書に足す（ポインタの更新と同じコミット）
+- [x] アンブレラの workspace・登録簿・文書に足す（ポインタの更新と同じコミット）
 
 ## 進め方
 
