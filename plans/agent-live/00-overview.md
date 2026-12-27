@@ -3,7 +3,7 @@ type: Plan
 status: implementing-in-progress
 steps: # 上から実行順
   01-research-discovery: done
-  02-research-control-claude: todo
+  02-research-control-claude: in-progress
   03-research-control-others: todo
   04-design: todo
   05-core-and-claude: todo

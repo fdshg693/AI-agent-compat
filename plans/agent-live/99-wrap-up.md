@@ -13,5 +13,7 @@ type: Plan Step
 - [ ] `claude agents --json` は、死んだプロセスの記録を消す。公式文書に記載が無い。`claude-logs-investigate` に書く候補（Step 1）
 - [ ] 知識スキル `codex-logs`・`copilot-logs`・`kilo-logs` に、実機で確かめたロックと状態の見分け方を書く候補（Step 1）
 - [ ] 実験の跡が各ツールの履歴に残っている。Kilo の 1 件は `agent-compat` のセッションとして見える（Step 1）
+- [ ] Claude Code の受信ソケットに投稿する本文の形式は、公式文書に無い。版が上がると動かなくなる恐れがある（Step 2）
+- [ ] `claude --resume <id> -p` は、対話で開いているセッションにも警告なしに書き込む。`claude-logs-investigate` に書く候補（Step 2）
 
 ## 完了記録
