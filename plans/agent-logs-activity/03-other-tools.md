@@ -6,13 +6,13 @@ type: Plan Step
 
 ## やること
 
-Copilot・Codex・Kilo で `iter_activities` を実装する。Cursor・Cline・Antigravity は、Step 1 で形が分かったものだけを実装し、残りは「対応していない」と分かるようにする。
+Copilot・Codex・Kilo で `iter_activities` を実装する。Cursor・Cline・Antigravity は、[Step 6](06-research-remaining-clis.md) で形が分かった種類を実装し、記録の無い種類は「対応していない」と分かるようにする。
 
 ## 読むべきファイル
 
 - 最優先: [Step 1 の調査結果](01-research-contracts.md#調査結果)、Step 2 で書いた `activity.py` と `claude.py` の実装
 - 各ツールの読み取りの入口: `LOGS/agent_logs/adapters/copilot.py` の `_HIDDEN`・`_walk`、`codex.py` の `_parent_of`・`_response_item` にあたる処理、`kilo.py` の `part` の処理
-- 実データが無いツール: `skills/plugins/ai-tools-knowledge/skills/{cursor,cline,antigravity}-logs/`
+- Cursor・Cline・Antigravity: [Step 6 の調査結果](06-research-remaining-clis.md#調査結果)と `skills/plugins/ai-tools-knowledge/skills/{cursor,cline,antigravity}-logs/`
 
 ## 触るファイル
 
@@ -27,14 +27,15 @@ Copilot・Codex・Kilo で `iter_activities` を実装する。Cursor・Cline・
 - Codex の fork とサブエージェントの rollout には、元の履歴が写る。`forked_from_id` のあるファイルでは、元の rollout にある `call_id` を数えない。元のファイルが無いときは数える。`<skill>` ブロックには `call_id` が無いので、写しの範囲（時刻が作成と同じ秒のもの）で除く。
 - **Kilo**: `task` で同じ子を再開すると、複数の呼び出しが同じ `child_id` を持ちうる。呼び出しはそれぞれ残し、合計の重複は Step 4 で防ぐ。
 - Kilo の background の `task` は、子が終わる前に `completed` になる。`duration_ms` は `null` にし、時間は子のセッションから求める。
-- Cursor・Cline・Antigravity は、Step 1 で実データの記録を確かめられなかった。推測で実装せず、「対応していない」とする。下の 2 つは、実データが得られたときの注意。
+- Cursor・Cline・Antigravity は、Step 6 で実データの記録を確かめた種類だけを実装する。確かめられなかった種類は推測で実装せず、「対応していない」とする。下の 2 つは今の知識からの注意で、Step 6 の結果と違えば直す。
 - **Cursor**: 記録に時刻が無く、直前のユーザーの行の時刻（分単位）を使う。`--since` の境目では正確でない。
 - **Cline**: フックの記録はセッションの外のファイルにある。実装するなら `sessionId` で引き、`reason` は出さない。
 - Codex の圧縮済みログ（`.jsonl.zst`）は、今と同じ条件で読めるものだけを対象にする。
 
 ## 実行中に判明した変更
 
-- Step 1 の結果で、Codex の写しの除き方と明示的なスキル指定、Copilot の拒否の判定を加え、Cursor・Cline・Antigravity を「対応していない」に決めた。
+- Step 1 の結果で、Codex の写しの除き方と明示的なスキル指定、Copilot の拒否の判定を加えた。
+- Cursor・Cline・Antigravity は、Step 6 で CLI を使って確かめてから実装することにした。
 
 ## ルール更新ポイント
 
@@ -44,7 +45,8 @@ Copilot・Codex・Kilo で `iter_activities` を実装する。Cursor・Cline・
 
 - [ ] Copilot
 - [ ] Codex
-- [ ] Kilo と、残りのツールの「対応していない」の表示
+- [ ] Kilo
+- [ ] Cursor・Cline・Antigravity（記録の無い種類は「対応していない」の表示）
 
 ## 進め方
 

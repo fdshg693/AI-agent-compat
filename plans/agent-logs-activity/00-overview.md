@@ -4,6 +4,7 @@ status: implementing-in-progress
 steps: # 上から実行順
   01-research-contracts: done
   02-activity-and-claude: todo
+  06-research-remaining-clis: todo
   03-other-tools: todo
   04-stats: todo
   05-docs-and-skill: todo
@@ -41,10 +42,11 @@ steps: # 上から実行順
 
 1. [01-research-contracts.md](01-research-contracts.md) — 数え方を左右する記録の意味を確かめ、知識スキルに書く
 2. [02-activity-and-claude.md](02-activity-and-claude.md) — 共通の形 `Activity` と `activity` コマンド、Claude Code の対応
-3. [03-other-tools.md](03-other-tools.md) — Copilot・Codex・Kilo と、残りのツールの対応
-4. [04-stats.md](04-stats.md) — `stats --by skill|subagent|hook|mcp-server`、失敗の列、未使用スキル
-5. [05-docs-and-skill.md](05-docs-and-skill.md) — README と使い方スキル
-6. [99-wrap-up.md](99-wrap-up.md) — 報告事項と完了記録
+3. [06-research-remaining-clis.md](06-research-remaining-clis.md) — Cursor・Cline・Antigravity の CLI を入れて、記録の形を確かめる
+4. [03-other-tools.md](03-other-tools.md) — Copilot・Codex・Kilo と、残りのツールの対応
+5. [04-stats.md](04-stats.md) — `stats --by skill|subagent|hook|mcp-server`、失敗の列、未使用スキル
+6. [05-docs-and-skill.md](05-docs-and-skill.md) — README と使い方スキル
+7. [99-wrap-up.md](99-wrap-up.md) — 報告事項と完了記録
 
 Step 2 が終わった時点で、Claude Code の一覧は使える。
 
@@ -74,12 +76,16 @@ Step 2 が終わった時点で、Claude Code の一覧は使える。
 - `LOGS/`: `README.md`・`AGENTS.md`
 - `agent-compat/_plugin/agent-compat-tools/skills/agent-logs-cli/`（`SKILL.md`・`README.md`）・同プラグインの `README.md`・`skills/CATALOG.md`（生成物）
 - `skills/plugins/cc-knowledge/skills/claude-logs-investigate/log-format.md`
-- `skills/plugins/ai-tools-knowledge/skills/{codex,copilot,kilo}-logs/SKILL.md`（`cursor`・`cline`・`antigravity` は、新しく分かったことがあるときだけ）
+- `skills/plugins/ai-tools-knowledge/skills/{codex,copilot,kilo,cursor,cline,antigravity}-logs/`
 
 ## ルール更新ポイント
 
 - `LOGS/AGENTS.md`: `activity.py` の役割、`iter_activities` の契約、フックの本文を出さない決まり、対応する `kind` の宣言（Step 2）。アダプタを足す手順に「スキル・サブエージェント・フックの記録」を加える（Step 3）。候補のスキルと成否の契約（Step 4）
 - 知識スキル: 記録の形と数え方（Step 1）。形式の説明の正本はここで、アダプタの docstring には判断だけを書く
+
+## 組み替えの記録
+
+- 2026-12-28 Step 1 で Cursor・Cline・Antigravity の記録を確かめられなかったので、CLI を入れて確かめる Step 6 を Step 3 の前に足した。組み替え前: `0dddee0`
 
 ## 進め方
 
