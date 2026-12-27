@@ -198,6 +198,7 @@ COPILOT = Agent(
         "Add the context at SessionStart or around a tool",
     },
     tool_names=_ahk_COPILOT_TOOLS.names(),
+    searches=_ahk_COPILOT_TOOLS.searches,
     output_keys={},
     parse=_ahk_copilot_parse,
     render=_ahk_copilot_render,

@@ -55,9 +55,11 @@ def _ahk_event_for(
     if event is None:
         return None
     # Without a tool name the kind is unknown; treat it as ours so on_error applies.
-    if handler.tools is None or not isinstance(event, ToolEvent) or not event.tool_name:
+    if not isinstance(event, ToolEvent) or not event.tool_name:
         return event
-    return event if event.kind in handler.tools else None
+    if not handler.searches and event.tool_name in agent.searches:
+        return None
+    return event if handler.tools is None or event.kind in handler.tools else None
 
 
 def _ahk_check_timing(response: object, late: bool, agent: Agent) -> None:

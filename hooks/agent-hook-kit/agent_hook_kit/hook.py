@@ -87,6 +87,8 @@ class _ahk_Handler:
     function: typing.Callable[[typing.Any], object]
     # None: every tool. Only set for the tool events.
     tools: tuple[ToolKind, ...] | None = None
+    # False: not for the tools in ``Agent.searches``.
+    searches: bool = True
     # None: every agent. Elsewhere the function does not exist: it is not registered or checked.
     agents: tuple[AgentName, ...] | None = None
     # Only set for native handlers.
@@ -160,13 +162,20 @@ class Hook:
         self,
         *,
         tools: typing.Sequence[ToolKind] | None = None,
+        searches: bool = True,
         agents: typing.Sequence[AgentName] | None = None,
     ) -> typing.Callable[[_ahk_FBeforeTool], _ahk_FBeforeTool]:
+        """``searches=False`` leaves out the agent's search tools (Claude Code's Glob and Grep).
+
+        It does not cover a search in a shell command, such as ``rg x .``; see ``event.files``.
+        """
         kinds = _ahk_check_tools(tools)
         only = _ahk_check_agents(agents)
 
         def register(function: _ahk_FBeforeTool) -> _ahk_FBeforeTool:
-            self._handlers.append(_ahk_Handler(BeforeTool, function, tools=kinds, agents=only))
+            self._handlers.append(
+                _ahk_Handler(BeforeTool, function, tools=kinds, searches=searches, agents=only)
+            )
             return function
 
         return register
@@ -175,13 +184,17 @@ class Hook:
         self,
         *,
         tools: typing.Sequence[ToolKind] | None = None,
+        searches: bool = True,
         agents: typing.Sequence[AgentName] | None = None,
     ) -> typing.Callable[[_ahk_FAfterTool], _ahk_FAfterTool]:
+        """``searches`` is the same as in ``before_tool``."""
         kinds = _ahk_check_tools(tools)
         only = _ahk_check_agents(agents)
 
         def register(function: _ahk_FAfterTool) -> _ahk_FAfterTool:
-            self._handlers.append(_ahk_Handler(AfterTool, function, tools=kinds, agents=only))
+            self._handlers.append(
+                _ahk_Handler(AfterTool, function, tools=kinds, searches=searches, agents=only)
+            )
             return function
 
         return register

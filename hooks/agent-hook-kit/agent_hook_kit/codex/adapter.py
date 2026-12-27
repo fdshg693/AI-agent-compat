@@ -123,6 +123,7 @@ CODEX = Agent(
         "or leave the confirmation to Codex's approval policy",
     },
     tool_names=_ahk_CODEX_TOOLS.names(),
+    searches=_ahk_CODEX_TOOLS.searches,
     # Codex discards the whole output, denial included, over one key it does not know or
     # does not support for that event.
     output_keys={

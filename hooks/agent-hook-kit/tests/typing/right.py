@@ -58,7 +58,7 @@ def before(event: BeforeTool) -> Deny | Ask | AddContext | None:
     return Ask("sure?") if event.kind == "shell" and event.command else None
 
 
-@hook.before_tool()
+@hook.before_tool(tools=("read",), searches=False)
 def deny_only(event: BeforeTool) -> Deny | None:
     return Deny("no") if any(path.operation == "write" for path in event.files) else None
 

@@ -158,6 +158,7 @@ KILO = Agent(
         (Stop, Continue): "Kilo takes no answer when a session becomes idle",
     },
     tool_names=_ahk_KILO_TOOLS.names(),
+    searches=_ahk_KILO_TOOLS.searches,
     output_keys={},
     parse=_ahk_kilo_parse,
     render=_ahk_kilo_render,

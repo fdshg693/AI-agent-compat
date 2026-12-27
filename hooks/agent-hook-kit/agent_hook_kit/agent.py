@@ -61,6 +61,8 @@ class Agent:
     parse: typing.Callable[[typing.Mapping[str, typing.Any]], _ahk_Parsed]
     # (the agent's event name, decision) -> output JSON
     render: typing.Callable[[str, _ahk_Decision], dict[str, typing.Any]]
+    # Tools of ``tool_names`` that search. Their path is what they cover, often a folder.
+    searches: tuple[str, ...] = ()
     # Common event -> the agent's own response classes that take effect.
     own_responses: typing.Mapping[typing.Type[Event], tuple[type, ...]] = dataclasses.field(
         default_factory=dict

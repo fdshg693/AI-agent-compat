@@ -315,6 +315,8 @@ class Agent:
     parse: typing.Callable[[typing.Mapping[str, typing.Any]], _ahk_Parsed]
     # (the agent's event name, decision) -> output JSON
     render: typing.Callable[[str, _ahk_Decision], dict[str, typing.Any]]
+    # Tools of ``tool_names`` that search. Their path is what they cover, often a folder.
+    searches: tuple[str, ...] = ()
     # Common event -> the agent's own response classes that take effect.
     own_responses: typing.Mapping[typing.Type[Event], tuple[type, ...]] = dataclasses.field(
         default_factory=dict
@@ -966,6 +968,7 @@ CODEX = Agent(
         "or leave the confirmation to Codex's approval policy",
     },
     tool_names=_ahk_CODEX_TOOLS.names(),
+    searches=_ahk_CODEX_TOOLS.searches,
     # Codex discards the whole output, denial included, over one key it does not know or
     # does not support for that event.
     output_keys={
@@ -1060,6 +1063,8 @@ class _ahk_Handler:
     function: typing.Callable[[typing.Any], object]
     # None: every tool. Only set for the tool events.
     tools: tuple[ToolKind, ...] | None = None
+    # False: not for the tools in ``Agent.searches``.
+    searches: bool = True
     # None: every agent. Elsewhere the function does not exist: it is not registered or checked.
     agents: tuple[AgentName, ...] | None = None
     # Only set for native handlers.
@@ -1133,13 +1138,20 @@ class Hook:
         self,
         *,
         tools: typing.Sequence[ToolKind] | None = None,
+        searches: bool = True,
         agents: typing.Sequence[AgentName] | None = None,
     ) -> typing.Callable[[_ahk_FBeforeTool], _ahk_FBeforeTool]:
+        """``searches=False`` leaves out the agent's search tools (Claude Code's Glob and Grep).
+
+        It does not cover a search in a shell command, such as ``rg x .``; see ``event.files``.
+        """
         kinds = _ahk_check_tools(tools)
         only = _ahk_check_agents(agents)
 
         def register(function: _ahk_FBeforeTool) -> _ahk_FBeforeTool:
-            self._handlers.append(_ahk_Handler(BeforeTool, function, tools=kinds, agents=only))
+            self._handlers.append(
+                _ahk_Handler(BeforeTool, function, tools=kinds, searches=searches, agents=only)
+            )
             return function
 
         return register
@@ -1148,13 +1160,17 @@ class Hook:
         self,
         *,
         tools: typing.Sequence[ToolKind] | None = None,
+        searches: bool = True,
         agents: typing.Sequence[AgentName] | None = None,
     ) -> typing.Callable[[_ahk_FAfterTool], _ahk_FAfterTool]:
+        """``searches`` is the same as in ``before_tool``."""
         kinds = _ahk_check_tools(tools)
         only = _ahk_check_agents(agents)
 
         def register(function: _ahk_FAfterTool) -> _ahk_FAfterTool:
-            self._handlers.append(_ahk_Handler(AfterTool, function, tools=kinds, agents=only))
+            self._handlers.append(
+                _ahk_Handler(AfterTool, function, tools=kinds, searches=searches, agents=only)
+            )
             return function
 
         return register
@@ -1327,9 +1343,11 @@ def _ahk_event_for(
     if event is None:
         return None
     # Without a tool name the kind is unknown; treat it as ours so on_error applies.
-    if handler.tools is None or not isinstance(event, ToolEvent) or not event.tool_name:
+    if not isinstance(event, ToolEvent) or not event.tool_name:
         return event
-    return event if event.kind in handler.tools else None
+    if not handler.searches and event.tool_name in agent.searches:
+        return None
+    return event if handler.tools is None or event.kind in handler.tools else None
 
 
 def _ahk_check_timing(response: object, late: bool, agent: Agent) -> None:

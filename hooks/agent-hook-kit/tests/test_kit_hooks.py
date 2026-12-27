@@ -84,6 +84,23 @@ def test_registrations_follow_from_the_handlers(tmp_path: Path) -> None:
     }
 
 
+def test_search_tools_can_be_left_out(tmp_path: Path) -> None:
+    look = handler(
+        'before_tool(tools=("read",), searches=False)', "BeforeTool", "Deny | None", "look"
+    )
+    agents = "{claude: {}, copilot: {}, cursor: {}}"
+    assert registered(tmp_path / "a", body(NAMES, look), agents) == {
+        "claude": [{"event": "PreToolUse", "matcher": "^(Read)$"}],
+        "copilot": [{"event": "preToolUse", "matcher": "^(view)$"}],
+        "cursor": [{"event": "preToolUse", "matcher": "^(Read)$"}],
+    }
+    # Another function still wants them.
+    every = handler('before_tool(tools=("read",))', "BeforeTool", "None", "every")
+    assert registered(tmp_path / "b", body(NAMES, look + every), "{claude: {}}") == {
+        "claude": [{"event": "PreToolUse", "matcher": "^(Read|Glob|Grep)$"}]
+    }
+
+
 @pytest.mark.parametrize("second", ["before_tool()", 'before_tool(tools=("other",))'])
 def test_one_handler_for_every_tool_removes_the_matcher(tmp_path: Path, second: str) -> None:
     text = body(

@@ -156,6 +156,7 @@ ANTIGRAVITY = Agent(
         "Add the context in a BeforeTool function",
     },
     tool_names=_ahk_ANTIGRAVITY_TOOLS.names(),
+    searches=_ahk_ANTIGRAVITY_TOOLS.searches,
     output_keys={},
     parse=_ahk_antigravity_parse,
     render=_ahk_antigravity_render,

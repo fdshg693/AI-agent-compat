@@ -146,6 +146,7 @@ CURSOR = Agent(
         "Add the context at SessionStart or around a tool",
     },
     tool_names=_ahk_CURSOR_TOOLS.names(),
+    searches=_ahk_CURSOR_TOOLS.searches,
     output_keys={},
     parse=_ahk_cursor_parse,
     render=_ahk_cursor_render,

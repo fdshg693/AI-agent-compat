@@ -56,7 +56,7 @@ type: Plan Step
 - [x] `nl`・`awk`・`bat`・`wc`
 - [x] ワイルドカード、エスケープ、`( )`、`bash -c`
 - [x] `event.files` と `is_folder`
-- [ ] `searches=False`
+- [x] `searches=False`
 - [ ] 拾う形と拾わない形の表と、その照合
 
 ## 進め方

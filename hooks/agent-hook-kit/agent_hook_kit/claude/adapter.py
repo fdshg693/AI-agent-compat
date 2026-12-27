@@ -138,6 +138,7 @@ CLAUDE = Agent(
     },
     unsupported={},
     tool_names=_ahk_CLAUDE_TOOLS.names(),
+    searches=_ahk_CLAUDE_TOOLS.searches,
     # Claude Code ignores unknown keys instead of rejecting the output.
     output_keys={},
     matchers={Question: ("AskUserQuestion",)},

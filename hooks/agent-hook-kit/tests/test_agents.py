@@ -16,9 +16,11 @@ from agent_hook_kit import (
     NativeOutput,
     Stop,
     ToolEvent,
+    ToolKind,
 )
 from agent_hook_kit.claude import CLAUDE
 from agent_hook_kit.codex import CODEX
+from agent_hook_kit.kilo import KILO
 from agent_hook_kit.testing import HookTester, ToolCall
 
 
@@ -79,6 +81,41 @@ def test_claude_search_without_a_path_covers_the_working_directory(tmp_path: Pat
     tester, events = record(CLAUDE, tmp_path)
     tester.before(ToolCall("Grep", {"pattern": "x"}))
     assert [p.path for p in events[0].paths] == [str(tmp_path)]
+
+
+@pytest.mark.parametrize("tools", [None, ("read",)])
+@pytest.mark.parametrize(
+    ("agent", "search", "read", "key"),
+    [(CLAUDE, "Grep", "Read", "file_path"), (KILO, "glob", "read", "filePath")],
+)
+def test_search_tools_can_be_left_out(
+    tmp_path: Path,
+    agent: Agent,
+    search: str,
+    read: str,
+    key: str,
+    tools: tuple[ToolKind, ...] | None,
+) -> None:
+    hook = Hook("no-searches")
+    seen: list[tuple[str, str]] = []
+
+    @hook.before_tool(tools=tools, searches=False)
+    def before(event: BeforeTool) -> None:
+        seen.append(("before", event.tool_name))
+
+    @hook.after_tool(tools=tools, searches=False)
+    def after(event: AfterTool) -> None:
+        seen.append(("after", event.tool_name))
+
+    @hook.before_tool(tools=("read",))
+    def every(event: BeforeTool) -> None:
+        seen.append(("every", event.tool_name))
+
+    tester = HookTester(hook, agent, cwd=tmp_path)
+    for call in (ToolCall(search, {"pattern": "x"}), ToolCall(read, {key: "a.txt"})):
+        tester.before(call)
+        tester.after(call, "x")
+    assert seen == [("every", search), ("before", read), ("every", read), ("after", read)]
 
 
 def test_files_leaves_out_folders(tmp_path: Path) -> None:

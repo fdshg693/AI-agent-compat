@@ -139,7 +139,9 @@ def _derive_events(
             # The names of "other" tools are not known, so that kind needs every call.
             if handler.tools is not None and "other" not in handler.tools:
                 kinds = handler.tools
-                tools = {tool: None for kind in kinds for tool in agent.tool_names[kind]}
+                skipped = () if handler.searches else agent.searches
+                names_of_kinds = (tool for kind in kinds for tool in agent.tool_names[kind])
+                tools = {tool: None for tool in names_of_kinds if tool not in skipped}
                 if not tools:
                     warnings.append(
                         f"{hook.id}: {agent.name} never calls {handler_name(handler)}: "

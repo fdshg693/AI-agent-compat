@@ -57,6 +57,11 @@ def wrong_kind(event: BeforeTool) -> Deny | None:
     return None
 
 
+@hook.after_tool(searches="no")  # E: arg-type
+def wrong_searches(event: AfterTool) -> None:
+    return None
+
+
 @hook.before_tool()
 def undeclared_response(event: BeforeTool) -> Deny | None:
     return AddContext("x")  # E: return-value
