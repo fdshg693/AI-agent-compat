@@ -2,7 +2,7 @@
 
 この端末でいま開いている AI コーディングツールのセッションを、状態付きで一覧する CLI。会話の本文は読まない（過去のセッションや中身を見るのは [agent-logs](../../logs/agent-logs/README.md)）。
 
-開発中。今は **Claude Code・Codex・GitHub Copilot・Kilo Code の一覧だけ**で、ほかのツール・停止・メッセージの送信にはまだ対応していない。確認した OS は macOS だけで、Linux・Windows の処理は書いてあるが未確認。
+開発中。今は **一覧だけ**で、停止・メッセージの送信にはまだ対応していない。対象は Claude Code・Codex・GitHub Copilot・Kilo Code と、実機で未確認の Cursor・Antigravity・Cline。確認した OS は macOS だけで、Linux・Windows の処理は書いてあるが未確認。
 
 ## インストール
 
@@ -34,19 +34,19 @@ agent-live show 1a2b3c4d            # 1 件の詳細（ID・一意な前方一�
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `--repo [PATH]` | `PATH`（省略時は今いるフォルダ）を含む git リポジトリ。worktree は元のリポジトリにまとめ、サブモジュールは別のリポジトリとして扱う |
 | `--project`     | 作業フォルダのパスの部分一致。大文字小文字と `\`・`/` の違いを無視する。アンブレラとサブモジュールをまとめて見るときに使う         |
-| `--tool a,b`    | ツール（`claude`・`codex`・`copilot`・`kilo`）                                                                                     |
+| `--tool a,b`    | ツール（`claude`・`codex`・`copilot`・`kilo`・`cursor`・`antigravity`・`cline`）                                                   |
 | `--state a,b`   | `busy`・`waiting`・`idle`・`unknown`                                                                                               |
 | `--all`         | 待機中（`idle`）も行で出す                                                                                                         |
 | `--subagents`   | 実行中のサブエージェントも行で出す                                                                                                 |
 
 ### 状態
 
-| 値        | 意味                                                       |
-| --------- | ---------------------------------------------------------- |
-| `waiting` | 許可や質問への答えを待っている                             |
-| `busy`    | 動作中                                                     |
-| `unknown` | 開いているが状態が分からない（Claude Code の起動直後など） |
-| `idle`    | 応答を終え、次の指示を待っている                           |
+| 値        | 意味                                                                                    |
+| --------- | --------------------------------------------------------------------------------------- |
+| `waiting` | 許可や質問への答えを待っている                                                          |
+| `busy`    | 動作中                                                                                  |
+| `unknown` | 開いているが状態が分からない（Claude Code の起動直後、Cursor・Antigravity・Cline など） |
+| `idle`    | 応答を終え、次の指示を待っている                                                        |
 
 VS Code の拡張は、タブを閉じるまでセッションを残す。`idle` が多いのはそのため。
 
@@ -54,8 +54,18 @@ VS Code の拡張は、タブを閉じるまでセッションを残す。`idle`
 
 - **Codex と Kilo の許可待ちは `busy` に見える。** 記録に違いが無く、`waiting` にはならない。
 - **Kilo は動作中のセッションだけを出す。** 待機中は、閉じたものと見分けられない。`--all` か `--state idle` を付けると、その旨を標準エラーに出す。
+- **Cursor・Antigravity は、フック `agent_sessions` を入れた場所のセッションだけを出す。** 状態は分からず、いつも `unknown`。PID が分からない記録は、最後の動きから 12 時間で閉じたとみなす（`AGENT_SESSIONS_TTL` で秒数を変える）。
+- **Cline の状態も `unknown`。** 記録された値は `show` の根拠に出す。プロセスを記録しない旧形式のタスクは出さない。
 - まだ何も送っていない Codex・Copilot の画面は、セッションとして数えない。
 - サブエージェントは、Claude Code と Copilot では親が動作中か入力待ちのときだけ出す（強制終了で残った記録と見分けるため）。親より長く動くものは、親が待機中になると見えなくなる。
+
+### フックの台帳の掃除
+
+```sh
+agent-live --prune                  # 閉じたセッションの記録を消してから一覧する
+```
+
+フック `agent_sessions` の台帳には、異常終了したセッションの記録が残る。一覧には出ないので、消さなくても困らない。`--prune` は全ツールの記録が対象で（絞り込みは一覧にだけ効く）、消した件数を標準エラーに出す。`.lock` ファイルは残す。一覧だけのときは何も消さない。`--watch`・`show` とは一緒に使えない。
 
 ### JSON
 
@@ -75,19 +85,22 @@ VS Code の拡張は、タブを閉じるまでセッションを残す。`idle`
 
 ## 読む場所
 
-| ツール  | 場所                                                                                                  | 上書き                                                                                |
-| ------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| claude  | `~/.claude/sessions/<pid>.json`、サブエージェントは `~/.claude/projects/*/<id>/subagents/*.meta.json` | `AGENT_LIVE_CLAUDE_DIR`・`CLAUDE_CONFIG_DIR`                                          |
-| codex   | `~/.codex/thread-writer-locks/` のロック、`state_5.sqlite`、rollout のターンの開始と終了              | `AGENT_LIVE_CODEX_DIR`・`CODEX_HOME`（DB は `CODEX_SQLITE_HOME` も）                  |
-| copilot | `~/.copilot/session-state/<id>/` の `inuse.<pid>.lock`・`workspace.yaml`・`events.jsonl`              | `AGENT_LIVE_COPILOT_DIR`・`COPILOT_HOME`                                              |
-| kilo    | `~/.local/state/kilo/session-turn/`、`~/.local/share/kilo/kilo.db`                                    | `AGENT_LIVE_KILO_STATE_DIR`・`XDG_STATE_HOME`、`AGENT_LIVE_KILO_DIR`・`XDG_DATA_HOME` |
+| ツール              | 場所                                                                                                                 | 上書き                                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| claude              | `~/.claude/sessions/<pid>.json`、サブエージェントは `~/.claude/projects/*/<id>/subagents/*.meta.json`                | `AGENT_LIVE_CLAUDE_DIR`・`CLAUDE_CONFIG_DIR`                                          |
+| codex               | `~/.codex/thread-writer-locks/` のロック、`state_5.sqlite`、rollout のターンの開始と終了                             | `AGENT_LIVE_CODEX_DIR`・`CODEX_HOME`（DB は `CODEX_SQLITE_HOME` も）                  |
+| copilot             | `~/.copilot/session-state/<id>/` の `inuse.<pid>.lock`・`workspace.yaml`・`events.jsonl`                             | `AGENT_LIVE_COPILOT_DIR`・`COPILOT_HOME`                                              |
+| kilo                | `~/.local/state/kilo/session-turn/`、`~/.local/share/kilo/kilo.db`                                                   | `AGENT_LIVE_KILO_STATE_DIR`・`XDG_STATE_HOME`、`AGENT_LIVE_KILO_DIR`・`XDG_DATA_HOME` |
+| cursor・antigravity | フックの台帳 `agent-sessions/`（Windows は `%TEMP%`、ほかは `$XDG_RUNTIME_DIR`・`$XDG_CACHE_HOME`・`~/.cache` の順） | `AGENT_SESSIONS_DIR`                                                                  |
+| cline               | `~/.cline/data/sessions/<id>/<id>.json`                                                                              | `AGENT_LIVE_CLINE_DIR`・`CLINE_DATA_DIR`                                              |
 
 `AGENT_LIVE_HOME` はホームディレクトリ全体を置き換える。
 
 - `CLAUDE_CONFIG_DIR` を変えて起動したセッションは、同じ値を付けて `agent-live` を実行しないと出ない。
 - Claude Code のファイルの形式は公開されていない。1 つも読めないときは `claude agents --json` に切り替える。このコマンドは、死んだプロセスの記録を Claude Code のフォルダから消す。
 - Codex・Copilot の会話の記録からは、状態を表す行だけを取り出す。本文は解釈も表示もしない。
-- Codex のロックは macOS では `F_GETLK` と `lsof`、Linux では `/proc/locks` で調べる。Windows では調べる方法が無く、警告を出して Codex を省く。
+- Codex のロックは macOS では `F_GETLK` と `lsof`、Linux では `/proc/locks` で調べる。Windows では調べる方法が無く、警告を出して、フックの台帳にあるものだけを出す。
+- フックの台帳は [agent-tooling](../../hooks/agent-tooling/README.md#agent-sessions) が書く。Claude Code・Copilot・Kilo の記録もあるが、自分の台帳を持つツールなので使わない。
 - どのツールの形式も公開された仕様ではない。版が上がると読めなくなることがある。
 - セッションの名前は会話の内容から付くことがある。Codex で名前がまだ無いものは、最初の発言を出さずに空にする。画面共有では名前の列に注意する。
 

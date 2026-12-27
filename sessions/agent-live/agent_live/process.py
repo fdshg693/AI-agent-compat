@@ -13,7 +13,7 @@ import os
 import struct
 import subprocess
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from datetime import datetime
 from pathlib import Path
 
@@ -162,6 +162,38 @@ def command_lines(pids: Iterable[int]) -> dict[int, list[str]]:
 
 
 # ---------------------------------------------------------------- file locks
+
+
+@contextlib.contextmanager
+def try_lock(path: Path) -> Iterator[bool]:
+    """Take the lock that the ``agent_sessions`` hook uses, without waiting for it.
+
+    Only for the hook's own registry. The locks of the tools are never taken.
+    """
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError:
+        yield False
+        return
+    try:
+        yield _lock_now(fd)
+    finally:
+        os.close(fd)  # releases the lock too
+
+
+def _lock_now(fd: int) -> bool:
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
 
 
 def held_locks(paths: Iterable[Path]) -> dict[Path, int | None] | None:

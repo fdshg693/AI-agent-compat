@@ -23,6 +23,7 @@ from typing import Any
 
 from agent_live import process
 from agent_live.model import Session
+from agent_live.providers import registry
 from agent_live.providers.base import (
     Provider,
     from_epoch,
@@ -63,8 +64,11 @@ class CodexProvider(Provider):
             return []
         locks = process.held_locks(files)
         if locks is None:
-            self.warn("open threads cannot be detected on this operating system")
-            return []
+            self.warn(
+                "open threads cannot be detected on this operating system; "
+                "only those recorded by the agent_sessions hook are listed"
+            )
+            return registry.open_sessions(self.name, self.warn)
         holders = {files[path]: pid for path, pid in locks.items()}
         if not holders:
             return []

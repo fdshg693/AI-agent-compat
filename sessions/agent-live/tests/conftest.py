@@ -18,18 +18,21 @@ from agent_live.providers import claude
 STARTED = datetime(2026, 1, 5, 3, 4, 5, tzinfo=timezone.utc)
 FIXTURES = Path(__file__).parent / "fixtures"
 _CLEARED = (
+    "CLINE_DATA_DIR",
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
     "CODEX_SQLITE_HOME",
     "COPILOT_HOME",
+    "XDG_CACHE_HOME",
     "XDG_DATA_HOME",
+    "XDG_RUNTIME_DIR",
     "XDG_STATE_HOME",
 )
 
 
 def _clear_environment(monkeypatch) -> None:
     for key in list(os.environ):
-        if key.startswith("AGENT_LIVE_") or key in _CLEARED:
+        if key.startswith(("AGENT_LIVE_", "AGENT_SESSIONS_")) or key in _CLEARED:
             monkeypatch.delenv(key)
 
 

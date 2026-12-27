@@ -22,6 +22,7 @@ class Action:
 
 
 NOT_IMPLEMENTED = Action(False, "agent-live does not support this yet")
+NOT_VERIFIED = Action(False, "not supported: never verified with this tool")
 
 
 @dataclass

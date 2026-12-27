@@ -14,7 +14,7 @@ from collections.abc import Sequence
 
 from agent_live import __version__, render
 from agent_live.model import STATES
-from agent_live.providers import TOOL_NAMES, load
+from agent_live.providers import TOOL_NAMES, load, registry
 from agent_live.query import AmbiguousError, Filters, Selection, Snapshot, collect, find, select
 from agent_live.repo import RepoFinder
 
@@ -33,6 +33,7 @@ _LIST_OPTIONS = {
     "subagents": "--subagents",
     "watch": "--watch",
     "interval": "--interval",
+    "prune": "--prune",
 }
 
 
@@ -92,6 +93,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SECONDS",
         help=f"seconds between refreshes with --watch (default {_DEFAULT_INTERVAL_SECONDS:g})",
     )
+    parser.add_argument(
+        "--prune",
+        action="store_true",
+        help="first delete the records of closed sessions that the agent_sessions hook left "
+        "behind (of every tool, whatever the filters)",
+    )
 
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
     p = sub.add_parser("show", help="everything known about one open session")
@@ -115,7 +122,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _show(args)
         if args.interval is not None and not args.watch:
             parser.error("--interval needs --watch")
-        return _list(args, _filters(parser, args))
+        if args.prune and args.watch:
+            parser.error("--prune cannot be combined with --watch")
+        filters = _filters(parser, args)
+        if args.prune:
+            print(f"pruned {registry.prune()} hook record(s)", file=sys.stderr)
+        return _list(args, filters)
     except KeyboardInterrupt:
         return EXIT_OK if args.watch else 130
 
