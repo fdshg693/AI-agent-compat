@@ -596,6 +596,17 @@ _ahk_REDIRECT_RE = re.compile(r"^\d*(>>?|<)(.*)$")
 _ahk_CD_COMMANDS = ("cd", "chdir", "pushd", "set-location", "sl")
 _ahk_CONTENT_FLAGS = ("-totalcount", "-tail", "-readcount", "-delimiter", "-encoding", "-stream")
 _ahk_SEARCH_FLAGS = ("-e", "-f", "-m", "-A", "-B", "-C")
+_ahk_NL_FLAGS = (
+    *("-b", "-d", "-f", "-h", "-i", "-l", "-n", "-s", "-v", "-w"),
+    *("--body-numbering", "--section-delimiter", "--footer-numbering", "--header-numbering"),
+    *("--line-increment", "--join-blank-lines", "--number-format", "--number-separator"),
+    *("--starting-line-number", "--number-width"),
+)
+_ahk_BAT_FLAGS = (
+    *("-l", "--language", "-r", "--line-range", "-H", "--highlight-line", "-m", "--map-syntax"),
+    *("--style", "--theme", "--color", "--paging", "--pager", "--decorations", "--wrap"),
+    *("--tabs", "--file-name", "--terminal-width", "--diff-context", "--italic-text"),
+)
 # command -> (flags that take a value, flags that replace the leading pattern argument).
 # The second item is None when the first argument is already a path.
 _ahk_READ_COMMANDS: dict[str, tuple[tuple[str, ...], tuple[str, ...] | None]] = {
@@ -603,11 +614,17 @@ _ahk_READ_COMMANDS: dict[str, tuple[tuple[str, ...], tuple[str, ...] | None]] = 
     "less": ((), None),
     "more": ((), None),
     "type": ((), None),
+    "nl": (_ahk_NL_FLAGS, None),
+    "wc": ((), None),
+    "bat": (_ahk_BAT_FLAGS, None),
+    # The name on Debian and Ubuntu.
+    "batcat": (_ahk_BAT_FLAGS, None),
     "head": (("-n", "-c"), None),
     "tail": (("-n", "-c"), None),
     "get-content": (_ahk_CONTENT_FLAGS, None),
     "gc": (_ahk_CONTENT_FLAGS, None),
     "sed": (("-e", "-f"), ("-e", "-f")),
+    "awk": (("-F", "-v", "-f"), ("-f",)),
     "grep": (_ahk_SEARCH_FLAGS, ("-e", "-f")),
     "rg": (
         (*_ahk_SEARCH_FLAGS, "-g", "-t", "-T", "--type", "--glob", "--context"),

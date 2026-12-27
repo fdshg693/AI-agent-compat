@@ -53,7 +53,7 @@ type: Plan Step
 
 ## 作業単位
 
-- [ ] `nl`・`awk`・`bat`・`wc`
+- [x] `nl`・`awk`・`bat`・`wc`
 - [ ] ワイルドカード、エスケープ、`( )`、`bash -c`
 - [ ] `event.files` と `is_folder`
 - [ ] `searches=False`
