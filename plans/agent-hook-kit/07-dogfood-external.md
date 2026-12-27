@@ -17,7 +17,7 @@ type: Plan Step
 
 **記録の置き場所と作法を合わせるため（優先度: 高）**
 
-- 読む: `experiments/README.md`・`experiments/AGENTS.md`、`plans/agent-hook-kit/progress/05-dogfood-notes.md`・`10-migration-notes.md`
+- 読む: `experiments/README.md`・`experiments/AGENTS.md`、`agent-compat/plans/agent-hook-kit/progress/05-dogfood-notes.md`・`10-migration-notes.md`
 
 ## 触るファイル
 

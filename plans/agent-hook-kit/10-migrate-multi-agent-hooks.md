@@ -24,7 +24,7 @@ type: Plan Step
 
 **まとめ方と確かめ方の手本にするため（優先度: 高）**
 
-- 読む: `agent_tooling/hooks/scenarios/nested_agents_md/body.py`、`plans/agent-hook-kit/progress/05-dogfood-notes.md`（新旧の比較の方法と、見つかった違い）
+- 読む: `agent_tooling/hooks/scenarios/nested_agents_md/body.py`、`agent-compat/plans/agent-hook-kit/progress/05-dogfood-notes.md`（新旧の比較の方法と、見つかった違い）
 
 **変えてはいけない振る舞いを知るため（優先度: 高）**
 
@@ -38,7 +38,7 @@ type: Plan Step
 ### 新規
 
 - `agent_tooling/hooks/scenarios/{scoped_rules,notify,agent_mailbox,agent_sessions,stop_alert}/body.py`
-- `plans/agent-hook-kit/progress/10-migration-notes.md` — フックごとの行数、新旧の比較の結果、意図した違い、キットに戻した変更
+- `agent-compat/plans/agent-hook-kit/progress/10-migration-notes.md` — フックごとの行数、新旧の比較の結果、意図した違い、キットに戻した変更
 
 ### 変更
 

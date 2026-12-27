@@ -38,7 +38,7 @@ type: Plan Step
 
 **足す型の意味がツールの間で揃うかを確かめるため（優先度: 高）**
 
-- 読む: `plans/agent-hook-kit/progress/01-contracts.md`（前半の表と、後半のツール別の応答）
+- 読む: `agent-compat/plans/agent-hook-kit/progress/01-contracts.md`（前半の表と、後半のツール別の応答）
 - 読む: `agent-compat/hooks/agent-tooling/agent_tooling/adapters/*/notify.py` — 5 ツール分の「何を待っているか」の読み取り
 
 **今の型の仕組みに合わせるため（優先度: 高）**
@@ -51,7 +51,7 @@ type: Plan Step
 ### 新規
 
 - `agent-compat/hooks/agent-hook-kit/tests/typing/` に、16 本の骨格
-- `plans/agent-hook-kit/progress/08-coverage.md` — 16 本 × 使うイベント・応答・項目の対応表（登録ごとに 1 行）
+- `agent-compat/plans/agent-hook-kit/progress/08-coverage.md` — 16 本 × 使うイベント・応答・項目の対応表（登録ごとに 1 行）
 
 ### 変更
 

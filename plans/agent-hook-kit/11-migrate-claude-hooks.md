@@ -31,7 +31,7 @@ type: Plan Step
 
 ### 変更
 
-- 11 本の `hook.yaml`、`tests/claude_hooks/`、生成物、`plans/agent-hook-kit/progress/10-migration-notes.md`
+- 11 本の `hook.yaml`、`tests/claude_hooks/`、生成物、`agent-compat/plans/agent-hook-kit/progress/10-migration-notes.md`
 - `agent_tooling/hooks/common/` — `adapters/claude/common/` から、残りの処理（`aim_client`・`long_run_state`・`skill_enquete_state`・`skill_frontmatter`、`runtime.py` の `env_int`）を移す
 
 ### 削除

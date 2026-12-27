@@ -33,7 +33,7 @@ type: Plan Step
 ### 新規
 
 - `agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/protect_generated/`（`hook.yaml`・本体）とテスト
-- `plans/agent-hook-kit/progress/05-dogfood-notes.md` — 書いた行数、詰まった点、キットへ戻した変更
+- `agent-compat/plans/agent-hook-kit/progress/05-dogfood-notes.md` — 書いた行数、詰まった点、キットへ戻した変更
 
 ### 変更
 
