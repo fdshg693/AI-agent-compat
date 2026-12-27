@@ -40,6 +40,7 @@ CLAUDE_ONLY_HOOKS = (
     "skill_enquete_stop",
 )
 # Of these, the ones that also run on Kilo.
+DENY_HOOKS = {"protect_generated"}
 KILO_PORTED_HOOKS = frozenset({"stop_alert"})
 
 
@@ -161,7 +162,7 @@ def test_generated_has_no_hooks_docstring_contract():
 
 def test_catalog_matches_hook_yaml_and_generated_files():
     catalog = json.loads((GENERATED / CATALOG).read_text(encoding="utf-8"))
-    assert catalog["schemaVersion"] == 1
+    assert catalog["schemaVersion"] == 2
     hooks = {hook["id"]: hook for hook in catalog["hooks"]}
     assert set(hooks) == set(SPECS)
     for agent, hook_id in HOOKS:
@@ -177,6 +178,10 @@ def test_catalog_matches_hook_yaml_and_generated_files():
     for hook_id in CLAUDE_ONLY_HOOKS:
         expected = {"claude", "kilo"} if hook_id in KILO_PORTED_HOOKS else {"claude"}
         assert set(hooks[hook_id]["agents"]) == expected, hook_id
+    # Only a hook that exists to block may block when its file is missing.
+    assert {
+        h for h in hooks for record in hooks[h]["agents"].values() if record["onError"] == "deny"
+    } == DENY_HOOKS
     not_distributable = {h for h in CLAUDE_ONLY_HOOKS if not hooks[h]["distributable"]}
     assert not_distributable == {"recommend_skills", "skill_usage_tracker", "skill_enquete_stop"}
     assert hooks["skill_usage_tracker"]["agents"]["claude"]["dependencies"] == ["pyyaml"]

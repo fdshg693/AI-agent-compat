@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_hook_kit.cli import main
+from agent_hook_kit.cli import _command, main
 
 # Only there when the kit is checked out inside the umbrella repository.
 SKILL_TOOLS = Path(__file__).resolve().parents[4] / "tools/skill-tools"
@@ -109,6 +109,84 @@ def test_snippet_only_prints(project: Path, capsys: pytest.CaptureFixture[str]) 
     assert main(["snippet", "nothing", "--agent", "claude"]) == 1
 
 
+# skill-tools registers the same commands and cannot import this package. Its
+# tests/test_hook_registrars.py holds the same values: change both.
+GUARD = (
+    "import os,sys;p=sys.argv[1];del sys.argv[0];sys.path[0]=os.path.dirname(p);"
+    "os.path.isfile(p) or sys.exit('hook file not found: '+p);"
+    "import runpy;runpy.run_path(p,run_name='__main__')"
+)
+GUARD_EXIT_0 = (
+    "import os,sys;p=sys.argv[1];del sys.argv[0];sys.path[0]=os.path.dirname(p);"
+    "os.path.isfile(p) or sys.exit(print('hook file not found: '+p,file=sys.stderr));"
+    "import runpy;runpy.run_path(p,run_name='__main__')"
+)
+NOT_FOR_COPILOT = {"bash": "exit 0", "powershell": "exit 0"}
+CODEX_WINDOWS = (
+    'powershell -NoProfile -Command "python (Join-Path (git rev-parse --show-toplevel) '
+    "'hooks/x.py')\""
+)
+PASS_ENTRIES = {
+    ("claude", "darwin"): {
+        "type": "command",
+        "command": "python3",
+        "args": ["-c", GUARD, "${CLAUDE_PROJECT_DIR}/hooks/x.py"],
+        **NOT_FOR_COPILOT,
+    },
+    ("claude", "win32"): {
+        "type": "command",
+        "command": "python",
+        "args": ["-c", GUARD, "${CLAUDE_PROJECT_DIR}/hooks/x.py"],
+        **NOT_FOR_COPILOT,
+    },
+    ("codex", "darwin"): {
+        "type": "command",
+        "command": 'python3 "$(git rev-parse --show-toplevel)/hooks/x.py" || exit 1',
+        "commandWindows": CODEX_WINDOWS,
+    },
+    ("codex", "win32"): {
+        "type": "command",
+        "command": 'python3 "$(git rev-parse --show-toplevel)/hooks/x.py" || exit 1',
+        "commandWindows": CODEX_WINDOWS,
+    },
+    ("cursor", "darwin"): {"command": "python3 hooks/x.py || exit 1"},
+    ("cursor", "win32"): {"command": f'python -c "{GUARD}" hooks/x.py'},
+    ("antigravity", "darwin"): {"type": "command", "command": "python3 hooks/x.py"},
+    ("antigravity", "win32"): {"type": "command", "command": "python hooks/x.py"},
+    ("copilot", "darwin"): {
+        "type": "command",
+        "command": "python3 hooks/x.py || exit 0",
+        "cwd": ".",
+    },
+    ("copilot", "win32"): {
+        "type": "command",
+        "command": f'python -c "{GUARD_EXIT_0}" hooks/x.py',
+        "cwd": ".",
+    },
+}
+
+
+@pytest.mark.parametrize(("agent", "platform"), PASS_ENTRIES)
+def test_pass_commands(monkeypatch: pytest.MonkeyPatch, agent: str, platform: str) -> None:
+    monkeypatch.setattr(sys, "platform", platform)
+    assert _command(agent, "hooks/x.py", "pass") == PASS_ENTRIES[agent, platform]
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex", "cursor", "antigravity", "copilot"])
+def test_deny_commands_start_the_file_directly(agent: str) -> None:
+    entry = _command(agent, "hooks/x.py", "deny")
+    assert "-c" not in entry.get("args", []) and "exit" not in entry["command"]
+    assert (entry.get("bash") == "exit 0") == (agent == "claude")
+
+
+def never_blocks(project: Path) -> None:
+    """Make the hook of the template an ``on_error="pass"`` one."""
+    path = project / "agent_hooks/hooks/protect_generated/body.py"
+    text = path.read_text(encoding="utf-8")
+    assert ', on_error="deny"' in text
+    path.write_text(text.replace(', on_error="deny"', ""), encoding="utf-8")
+
+
 def every_agent(project: Path) -> None:
     path = project / "agent_hooks/hooks/protect_generated/hook.yaml"
     text = path.read_text(encoding="utf-8").split("agents:")[0]
@@ -162,8 +240,13 @@ def test_kilo_snippet_only_says_where_to_copy(
 @pytest.mark.skipif(
     not SKILL_TOOLS.is_dir() or shutil.which("uv") is None, reason="needs the umbrella and uv"
 )
-def test_installer_accepts_every_agent(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("on_error", ["deny", "pass"])
+def test_installer_accepts_every_agent(
+    project: Path, capsys: pytest.CaptureFixture[str], on_error: str
+) -> None:
     every_agent(project)
+    if on_error == "pass":
+        never_blocks(project)
     assert main(["build"]) == 0
     target = project.parent / "target"
     target.mkdir()
@@ -203,7 +286,12 @@ def test_outside_a_project(
 @pytest.mark.skipif(
     not SKILL_TOOLS.is_dir() or shutil.which("uv") is None, reason="needs the umbrella and uv"
 )
-def test_init_build_install_run(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("on_error", ["deny", "pass"])
+def test_init_build_install_run(
+    project: Path, capsys: pytest.CaptureFixture[str], on_error: str
+) -> None:
+    if on_error == "pass":
+        never_blocks(project)
     assert main(["build"]) == 0
     target = project.parent / "target"
     target.mkdir()
@@ -236,13 +324,21 @@ def test_init_build_install_run(project: Path, capsys: pytest.CaptureFixture[str
                 },
             }
         )
-        result = subprocess.run(
-            words,
-            shell=True,
-            input=json.dumps({"hook_event_name": "PreToolUse", "cwd": str(target), **tool}),
-            capture_output=True,
-            text=True,
-            cwd=target,
-            env={**clean, "CLAUDE_PROJECT_DIR": str(target)},
-        )
+        payload = json.dumps({"hook_event_name": "PreToolUse", "cwd": str(target), **tool})
+
+        def start(words: str = words, payload: str = payload) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                words,
+                shell=True,
+                input=payload,
+                capture_output=True,
+                text=True,
+                cwd=target,
+                env={**clean, "CLAUDE_PROJECT_DIR": str(target)},
+            )
+
+        result = start()
         assert "is generated" in result.stdout, result.stderr
+        # Without its file, only a hook that exists to block may end with 2, a denial.
+        (target / f".{agent}/hooks/protect_generated.py").unlink()
+        assert start().returncode == (1 if on_error == "pass" else 2)

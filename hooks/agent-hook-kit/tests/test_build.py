@@ -73,7 +73,7 @@ def test_outputs_and_catalog(tmp_path: Path) -> None:
         "kilo/demo.ts",
     }
     catalog = json.loads(files["catalog.json"])
-    assert (catalog["schemaVersion"], catalog["generatedBy"]) == (1, "agent-hook-kit.toml")
+    assert (catalog["schemaVersion"], catalog["generatedBy"]) == (2, "agent-hook-kit.toml")
     (hook,) = catalog["hooks"]
     assert hook["agents"]["claude"] == {
         "runner": "python",
@@ -84,8 +84,10 @@ def test_outputs_and_catalog(tmp_path: Path) -> None:
         ],
         "dependencies": [],
         "registrations": [{"event": "PreToolUse", "matcher": "Read"}],
+        "onError": "pass",
     }
     assert hook["agents"]["kilo"]["main"] == "demo.ts"
+    assert hook["agents"]["kilo"]["onError"] == "pass"
     assert b"_copilot_guard_os" in files["claude/demo.py"]
     assert b"_copilot_guard_os" not in files["kilo/demo.py"]
 

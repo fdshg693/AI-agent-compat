@@ -37,7 +37,8 @@ from .sourcemap import (
 )
 
 CATALOG = "catalog.json"
-CATALOG_SCHEMA_VERSION = 1
+# 2: ``onError``. An installer must know which hooks may not block when they cannot start.
+CATALOG_SCHEMA_VERSION = 2
 SOURCEMAP = "sourcemap.json"
 RUFF = (sys.executable, "-m", "ruff")
 # Nothing from the machine or the repository may change the result.
@@ -91,8 +92,8 @@ def project_packages(project: Project) -> Packages:
 
 def _entry(
     project: Project, spec: HookSpec, name: str, warnings: list[str]
-) -> tuple[Entry, tuple[dict[str, Any], ...], tuple[str, list[Origin]] | None]:
-    """The entry, its registrations, and the plugin that calls it (Kilo only)."""
+) -> tuple[Entry, dict[str, Any], tuple[str, list[Origin]] | None]:
+    """The entry, what its record in the catalog takes from the hook, and Kilo's plugin."""
     agent = load_agent(name)
     hook = load_hook(project, spec)
     events = wanted_events(hook, agent, warnings)
@@ -108,9 +109,13 @@ def _entry(
         before_imports=(COPILOT_GUARD + CURSOR_GUARD if name == "claude" else "") + guard,
     )
     if name != "kilo":
-        return entry, registered, None
+        return entry, {"registrations": list(registered), "onError": hook.on_error}, None
     # Placing the plugin enables it, so its events are in the plugin and not in the catalog.
-    return entry, (), render_bridge(project, hook, events)
+    return (
+        entry,
+        {"registrations": [], "onError": hook.on_error},
+        render_bridge(project, hook, events),
+    )
 
 
 def _run_ruff(command: str, *arguments: str) -> str:
@@ -183,7 +188,7 @@ class _Builder:
     def add(self, spec: HookSpec, agent: str) -> None:
         """Render one hook for one agent, with its plugin (Kilo) and seed files."""
         agent_spec = spec.agents[agent]
-        entry, registered, bridge = _entry(self.project, spec, agent, self.build.warnings)
+        entry, from_hook, bridge = _entry(self.project, spec, agent, self.build.warnings)
         text, origins = render(entry, self.packages)
         check_contract(text, self.packages)
         outputs = [f"{agent}/{spec.id}.py"]
@@ -204,7 +209,7 @@ class _Builder:
             "files": [{"path": out, "installPath": PurePosixPath(out).name} for out in outputs],
             "seedFiles": seeds,
             "dependencies": list(agent_spec.dependencies),
-            "registrations": list(registered),
+            **from_hook,
         }
 
     def finish_scripts(self) -> None:

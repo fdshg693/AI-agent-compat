@@ -31,13 +31,16 @@ hook's events and tools filled in.
 build's file list. Installers such as `skill-tools hooks` read it (located via
 the repository's `repo-hooks.yaml`) instead of walking this tree.
 
+- `schemaVersion`: 2. Version 1 had no `onError`.
 - `hooks[]`: `id`, `description`, `distributable`, `requiresTools`, `agents`.
 - `agents.<agent>`: `runner` (`python` / `uv-script` / `uv-project`), `main`
   (the `installPath` that is registered or, for Kilo, the TS plugin),
   `files[]` and `seedFiles[]` (`path` relative to this directory,
   `installPath` relative to the install directory), `dependencies` (PEP 723),
-  and `registrations[]` (event, matcher and tool-specific options, never a
-  command string: the installer builds it from where it placed `main`).
+  `registrations[]` (event, matcher and tool-specific options, never a
+  command string: the installer builds it from where it placed `main`), and
+  `onError` (`pass` / `deny`: whether the hook blocks when it fails. With `pass`
+  the installer registers a command that does not block when the file is missing).
 
 Seed files are configuration templates copied to
 `<agent>/seed/<hook id>/`. An installer places them only when the destination
