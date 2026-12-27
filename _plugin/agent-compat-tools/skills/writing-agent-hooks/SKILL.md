@@ -13,7 +13,7 @@ meta:
   requires_skills: writing-hooks, skill-tools-cli
   status: experimental
   description: no description
-  version: 2.0.0
+  version: 2.1.0
 ---
 
 # agent_hook_kit でフックを書く
@@ -32,7 +32,7 @@ from agent_hook_kit import BeforeTool, Deny, Hook
 
 ```sh
 uv init --bare --python 3.13   # pyproject.toml が無いリポジトリだけ
-uv add --dev "agent-hook-kit[build] @ git+https://github.com/fdshg693/AI-agent-compat@agent-hook-kit-v0.1.0#subdirectory=hooks/agent-hook-kit" pytest mypy
+uv add --dev "agent-hook-kit[build] @ git+https://github.com/fdshg693/AI-agent-compat@agent-hook-kit-v0.2.0#subdirectory=hooks/agent-hook-kit" pytest mypy
 uv run python -c "import agent_hook_kit"   # 何も出なければ成功
 uv run agent-hook-kit init                 # ひな形を書く。既存のファイルとは重ならない
 ```
@@ -87,7 +87,7 @@ def block_force_push(event: BeforeTool) -> Deny | None:
 ```yaml
 id: guard_shell # フォルダ名、Hook("...") と同じ
 description: force push を止める
-module: agent_hooks.hooks.guard_shell.body
+module: agent_hooks.hooks.guard_shell.body # 必須。hook を定義したモジュール
 agents: # 使うツールだけ書く。cursor・copilot・antigravity・kilo も書ける
   claude: {}
   codex: {}
@@ -95,16 +95,17 @@ agents: # 使うツールだけ書く。cursor・copilot・antigravity・kilo �
 
 やりたいことから、登録と応答を選ぶ。
 
-| やりたいこと                       | 登録                                  | 返すもの              | 主に見る項目                                   |
-| ---------------------------------- | ------------------------------------- | --------------------- | ---------------------------------------------- |
-| コマンドの実行を止める             | `@hook.before_tool(tools=("shell",))` | `Deny(理由)`          | `event.command`                                |
-| ファイルの編集を止める             | `@hook.before_tool(tools=("write",))` | `Deny(理由)`          | `event.paths`（各要素の `.path`）              |
-| 編集した後に注意や手順を伝える     | `@hook.after_tool(tools=("write",))`  | `AddContext(文)`      | `event.paths`・`event.outcome`                 |
-| セッションの始めに状況を渡す       | `@hook.session_start()`               | `AddContext(文)`      | `event.cwd`                                    |
-| 発言を止める、発言に文脈を足す     | `@hook.prompt_submit()`               | `Deny` / `AddContext` | `event.prompt`                                 |
-| 終わる前に、やり残しを片付けさせる | `@hook.stop()`                        | `Continue(理由)`      | `event.continued`（`True` なら `None` を返す） |
+| やりたいこと                       | 登録                                             | 返すもの                   | 主に見る項目                                   |
+| ---------------------------------- | ------------------------------------------------ | -------------------------- | ---------------------------------------------- |
+| コマンドの実行を止める             | `@hook.before_tool(tools=("shell",))`            | `Deny(理由)`               | `event.command`                                |
+| ファイルの編集を止める             | `@hook.before_tool(tools=("write",))`            | `Deny(理由)`               | `event.paths`（各要素の `.path`）              |
+| 編集した後に注意や手順を伝える     | `@hook.after_tool(tools=("write",))`             | `AddContext(文)`           | `event.paths`・`event.outcome`                 |
+| セッションの始めに状況を渡す       | `@hook.session_start()`                          | `AddContext(文)`           | `event.cwd`                                    |
+| 発言を止める、発言に文脈を足す     | `@hook.prompt_submit()`                          | `Deny` / `AddContext`      | `event.prompt`                                 |
+| 終わる前に、やり残しを片付けさせる | `@hook.stop()`                                   | `Continue(理由)`           | `event.continued`（`True` なら `None` を返す） |
+| ユーザーの返事待ちを知らせる       | `@hook.question()`・`@hook.permission_request()` | `None`（通知は自分で出す） | `event.text`・`event.target`                   |
 
-そのまま使える本体の例は [references/recipes.md](references/recipes.md)、全イベントの項目とツールごとの対応は [references/api.md](references/api.md)。Claude Code と Codex 以外も対象にするなら、書く前に api.md の対応表を見る。
+そのまま使える本体の例は [references/recipes.md](references/recipes.md)、全イベントの項目とツールごとの対応は [references/api.md](references/api.md)。Claude Code と Codex 以外も対象にするなら、書く前に api.md の対応表を見る。1 つのツールにしか無いこと（引数や結果の書き換え、作業フォルダの変更など）は、生の JSON を読む前に、api.md の「1 つのツールだけの型」を見る。
 
 守ること:
 
@@ -113,7 +114,7 @@ agents: # 使うツールだけ書く。cursor・copilot・antigravity・kilo �
 - 危険な操作を止めるフックだけ `on_error="deny"` にする。ほかは既定のまま（失敗したら素通し）。`"deny"` では、フックの不具合で普段の作業も止まる。
 - `Deny` の理由はモデルが読む。代わりに何をすればよいかまで書く。
 - 1 つの関数で `Deny` と `AddContext` の両方を返さない。関数を 2 つに分ける。
-- 本体で import できるのは、`agent_hook_kit`・標準ライブラリ・自分のパッケージ（`agent_hooks`）だけ。`from agent_hooks.common.git import git_lines` のように名前を import し、モジュールごと import しない。
+- 本体で import できるのは、`agent_hook_kit`・標準ライブラリ・自分のパッケージ（`agent_hooks`）だけ。外部ライブラリは `hook.yaml` に宣言すれば使えるが、動かす端末に `uv` が要る（api.md）。`from agent_hooks.common.git import git_lines` のように名前を import し、モジュールごと import しない。
 - 本体は Python 3.9 でも動く書き方にする。`from __future__ import annotations` を必ず書き、注釈の外で `str | None` や `match` を使わない。
 
 ## 4. テストする
