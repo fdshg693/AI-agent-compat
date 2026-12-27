@@ -1,10 +1,10 @@
 ---
 type: Plan
-status: implementing-in-progress
+status: implementing-done
 steps: # 上から実行順
   add-guard: done # 判定・テスト・説明・生成物を 1 コミットで
   reinstall: done # この Mac の 5 か所に入っているフックを新しい成果物にする
-  wrap-up: todo
+  wrap-up: done
 ---
 
 # Claude Code 用のフックを `grok` で動かさない 実装プラン
@@ -84,7 +84,10 @@ steps: # 上から実行順
 
 ## 報告事項
 
-- [ ] `grok` では、保護を含めてフックが 1 つも動かなくなる（プラン作成時）
-- [ ] ほかの端末でも、フックの入れ直しが要る（プラン作成時）
+- [x] `grok` では、保護を含めてフックが 1 つも動かなくなる（プラン作成時） → README と CHANGELOG に書いた
+- [x] ほかの端末でも、フックの入れ直しが要る（プラン作成時） → アンブレラの `cline-cursor-transition` の `99-wrap-up` に移した
 
 ## 完了記録
+
+- 2026-12-28 判定を足し（`834abfe`、agent-hook-kit 0.4.1）、この Mac の 5 か所を入れ直した。すべての Claude Code 用の成果物に判定があることを確かめた。
+- `GROK_HOOK_EVENT` が実機の `grok` のフックに届くことは未確認。

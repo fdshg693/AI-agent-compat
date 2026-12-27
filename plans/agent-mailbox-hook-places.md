@@ -1,10 +1,10 @@
 ---
 type: Plan
-status: implementing-in-progress
+status: implementing-done
 steps: # 上から実行順
   send-place: done # 作業フォルダと git のルートを送り、新しい宛先を表示する
   hiding-texts: done # 後回しの期限の表示と、案内文
-  wrap-up: in-progress
+  wrap-up: done
 ---
 
 # agent_mailbox フックのフォルダ・後回しへの対応 実装プラン
@@ -51,4 +51,10 @@ steps: # 上から実行順
 
 ## 報告事項
 
+- [x] 案内文の `dismiss`・`snooze` は、CLI にまだ無い → アンブレラの親プランの `cli` に書いた
+
 ## 完了記録
+
+- 2026-12-28 実装し（`89db798`）、この Mac のグローバルのフック（Claude Code・Codex・Kilo）を入れ直した。
+- 本物のサーバーで、フォルダ宛・パス宛の依頼が合うフォルダにだけ出ること、`snooze` の間は隠れ、期限の後に見出しが変わることを確かめた（依頼は取り消した）。
+- イベントがフォルダを渡さないときは、`cwd`・`root` を項目ごと送らないことにした。`null` で送ると、フォルダ宛の依頼が黙って届かなくなるため。
