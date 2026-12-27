@@ -47,7 +47,7 @@ type: Plan Step
 ## 作業単位
 
 - [ ] `recipes.md` の例とそのテスト
-- [ ] `SKILL.md`・`api.md`・`README.md`・`CHANGELOG.md`、版を 0.4.0 にする
+- [ ] `SKILL.md`・`api.md`・`README.md`・`CHANGELOG.md`、版を 0.4.0 にする。`SKILL.md` の「全部のツールが止まったとき」は 0.2.0 の動作で書いてあるので、`"pass"` では止まらないことと、登録し直しが要ることに直す（`README.md` は Step 2 で直した）
 - [ ] ユーザーの了承を得て、push とタグ `agent-hook-kit-v0.4.0`。公開した URL から新しいプロジェクトに入れて、手順どおり動くか確かめる
 - [ ] ユーザーの了承を得て、`agent-compat` の `mac` を `main` にマージし、アンブレラを push する（前のプランの `5d48b1f` から溜まっている）
 - [ ] フィードバック 10 件を `resolve` する

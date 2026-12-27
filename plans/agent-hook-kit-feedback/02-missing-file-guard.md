@@ -74,10 +74,10 @@ type: Plan Step
 
 ## 作業単位
 
-- [ ] `SKILL.md` の「うまくいかないとき」と `README.md` に、全部のツールが止まる症状と直し方を書く。ユーザーの了承を得られれば、このコミットだけ先に push し、公開版を使う人に届ける
-- [ ] `skill-tools`: 版 2 を読み、`onError: pass` の登録コマンドを変える。この端末の `skill-tools` を更新する
-- [ ] キット: `onError` を書き、`snippet` のコマンドも変える。`agent-tooling` の生成物を作り直す
-- [ ] アンブレラの文書
+- [x] `SKILL.md` の「うまくいかないとき」と `README.md` に、全部のツールが止まる症状と直し方を書く。ユーザーの了承を得られれば、このコミットだけ先に push し、公開版を使う人に届ける
+- [x] `skill-tools`: 版 2 を読み、`onError: pass` の登録コマンドを変える。この端末の `skill-tools` を更新する
+- [x] キット: `onError` を書き、`snippet` のコマンドも変える。`agent-tooling` の生成物を作り直す
+- [x] アンブレラの文書
 
 ## 進め方
 
@@ -87,3 +87,7 @@ type: Plan Step
 ## 実行中に判明した変更
 
 - Step 1 の実機確認で、登録コマンドの形を決めた。Copilot が Claude Code 用の登録でツールを拒否する不具合が見つかり、その対策をこのステップに足した。
+- uv 用のガードは、`subprocess` を読み込む前に `sys.path[0]` を消す形に変えた。Step 1 の形では、作業フォルダに `subprocess.py` があるとそれを読み込む。
+- Windows の Cursor・Copilot の形は、この端末の `pwsh` でだけ確かめた。Windows の実機と Windows PowerShell 5.1 では確かめていない。
+- `snippet` は今までどおり `runner: python` だけ。uv 用の形は `skill-tools` にだけあり、キットには Step 7 で足す。
+- 最初の作業単位（症状と直し方の文書）は `6f81942`。先に push するかはユーザーの返事待ち。
