@@ -3,7 +3,7 @@ type: Plan
 status: implementing-in-progress
 steps: # 上から実行順
   01-research-contracts: done
-  02-missing-file-guard: todo
+  02-missing-file-guard: in-progress
   03-registrations: todo
   04-paths: todo
   05-events: todo
