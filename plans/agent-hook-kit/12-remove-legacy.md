@@ -64,10 +64,11 @@ type: Plan Step
 - [x] 文書と使い方スキルを直す
 - [x] アンブレラと各サブモジュールに入れたフックを更新する
 - [x] ユーザーの了承を得て、グローバルのフック（`~/.claude/hooks`・`~/.codex/hooks`・`~/.config/kilo/plugin`）を更新し、`agent-compat`・`skills`・`tools` を push して `agent-hook-kit-v0.2.0` のタグを打つ（公開した URL から、`uvx` と開発用の依存の両方で入れ直して確かめた）
-- [ ] アンブレラのコミットと push
+- [x] アンブレラのコミット（`5d48b1f`）
 
 ## 計画との差分
 
+- アンブレラの push は済んでいない。`agent-hook-kit-feedback` の Step 9 の push とまとめる
 - 空になった `agent_tooling/hooks/agents/` も消した
 - キットの `inliner.py` から、PEP 723 のブロックの読み取りも消した。ブロックはビルドだけが書く。`sourcemap.json` の `kind` は `inlined`・`seed` と、ビルドが書いた行の 3 種類だけになった（形は変えていない）
 - 検査は、計画の項目に加えて `hook.native`・`shlex`・`input()`・`open(0)`・`getattr(event, "raw")` も止める
@@ -75,13 +76,6 @@ type: Plan Step
 - 生成物の変化は、`notify`・`stop_alert` に入る説明文 1 行だけ。`catalog.json` は変わっていない
 - この端末には `.claude/skill-tools.hooks.yaml` が無く、`just` の 2 つのレシピは何もできない。同じ更新を `skill-tools hooks update --source local` で行った。Claude Code の登録の起動コマンドは、`skill-tools` の今の決まりで `python` から `python3` に変わった
 - アンブレラの Codex 用の `nested_agents_md`・`scoped_rules`・`agent_sessions` は、ユーザーが意図して外した（グローバルに入れてあるため）。戻さない。`skill-tools` の管理の記録に残っていた分も消した
-
-## 中断メモ
-
-- **済んだこと**: コードと文書（`eac97d8`・`8643d8c`・`4fa4918`）、入れ済みのフックの更新（グローバルも。登録は変わっていない）、サブモジュールの push、タグ `agent-hook-kit-v0.2.0`（`8643d8c`）と公開版の確認
-- **残り**: アンブレラの push（コミットは `5d48b1f`。`auto-refactor-improvements` の分とまとめた）
-- **次にやること**: アンブレラを push し、このステップを `done` にする
-- **再開条件**: ユーザーが push を了承する
 
 ## 進め方
 

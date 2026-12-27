@@ -87,21 +87,15 @@ type: Plan Step
 - [x] `agent_mailbox`
 - [x] `agent_sessions`
 - [x] `stop_alert`。`adapters/common/` を消す
-- [ ] 実機での確認（Claude Code・Copilot CLI は済み。残りは Codex）
+- [x] 実機での確認（Claude Code・Copilot CLI・Codex）
 
 ## 計画との差分
 
 - キットに `KiloSessionDeleted` を足した。`KiloSessionChanged` では、`notify` が `session.updated` のたびに起動するため
 - `notify` の本文の 500 文字の上限はやめた。`notify_post` が 120 文字に切るので、出る通知は同じ
 - `core/paths.py` の `tokenize`・`split_subcommands` なども消した（`core/bash.py` だけが使っていた）
+- Codex の実機確認は 2026-12-27 に行った。`notify` の完了通知と `agent_mailbox` の表示は `codex exec` では確かめられず、`agent-hook-kit-feedback` の Step 8 に移した
 - 消えたファイルを指す文書（`adapters/README.md`・`hooks/AGENTS.md` など）は、ここで直した。書き方の統一は Step 12 のまま
-
-## 中断メモ
-
-- **済んだこと**: 5 本の移行（`51b6852`・`801078d`・`44698db`・`be6c2ce`・`f803485`）、新旧の比較、Claude Code と Copilot CLI の実機確認。Codex の信頼が中身の変更で外れないことの確認
-- **残り**: Codex の実機確認（`scoped_rules`・`agent_sessions`・`notify`・`agent_mailbox`）
-- **次にやること**: 信頼済みのリポジトリで Codex を動かし、`AGENT_HOOK_KIT_LOG` の記録とレジストリを見て、記録の表を埋める
-- **再開条件**: ユーザーが Codex の `/hooks` でフックを信頼する。Step 11 は待たずに始められる
 
 ## 進め方
 

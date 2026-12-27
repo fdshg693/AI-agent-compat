@@ -16,7 +16,7 @@ type: Plan Step
 
 **公開の手順を合わせるため（優先度: 中）**
 
-- 読む: `agent-compat/plans/agent-hook-kit/06-docs-and-release.md`、`KIT/CHANGELOG.md`、`skill-tools feedback resolve --help`
+- 読む: `KIT/CHANGELOG.md`、`skill-tools feedback resolve --help`
 - Grep: `agent-hook-kit-v0.2.0|0\.2\.0` を `agent-compat/`・`tools/`・`maintenance/` に
 
 ## 触るファイル
@@ -36,6 +36,8 @@ type: Plan Step
 | フィードバックは、公開した版で確かめてから 1 件ずつ `resolve` する                                                                                                                                                                  | 書いた人が使うのは公開版                                                            |
 
 - 落とし穴: `/clear` の後に `session_id` が変わるツールでは、記録を消す処理は要らない。例の説明は Step 1 の結果に合わせる。
+- 公開の手順: 版は `KIT/pyproject.toml` に書き、タグ `agent-hook-kit-v<版>` を手で打つ（自動リリースは無い）。まっさらな環境で、公開した URL から `uvx` と開発用の依存の両方で入れ、`init`・`build`・テストまで通す。入れる URL は `AI-agent-compat` の `hooks/agent-hook-kit`（subdirectory）。
+- 落とし穴: 使い方スキルの README へのリンクは `main` を指す。`agent-compat` の `mac` を `main` にマージするまで開けない。
 - 落とし穴: 0.2.0 から上げる人は、Python の下限が 3.11 に変わる（0.3.0 の変更）。上げ方の案内に入れる。
 
 ## ルール更新ポイント
@@ -47,6 +49,7 @@ type: Plan Step
 - [ ] `recipes.md` の例とそのテスト
 - [ ] `SKILL.md`・`api.md`・`README.md`・`CHANGELOG.md`、版を 0.4.0 にする
 - [ ] ユーザーの了承を得て、push とタグ `agent-hook-kit-v0.4.0`。公開した URL から新しいプロジェクトに入れて、手順どおり動くか確かめる
+- [ ] ユーザーの了承を得て、`agent-compat` の `mac` を `main` にマージし、アンブレラを push する（前のプランの `5d48b1f` から溜まっている）
 - [ ] フィードバック 10 件を `resolve` する
 
 ## 進め方

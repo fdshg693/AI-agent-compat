@@ -18,7 +18,7 @@ type: Plan Step
 
 **入れ直しの手順を知るため（優先度: 高）**
 
-- 読む: `maintenance/docs/hook-distribution.md`、`agent-compat/plans/agent-hook-kit/12-remove-legacy.md` の「計画との差分」（この端末では `just` の 2 つのレシピが使えず、`skill-tools hooks update --source local` で行った）
+- 読む: `maintenance/docs/hook-distribution.md`。この端末には `.claude/skill-tools.hooks.yaml` が無く、`just` の 2 つのレシピは何もしない。前回は `skill-tools hooks update --source local` で行った
 
 ## 触るファイル
 
@@ -61,8 +61,10 @@ type: Plan Step
 - [ ] `hook.yaml` の見直し
 - [ ] アンブレラと各サブモジュールのフックを更新する。グローバルは、ユーザーの了承を得てから更新する
 - [ ] 実機での確認: 規則が 1 回だけ渡ること、圧縮の後にもう一度渡ること、フックのファイルを消してもツールが止まらないこと（Claude Code・Codex）
+- [ ] 前のプランから残った Codex の確認: アンブレラで `protect_generated` を信頼してもらい、`repo-hooks.yaml` などの編集が拒否されること。対話の画面で `notify` の完了通知が出ることと、`agent_mailbox` の受信箱が表示されること
 
 ## 進め方
 
 - **実行主体**: メインのエージェント。移す前の成果物を控え、同じ入力を新旧に流して違いを比べる（前のプランの Step 10 と同じ方法）。
+- 前のプランでは、Codex 0.179.0 の `codex exec` で `notify` の `Stop`（`async`）の実行記録が残らなかった。原因は調べていない。`UserPromptSubmit`・`SessionEnd` の記録は残った。
 - Codex の `/hooks` での信頼はユーザーに頼む。待つ間も Step 9 の文書は進められる。

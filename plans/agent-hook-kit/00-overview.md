@@ -10,11 +10,11 @@ steps: # 上から実行順
   06-docs-and-release: done
   08-kit-types: done
   09-kit-build-and-bridge: done
-  10-migrate-multi-agent-hooks: paused
+  10-migrate-multi-agent-hooks: done
   11-migrate-claude-hooks: done
-  12-remove-legacy: paused
-  07-dogfood-external: todo
-  99-wrap-up: todo
+  12-remove-legacy: done
+  07-dogfood-external: done
+  99-wrap-up: paused
 ---
 
 # フック開発キット（agent-hook-kit）実装プラン - 概要

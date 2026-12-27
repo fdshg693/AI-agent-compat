@@ -8,15 +8,20 @@ type: Plan Step
 
 ## 報告事項
 
-- Cursor は、`.claude/settings.json` と `~/.claude/settings.json` の Claude 用フックも既定で実行する（公式文書）。今の生成物にある判定は Copilot 用だけなので、Claude 用と Cursor 用の両方を入れた環境では二重に動きうる。実機では未確認。キットの分は Step 4 で対処した。既存のフックは Step 10・11 でキットに移すと直る。
-- 既存の Antigravity 用フック（`nested_agents_md`・`scoped_rules`）が使う `ephemeralMessage` は、公式文書で非推奨になった。`nested_agents_md` は Step 5 で直した。`scoped_rules` は Step 10 で直した。
-- Antigravity のアダプタの説明にある「`PreToolUse` の `decision` は必須」は、今の公式文書と違う（任意で、省略は `allow`）。
-- 知識スキルに古い記述がある: `writing-hooks`（終了コード 1・2 でも有効な JSON は読まれる）、`codex-hooks`（`Interrupt` などのイベントと、`SessionStart` の `source` の `fork` が無い）。詳細は [progress/01-contracts.md](progress/01-contracts.md) の「出典間の食い違い」。
-- Cursor の公式のフック文書は `docs.grok.com` へ転送され、製品名が Grok Build になっている。`cursor-docs` スキルの URL と説明の見直しが要る。
-- Codex での `protect_generated`・新しい `nested_agents_md` の動作は未確認（Step 7 で確かめる）。
-- `agent-hook-kit` のタグは公開したが、`agent-compat` の `mac` は `main` に未マージ。使い方スキルの README へのリンクは `main` を指すので、マージするまで開けない（Step 7 の前にマージする）。
-- `nested_agents_md` は、Codex のサブエージェントに、親が見た `AGENTS.md` を渡さない（前からの動作）。
-- `agent_sessions` は、macOS では PID を記録できず、いつも `unknown` になる（前からの不具合）。`core/sessions.py` の `_ps_value` が、見出しの出ない `ps -o comm=` の 2 行目を読むため。異常終了したセッションは、PID ではなく 12 時間の期限で消える。機能を変えない移行なので直していない。→ `agent-live` プランの Step 7 で直した（2026-12-27）。Codex の実機確認で台帳を見るときは、`pid_source` が `agent` になるのが正しい。一覧は `agent-live` に替わった。
-- `agent_sessions` は、Codex のサブエージェントのイベントを区別しない（前からの動作）。サブエージェントの `SessionEnd` が親の ID で届くなら、親の登録が消える。実際に届くかは未確認。
+- [x] Cursor は Claude Code 用のフックも既定で実行する（公式文書。実機では未確認） → このプランで対応（全フックをキットに移し、二重に動かないようにした）
+- [x] Antigravity の `ephemeralMessage` が非推奨になった → このプランで対応（`nested_agents_md`・`scoped_rules`）
+- [x] Antigravity の `PreToolUse` の `decision` は任意 → 報告のみ（誤った説明は `adapters/` と一緒に消えた）
+- [x] `writing-hooks`・`codex-hooks`・`cursor-docs` スキルの記述が古い → 報告のみ（`skill-tools feedback add` で 3 件残した）
+- [x] Codex の実機確認 → 済んだ分は [progress/10-migration-notes.md](progress/10-migration-notes.md#実機での確認)。`protect_generated`、`notify` の完了通知、`agent_mailbox` の表示は、別のプランへ: [Step 8](../agent-hook-kit-feedback/08-migrate-agent-tooling.md)
+- [x] `agent-compat` の `mac` が `main` に未マージで、使い方スキルの README へのリンクが開けない → 別のプランへ: [Step 9](../agent-hook-kit-feedback/09-docs-and-release.md)
+- [x] アンブレラの push が済んでいない → 別のプランへ: [Step 9](../agent-hook-kit-feedback/09-docs-and-release.md)
+- [x] `nested_agents_md` は、Codex のサブエージェントに、親が見た `AGENTS.md` を渡さない → 別のプランへ: [Step 8](../agent-hook-kit-feedback/08-migrate-agent-tooling.md)
+- [x] `agent_sessions` が macOS で PID を記録できない → 済み（`agent-live` プランで直し、Codex でも確かめた）
+- [x] `agent_sessions` は Codex のサブエージェントを区別しない。サブエージェントの `SessionEnd` が親の ID で届くかは未確認 → 別のプランへ: [Step 1](../agent-hook-kit-feedback/01-research-contracts.md)
+- [x] PyPI での公開 → 対応しない（対象外。必要になったら別に決める）
 
 ## 完了記録
+
+- **完了範囲**: フック 18 本すべてをキットの型に移し、`adapters/` を消し、`v0.2.0` を公開した。ユーザーが別のリポジトリで試した。
+- **検証結果**: テストはキット 512 件、`agent-tooling` 920 件が通った（2026-12-27）。 18 本の `hook.yaml` がすべて `module` を持つ。逆戻りは `test_hook_rules.py` が検査する。Claude Code・Copilot CLI・Codex は実機でも確かめた（未確認の項目は上のとおり）。Cursor・Antigravity・Kilo Code は端末に無く、実機では未確認。
+- **計画との差分**: 試用の結果の反映は `agent-hook-kit-feedback` プランに分けた。各ステップの差分は「計画との差分」にある。

@@ -12,7 +12,7 @@ Step 2 の登録コマンドと Step 5 のイベントの型を決めるため�
 
 **A. 登録が指すファイルが無いときに、操作を止めない終わり方（Step 2）**
 
-分かっていること（ツール実行の前。[前のプランの契約の表](../agent-hook-kit/progress/01-contracts.md)から）:
+分かっていること（ツール実行の前。[前のプランの契約の表](progress/00-previous-contracts.md)から）:
 
 | ツール      | 終了コード 2             | そのほかの非 0 |
 | ----------- | ------------------------ | -------------- |
@@ -34,13 +34,14 @@ Step 2 の登録コマンドと Step 5 のイベントの型を決めるため�
 
 - Claude Code・Codex: `SubagentStart`・`SubagentStop`・`PostCompact` の実際のペイロード。返せる応答（文脈、続行、`systemMessage`）
 - メインとサブエージェントのそれぞれの圧縮で、`PostCompact` と `SessionStart`（`source: compact`）のどちらが、どの ID で届くか。`/clear` の後に `session_id` が変わるか
+- Codex: サブエージェントの終わりに `SessionEnd` が親の `session_id` で届くか。届くなら、`agent_sessions` が親の登録を消してしまう（前のプランからの引き継ぎ）
 - Copilot: `subagentStart` に `agentId` が入るか。圧縮は `preCompact`（直前）しか無いか
 - Cursor・Antigravity・Kilo Code: 対応するイベントの有無。Kilo の `session.compacted` と、親のある `session.created`・`session.idle` で代えられるか
 
 ## 読むべきファイル
 
 - `skills/plugins/ai-tools-knowledge/skills/{codex-hooks,copilot-hooks}/references/hooks.md`、`kilo-plugin-writer/plugin-reference.md`、`skills/plugins/cc-knowledge/skills/writing-hooks/hooks.md`
-- `agent-compat/plans/agent-hook-kit/progress/01-contracts.md` — 前回の調べ方と結果
+- [progress/00-previous-contracts.md](progress/00-previous-contracts.md) — 前回の調べ方と結果
 
 ## 調査結果
 
