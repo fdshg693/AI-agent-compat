@@ -33,14 +33,36 @@ type: Plan Step
 
 ## 調査結果
 
-（実行時に書く。知識スキルへのリンクと、Step 3・4 の決定への影響だけ）
+2026-12-28 に Antigravity と Cline を確かめた。Cursor は CLI のログイン待ち。記録の形は知識スキルが正本: [Antigravity](../../../skills/plugins/ai-tools-knowledge/skills/antigravity-logs/SKILL.md#スキルサブエージェントフックの記録)・[Cline](../../../skills/plugins/ai-tools-knowledge/skills/cline-logs/SKILL.md#スキルサブエージェントフックの記録)。
+
+| ツール      | 版と入れ方                                                         | 確かめ方                                                                                                              |
+| ----------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Antigravity | `agy` 1.6.4（導入済み）                                            | 使い捨てのプロジェクトで実際のモデルを動かした                                                                        |
+| Cline       | 3.0.77、`pnpm add -g cline`（`~/Library/pnpm/bin` は PATH に無い） | ClinePass の再認証が要ったので、`--data-dir` で隔離し、手元の模擬サーバーを相手に動かした。モデルの選び方は見ていない |
+| Cursor      | 2026.12.23、公式の `https://cursor.com/install`                    | 未ログインのため未確認                                                                                                |
+
+後のステップの決定に影響したこと:
+
+- **どちらにも、フックの実行の記録は無い。** Antigravity は `deny` と `Stop` の `continue`、文脈の注入だけ、Cline は文脈の注入だけが会話に残る。スクリプト名と時間はどちらにも無い。
+- **Cline の `logs/hooks.jsonl` はフックの記録ではなく**、フックが無くても書かれるイベントの監査ログだった。
+- Antigravity のスキルは `SKILL.md` の読み取りから推定する。人が `/名前` で使ったときと、Cline の `skills` ツールは記録そのもの。
+- Antigravity の `invoke_subagent` の結果は起動の成否だけで、子は非同期に動く。Cline の結果には子の ID が無い。
+- 今のアダプタは、Cline のサブエージェントを索引の行とファイルの 2 件に重複して数える。
+- 写しの心配はどちらにも無い（Antigravity の fork の transcript には写しが無く、Cline に fork は無い）。
 
 ## 作業単位
 
-- [ ] Antigravity（導入済みなので先に行う）の調査と、`antigravity-logs` スキルの更新（`skills/` でコミット）
+- [x] Antigravity（導入済みなので先に行う）の調査と、`antigravity-logs` スキルの更新（`skills/` でコミット）
 - [ ] Cursor CLI の導入・調査と、`cursor-logs` スキルの更新（`skills/` でコミット）
-- [ ] Cline CLI の導入・調査と、`cline-logs` スキルの更新（`skills/` でコミット）
+- [x] Cline CLI の導入・調査と、`cline-logs` スキルの更新（`skills/` でコミット）
 - [ ] 調査結果をこのファイルに書き、Step 3・4 に反映する
+
+## 中断メモ
+
+- **済んだこと**: Antigravity と Cline の調査・知識スキルの更新・Step 3 と 4 への反映（`skills/` の `ba7a47a`）。Cursor CLI の導入
+- **残り**: Cursor の調査と `cursor-logs` の更新、Step 3・4 への反映
+- **次にやること**: 使い捨てのプロジェクトに `.cursor/hooks.json`（`version: 1`）・`.cursor/skills/`・`.cursor/agents/` を置き、`agent -p --trust --model composer-2.5` で「調査観点」を確かめる。`~/.cursor/chats/` と `projects/*/agent-transcripts/` を前後で比べる
+- **再開条件**: ユーザーが `agent login` を済ませる
 
 ## 進め方
 

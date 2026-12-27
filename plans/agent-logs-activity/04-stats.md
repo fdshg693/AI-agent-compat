@@ -19,7 +19,7 @@ type: Plan Step
 ## 読むべきファイル
 
 - 最優先: `LOGS/agent_logs/stats.py`（`Bucket`・`aggregate`・`totals`）、`cli.py` の `cmd_stats`
-- 成否の記録: Claude Code は `tool_result` の `is_error`、Copilot は `tool.execution_complete` の `success`、Kilo は `state.status`。Codex は出力の文字列（`exec_command` の `Process exited with code`、`exec` の `Script failed`）で、`exec` は中のコマンドの失敗を含まない。分からないものは `None`
+- 成否の記録: Claude Code は `tool_result` の `is_error`、Copilot は `tool.execution_complete` の `success`、Kilo は `state.status`。Antigravity は `status: ERROR` か `exit_code` が 0 以外。Cline は `is_error` か、結果の `content[]` の `success: false`（1 つでもあれば失敗。コマンドの失敗に `is_error` は付かない）。Codex は出力の文字列（`exec_command` の `Process exited with code`、`exec` の `Script failed`）で、`exec` は中のコマンドの失敗を含まない。分からないものは `None`
 - `stats` の JSON を読んでいる所が無いかの確認: `rg -n "agent-logs.*stats"` をアンブレラで実行する
 
 ## 触るファイル
@@ -38,11 +38,12 @@ type: Plan Step
 - **サブエージェントのトークン**は子セッションの合計を使い、**子ごとに 1 回だけ足す**（同じ子を再開した呼び出しで重複させない。ツール呼び出し数と時間も同じ。テストに入れる）。子セッションの無い Copilot は、合計の列に `tokens_total` を入れ、内訳は `null` にする。`--since` の範囲外に子の一部があっても、子の全体を数える。子が見つからない分は `null` のままにし、何件分の合計かを出す。孫の分は子に足さず、それぞれの行に入れる。
 - **スキルごとのトークンは出さない。** `attributionSkill` はスキルの後の同じターン全体に付き、スキル自体の費用ではない。列にすると、長い作業の始めに使うスキルほど高く見える。
 - フックの「止めた割合」は出さない。Claude Code では、静かに成功した実行が（`Stop` 以外）記録されないため。時間も、記録された実行だけの値だと説明に書く。
-- 人が拒否した呼び出し（Claude Code の `toolDenialKind`、Copilot の `error.code: denied`）も失敗の記録になる。ツールの失敗に含めず、成否は `None` にする。
+- 人が拒否した呼び出し（Claude Code の `toolDenialKind`、Copilot の `error.code: denied`、Antigravity の `permission check failed for` で始まる `error`、Cline の `requires approval in a TTY session`）も失敗の記録になる。ツールの失敗に含めず、成否は `None` にする。
 
 ## 実行中に判明した変更
 
 - Step 1 の結果で、スキルごとのトークンと止めた割合を出さないこと、拒否を失敗に含めないことを決めた。
+- Step 6 の結果で、Antigravity と Cline の成否と拒否の見分け方を加えた。
 
 ## ルール更新ポイント
 

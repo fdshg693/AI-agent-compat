@@ -27,15 +27,24 @@ Copilot・Codex・Kilo で `iter_activities` を実装する。Cursor・Cline・
 - Codex の fork とサブエージェントの rollout には、元の履歴が写る。`forked_from_id` のあるファイルでは、元の rollout にある `call_id` を数えない。元のファイルが無いときは数える。`<skill>` ブロックには `call_id` が無いので、写しの範囲（時刻が作成と同じ秒のもの）で除く。
 - **Kilo**: `task` で同じ子を再開すると、複数の呼び出しが同じ `child_id` を持ちうる。呼び出しはそれぞれ残し、合計の重複は Step 4 で防ぐ。
 - Kilo の background の `task` は、子が終わる前に `completed` になる。`duration_ms` は `null` にし、時間は子のセッションから求める。
-- Cursor・Cline・Antigravity は、Step 6 で実データの記録を確かめた種類だけを実装する。確かめられなかった種類は推測で実装せず、「対応していない」とする。下の 2 つは今の知識からの注意で、Step 6 の結果と違えば直す。
+- Cursor・Cline・Antigravity は、Step 6 で実データの記録を確かめた種類だけを実装する。確かめられなかった種類は推測で実装せず、「対応していない」とする。Cursor はまだ確かめていないので、下の Cursor の項目は今の知識からの注意。
 - **Cursor**: 記録に時刻が無く、直前のユーザーの行の時刻（分単位）を使う。`--since` の境目では正確でない。
-- **Cline**: フックの記録はセッションの外のファイルにある。実装するなら `sessionId` で引き、`reason` は出さない。
+- **Antigravity**:
+  - スキル: `USER_INPUT` の `<SKILL>The user has explicitly invoked the (<名前>) skill.` は `recorded`・`trigger: user`。`read_file` の `args.Path` が `SKILL.md` で終わるものは `inferred`。Codex と同じく、同じセッションの同じスキルは 1 回とする。
+  - サブエージェント: `invoke_subagent` の `TypeName` を `name`、結果の `conversationId` を `child_id` にする。結果の `DONE` は起動の成功だけなので、`duration_ms` は `null`（時間は子のセッションから求める）。`ERROR` は失敗とする。`args.Subagents`（配列）の形も受け付ける。
+  - フック: `error` が `tool call denied by pre-tool hook:` で始まる結果と、`Stop hook blocked termination:` の `SYSTEM_MESSAGE` を `blocked`、`injected by a <イベント名> hook:` を成功とする。`name` と時間は `null`、理由と本文は出さない。残るのは一部の実行だけなので、「対応している」と示すときに、回数が実行回数ではないことを `AGENTS.md` に書く。
+- **Cline**:
+  - スキル: `skills` ツールの `input.skill`。結果が `Skill "…" not found.` で始まれば失敗とする（`is_error` は付かない）。
+  - サブエージェント: `spawn_agent`（`name` は `null`）と `subagent_<名前>`。`child_id` は、依頼文が子の最初の本文と一致し、候補が 1 つに決まるときだけ入れる。決まらなければ `null`。トークンは結果の `usage` を使える。
+  - **先に、子の重複を直す。** `sessions.db` の `<親>__agent_<uuid>` と `agent_<uuid>.messages.json` が別のセッションとして 2 件になる。ファイルの `sessionId` を正とし、孫の親は `parent_agent_id` から求める（`parent_session_id` は孫でも一番上の親）。
+  - フック: `<hook_context source="…">` の注入しか残らず、止めた記録も無い。「対応していない」とする。`logs/hooks.jsonl` は監査ログなので使わない。
 - Codex の圧縮済みログ（`.jsonl.zst`）は、今と同じ条件で読めるものだけを対象にする。
 
 ## 実行中に判明した変更
 
 - Step 1 の結果で、Codex の写しの除き方と明示的なスキル指定、Copilot の拒否の判定を加えた。
 - Cursor・Cline・Antigravity は、Step 6 で CLI を使って確かめてから実装することにした。
+- Step 6 の結果で、Antigravity と Cline の決定事項を書いた。Cline の子の重複の修正を加えた。
 
 ## ルール更新ポイント
 
