@@ -186,3 +186,63 @@ def _first_script(words: list[str]) -> str | None:
         if not w.startswith("-") and "=" not in w and _SCRIPT.fullmatch(base):
             return base
     return None
+
+
+# ------------------------------------------------------------ skills read as files
+
+_READERS = {"bat", "cat", "gc", "get-content", "head", "less", "more", "nl", "sed", "tail", "type"}
+
+
+def skill_from_path(path: object) -> str | None:
+    """``x`` for ``.../x/SKILL.md``; ``None`` for other files and for names that are not
+    literal (globs, shell variables)."""
+    if not isinstance(path, str):
+        return None
+    parts = path.replace("\\", "/").rsplit("/", 2)
+    if len(parts) < 2 or parts[-1] != "SKILL.md":
+        return None
+    return parts[-2] if _FILE.fullmatch(parts[-2]) and parts[-2].strip(".") else None
+
+
+def skills_read_by(command: str) -> list[str]:
+    """Skills whose ``SKILL.md`` a shell command prints. Searching, listing, comparing and
+    writing the file are not uses."""
+    names: list[str] = []
+    text = re.sub(r"\\(?=[\w.$])", "/", command.replace("\\\n", " "))
+    for line in text.splitlines():
+        if "SKILL.md" not in line:
+            continue
+        lexer = shlex.shlex(line, posix=True, punctuation_chars=";&|()<>")
+        lexer.whitespace_split = True
+        lexer.commenters = ""
+        try:
+            words = list(lexer)
+        except ValueError:  # part of a multi-line string
+            continue
+        segment: list[str] = []
+        for w in [*words, ";"]:
+            if not set(w) <= _SEPARATORS or "<" in w or ">" in w:
+                segment.append(w)
+                continue
+            names += (n for n in _skills_printed(segment) if n not in names)
+            segment = []
+    return names
+
+
+def _skills_printed(words: list[str]) -> list[str]:
+    while words and _ASSIGN.match(words[0]):
+        words = words[1:]
+    if not words or words[0].rsplit("/", 1)[-1].lower() not in _READERS:
+        return []
+    args: list[str] = []
+    skip = False
+    for w in words[1:]:
+        if w and set(w) <= set("<>&"):  # a redirection and its target
+            skip = True
+        elif skip:
+            skip = False
+        else:
+            args.append(w)
+    if words[0].endswith("sed") and any(re.match(r"-\w*i|--in-place", a) for a in args):
+        return []
+    return [n for a in args if (n := skill_from_path(a))]

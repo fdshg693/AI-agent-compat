@@ -195,3 +195,39 @@ def test_cli(fixture_home, capsys):
 
     assert cli.main(["sources", "--tool", "codex", "--json"]) == 0
     assert len(_lines(capsys.readouterr().out)) == 5
+
+
+def test_activities(activities):
+    main, child, lost = (f"00000000-0000-7000-8000-0000000000{x}" for x in ("a1", "b1", "d1"))
+    keys = ("session_id", "name", "trigger", "evidence", "call_id")
+    # Copies in b1 and c1 are skipped; d1 counts because its origin is gone.
+    lost_rows = [
+        (lost, "deploy", "user", "recorded", None),
+        # call_r1 was already counted for the original
+    ]
+    assert activities("codex", "--kind", "skill", keys=keys) == [
+        (main, "deploy", "user", "recorded", None),  # reading it afterwards is the same use
+        (main, "old-shell", "file-read", "inferred", "call_r5"),
+        (main, "review", "file-read", "inferred", "call_r1"),
+        (main, "style", "file-read", "inferred", "call_r1"),
+        (child, "review", "file-read", "inferred", "call_c1"),
+        *lost_rows,
+    ]
+    assert activities("codex", "--kind", "skill", "--session", lost, keys=keys) == [
+        *lost_rows,
+        (lost, "review", "file-read", "inferred", "call_r1"),
+        (lost, "style", "file-read", "inferred", "call_r1"),
+    ]
+
+
+def test_subagents(activities):
+    b1, b2, b3 = (f"00000000-0000-7000-8000-0000000000b{n}" for n in (1, 2, 3))
+    keys = ("call_id", "name", "status", "child_id", "duration_ms")
+    rows = [
+        ("call_p1", None, "ok", b1, None),  # task_name is not a type; first outcome wins
+        ("call_p2", "explorer", None, b2, None),  # interrupted
+        ("call_p3", "nope", "error", None, None),
+        (None, "worker", None, b3, None),  # no call in the parent
+    ]
+    # The fork c1 is neither a child nor a second launch, and b1 did not launch itself.
+    assert activities("codex", "--kind", "subagent", keys=keys) == rows

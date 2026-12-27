@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import pytest
 
 from agent_logs import cli
-from agent_logs.activity import iter_activities, script_name
+from agent_logs.activity import iter_activities, script_name, skills_read_by
 from agent_logs.adapters.base import Adapter
 from agent_logs.model import Activity, Filters, Session
 
@@ -200,3 +200,22 @@ def test_a_failing_session_becomes_a_warning():
     since = Filters(since=datetime(2026, 1, 1, tzinfo=timezone.utc))
     assert [x.session_id for x in iter_activities([a], since, sessions)] == ["good"]
     assert "boom" in a.warnings[0]
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("cat /x/a/SKILL.md /x/b/SKILL.md", ["a", "b"]),
+        ("cd /x && nl -ba 'skills/a/SKILL.md' | sed -n '1,9p'", ["a"]),
+        ("cat a/SKILL.md 2>&1\nhead -5 b/SKILL.md > /tmp/out", ["a", "b"]),
+        ("Get-Content C:\\skills\\win\\SKILL.md", ["win"]),
+        ("cat > a/SKILL.md", []),
+        ("cat notes.md >> a/SKILL.md", []),
+        ("sed -i '' s/x/y/ a/SKILL.md", []),
+        ("rg x a/SKILL.md; ls a/SKILL.md; git diff a/SKILL.md", []),
+        ('cat "$dir/SKILL.md" */SKILL.md SKILL.md ./SKILL.md', []),
+        ("cat 'unbalanced a/SKILL.md", []),
+    ],
+)
+def test_skills_read_by(command, expected):
+    assert skills_read_by(command) == expected
