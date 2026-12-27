@@ -25,7 +25,7 @@ type: Plan Step
 - [ ] ほかの端末でも、入れ済みの `agent_sessions` を `skill-tools hooks update agent_sessions` で更新する必要がある（Step 7）
 - [ ] Cline は、動作中に `ended_at` を消し、再開しても `started_at` を変えない（ソースで確認）。`cline-logs` の「無いか古い」を直す候補（Step 7）
 - [ ] フックの台帳に残る古い記録は消していない。`agent-live --prune` で消せる（Step 7）
-- [ ] **Codex の端末の多くは、停止の対象外になる。** 常駐サーバーが動いていると、端末のスレッドもサーバーの中で動くため。常駐サーバーに対応しないと決めたとき（Step 4）は、この影響が分かっていなかった。対応するには WebSocket の実装が要る（Step 8）
+- [ ] **Codex の端末の多くは、停止と送信の対象外になる。** 常駐サーバーが動いていると、端末のスレッドもサーバーの中で動くため。影響を伝えたうえで、対象外のままと決まった（Step 8 の後のユーザーの回答）
 - [ ] 常駐サーバーと Codex 端末の関係を `codex-logs` か `codex-cli-use` に書く候補（Step 8）
 - [ ] 停止は、VS Code の実際のタブでは `agent-live` から試していない。同じ起動方式のプロセスで確かめ、タブでの見え方は Step 2 の実測による。Step 11 で確かめる（Step 8）
 - [ ] 実験の跡: Claude Code・Codex・Copilot に使い捨てのセッションの履歴が増えた（Step 8）
