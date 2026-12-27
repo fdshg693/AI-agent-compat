@@ -50,6 +50,12 @@ Copilot・Codex・Kilo で `iter_activities` を実装する。Cursor・Cline・
 - Step 1 の結果で、Codex の写しの除き方と明示的なスキル指定、Copilot の拒否の判定を加えた。
 - Cursor・Cline・Antigravity は、Step 6 で CLI を使って確かめてから実装することにした。
 - Step 6 の結果で、Antigravity と Cline の決定事項を書いた。Cline の子の重複の修正を加えた。
+- 一部しか残らない種類（Cursor・Antigravity のフック、Cline の旧タスク形式）を示すため、`activity_gaps` を `base.py` に足し、`activity` が標準エラーに 1 行ずつ出すようにした。`activity.py`・`cli.py` も変わった。
+- Copilot の `preToolUse` は 1 回の実行が複数の呼び出しを見る。ツールが 1 種類に決まらないときは、`trigger` をイベント名だけにする。止めた呼び出しが 1 つなら、それを指す。
+- Cursor は A と B に共通の ID が無いので、呼び出しをツール名と入力の一致で結ぶ。フックのイベント名は残らないので `preToolUse` とし、ほかの実行前のフックと区別しない。
+- Codex の `spawn_agent` に種類が無くても、子の `agent_role` があればそれを `name` にする。明示した後に `SKILL.md` を読んだ分は、同じ利用として数えない。
+
+実機での確認（2026-12-28）: 警告は 0 件。Copilot・Kilo は記録の件数と、Codex の子は rollout の数と一致した。Antigravity はフックの 4 つの形をすべて読めた。Cursor と Cline は対象のログがこの端末に無く（Cursor の IDE に該当する記録が無い、Cline は 0 件）、フィクスチャと、Step 6 で見た記録の形との照合だけで確かめた。
 
 ## ルール更新ポイント
 
@@ -60,7 +66,7 @@ Copilot・Codex・Kilo で `iter_activities` を実装する。Cursor・Cline・
 - [x] Copilot
 - [x] Codex
 - [x] Kilo
-- [ ] Cursor・Cline・Antigravity（記録の無い種類は「対応していない」の表示）
+- [x] Cursor・Cline・Antigravity（記録の無い種類は「対応していない」の表示）
 
 ## 進め方
 

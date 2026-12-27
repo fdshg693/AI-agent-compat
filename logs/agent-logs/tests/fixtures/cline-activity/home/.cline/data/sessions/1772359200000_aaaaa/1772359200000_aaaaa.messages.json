@@ -1,0 +1,217 @@
+{
+ "version": 1,
+ "agent": "lead",
+ "sessionId": "1772359200000_aaaaa",
+ "messages": [
+  {
+   "id": "m1",
+   "role": "user",
+   "ts": 1772359200000,
+   "content": [
+    {
+     "type": "text",
+     "text": "go"
+    }
+   ]
+  },
+  {
+   "id": "a1",
+   "role": "assistant",
+   "ts": 1772359201000,
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "call_1",
+     "name": "skills",
+     "input": {
+      "skill": "review"
+     }
+    }
+   ]
+  },
+  {
+   "id": "r1",
+   "role": "user",
+   "ts": 1772359201500,
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "call_1",
+     "name": "skills",
+     "content": "<command-name>review</command-name>FAKE-SECRET-VALUE"
+    }
+   ]
+  },
+  {
+   "id": "a2",
+   "role": "assistant",
+   "ts": 1772359202000,
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "call_2",
+     "name": "skills",
+     "input": {
+      "skill": "missing"
+     }
+    }
+   ]
+  },
+  {
+   "id": "r2",
+   "role": "user",
+   "ts": 1772359202500,
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "call_2",
+     "name": "skills",
+     "content": "Skill \"missing\" not found."
+    }
+   ]
+  },
+  {
+   "id": "a3",
+   "role": "assistant",
+   "ts": 1772359203000,
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "call_3",
+     "name": "spawn_agent",
+     "input": {
+      "systemPrompt": "FAKE-SECRET-VALUE",
+      "task": "unique task"
+     }
+    }
+   ]
+  },
+  {
+   "id": "r3",
+   "role": "user",
+   "ts": 1772359203500,
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "call_3",
+     "name": "spawn_agent",
+     "content": "{\"text\": \"FAKE-SECRET-VALUE\", \"iterations\": 1, \"finishReason\": \"completed\", \"usage\": {\"inputTokens\": 100, \"outputTokens\": 20}}"
+    }
+   ]
+  },
+  {
+   "id": "a4",
+   "role": "assistant",
+   "ts": 1772359204000,
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "call_4",
+     "name": "subagent_code_reader",
+     "input": {
+      "prompt": "same task"
+     }
+    }
+   ]
+  },
+  {
+   "id": "r4",
+   "role": "user",
+   "ts": 1772359204500,
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "call_4",
+     "name": "subagent_code_reader",
+     "content": "{\"text\": \"FAKE-SECRET-VALUE\", \"iterations\": 1, \"finishReason\": \"completed\", \"usage\": {\"inputTokens\": 100, \"outputTokens\": 20}}"
+    }
+   ]
+  },
+  {
+   "id": "a5",
+   "role": "assistant",
+   "ts": 1772359205000,
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "call_5",
+     "name": "subagent_code_reader",
+     "input": {
+      "prompt": "same task"
+     }
+    }
+   ]
+  },
+  {
+   "id": "r5",
+   "role": "user",
+   "ts": 1772359205500,
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "call_5",
+     "name": "subagent_code_reader",
+     "content": "{\"text\": \"FAKE-SECRET-VALUE\", \"iterations\": 1, \"finishReason\": \"error\", \"usage\": {\"inputTokens\": 100, \"outputTokens\": 20}}"
+    }
+   ]
+  },
+  {
+   "id": "a6",
+   "role": "assistant",
+   "ts": 1772359206000,
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "call_6",
+     "name": "spawn_agent",
+     "input": {
+      "task": "refused"
+     }
+    }
+   ]
+  },
+  {
+   "id": "r6",
+   "role": "user",
+   "ts": 1772359206500,
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "call_6",
+     "name": "spawn_agent",
+     "content": "spawn_agent requires approval in a TTY session",
+     "is_error": true
+    }
+   ]
+  },
+  {
+   "id": "a7",
+   "role": "assistant",
+   "ts": 1772359207000,
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "call_7",
+     "name": "spawn_agent",
+     "input": {
+      "task": "broken"
+     }
+    }
+   ]
+  },
+  {
+   "id": "r7",
+   "role": "user",
+   "ts": 1772359207500,
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "call_7",
+     "name": "spawn_agent",
+     "content": "boom FAKE-SECRET-VALUE",
+     "is_error": true
+    }
+   ]
+  }
+ ]
+}

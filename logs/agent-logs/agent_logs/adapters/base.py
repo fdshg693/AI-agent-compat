@@ -11,7 +11,8 @@ Each adapter reads one tool's local logs read-only and yields normalized objects
   returned by ``iter_sessions``. Tokens on events are counted once per model response.
 - ``iter_activities(session)``: ``Activity`` objects (any order), one per use of a skill,
   subagent or hook. ``activity_kinds`` declares the kinds it can report; a kind left out
-  means "not supported", which is not the same as no uses. Set ``Activity.key`` to
+  means "not supported", which is not the same as no uses. A kind the tool records only in
+  part is declared too, with the missing part in ``activity_gaps``. Set ``Activity.key`` to
   something a forked copy shares with its original. Never keep hook output or input.
 
 Rules: never open credential files, never write, never follow links, keep going on
@@ -64,6 +65,8 @@ class Adapter:
     name: str = ""
     env_var: str = ""  # AGENT_LOGS_<TOOL>_DIR
     activity_kinds: tuple[str, ...] = ()  # kinds iter_activities can report
+    # kind -> what is missing, for a kind that can be read only in part (shown to the user)
+    activity_gaps: dict[str, str] = {}
 
     def __init__(self) -> None:
         self.warnings: list[str] = []

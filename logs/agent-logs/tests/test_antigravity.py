@@ -114,3 +114,25 @@ def test_cli(fixture_home, capsys):
     assert cli.main(["sources", "--tool", "antigravity", "--json"]) == 0
     out = capsys.readouterr().out
     assert len(_lines(out)) == 9 and not any(x in out for x in SECRETS)
+
+
+def test_activities(activities):
+    keys = ("name", "trigger", "evidence", "status")
+    assert activities("antigravity", "--kind", "skill", keys=keys) == [
+        ("deploy", "user", "recorded", "ok"),  # reading it afterwards is the same use
+        ("review", "file-read", "inferred", None),
+    ]
+    # DONE only says that the child was launched.
+    assert activities("antigravity", "--kind", "subagent", keys=("name", "status", "child_id")) == [
+        ("a", None, "child-2"),
+        ("b", None, "child-3"),
+        ("nope", "error", None),
+        ("research", None, "child-1"),
+    ]
+    # A permission refusal and text quoted by a tool or another agent are not hooks.
+    assert activities("antigravity", "--kind", "hook", keys=("trigger", "status", "name")) == [
+        ("PreInvocation", "ok", None),
+        ("PreToolUse:run_command", "blocked", None),
+        ("SessionStart", "ok", None),
+        ("Stop", "blocked", None),
+    ]

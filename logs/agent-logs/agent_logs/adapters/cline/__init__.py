@@ -8,7 +8,9 @@ Spec: skills/plugins/ai-tools-knowledge/skills/cline-logs/SKILL.md
   ``<sid>.messages.json`` (conversation). The JSON files are canonical; the index
   ``<data>/db/sessions.db`` only adds parent/subagent links and rows whose directory is
   gone. ``Session.source`` is the recorded ``source`` (cli / vscode / ...), default ``sdk``.
-  Extra ``*.messages.json`` in a session dir become ``source="subagent"`` sessions.
+  Extra ``*.messages.json`` in a session dir become ``source="subagent"`` sessions, joined to
+  their index row by the ``sessionId`` in the file. The row's ``parent_session_id`` is the
+  top session even for a grandchild, so the parent comes from ``parent_agent_id``.
 - B. Legacy task format: ``<editor>/User/globalStorage/saoudrizwan.claude-dev/`` under
   ``appdata()`` (``state/taskHistory.json`` + ``tasks/<id>/``) -> ``source="vscode-legacy"``
   (``cursor-legacy`` etc. for forks), and ``<data>/tasks/`` (old CLI / JetBrains) ->
@@ -20,6 +22,10 @@ Spec: skills/plugins/ai-tools-knowledge/skills/cline-logs/SKILL.md
   the larger of ``metadata.usage`` and that sum (``metadata.usage`` was observed to cover
   only the last run of a resumed session). B puts each ``api_req_started`` /
   ``deleted_api_reqs`` on a ``usage`` event; the session total prefers ``taskHistory``.
+- Activities: SDK sessions only (B was not checked). A result does not name the child, so
+  ``child_id`` is set only when exactly one child starts with the prompt of exactly one call.
+  Hooks leave no usable record: a cancelled run does not say that a hook stopped it, and
+  ``logs/hooks.jsonl`` is an audit log that is written without any hook.
 - Never opened: ``<data>/secrets.json``, ``<data>/settings/`` (providers.json),
   ``globalState.json``; the data root is never scanned as a whole.
 """
@@ -33,8 +39,14 @@ from pathlib import Path
 from agent_logs.adapters.base import Adapter
 from agent_logs.adapters.cline.common import load_json
 from agent_logs.adapters.cline.legacy import LegacyReader, read_history
-from agent_logs.adapters.cline.sdk import SdkReader, legacy_ids, row_metadata
-from agent_logs.model import Event, Filters, Session, SourceInfo
+from agent_logs.adapters.cline.sdk import (
+    SdkReader,
+    first_prompt,
+    legacy_ids,
+    parent_of,
+    row_metadata,
+)
+from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import home, is_link_like, list_dir, mtime
 from agent_logs.readers import read_json
 
@@ -42,11 +54,16 @@ from agent_logs.readers import read_json
 class ClineAdapter(Adapter):
     name = "cline"
     env_var = "AGENT_LOGS_CLINE_DIR"
+    activity_kinds = ("skill", "subagent")
+    activity_gaps = dict.fromkeys(
+        activity_kinds, "sessions in the older VS Code task format are not supported"
+    )
 
     def __init__(self) -> None:
         super().__init__()
         self._sdk = SdkReader(self.name, self.warn)
         self._legacy = LegacyReader(self.name, self.warn)
+        self._rows: dict[str, dict] | None = None
 
     def root(self) -> Path:
         env = os.environ.get(self.env_var)
@@ -105,14 +122,19 @@ class ClineAdapter(Adapter):
     # ------------------------------------------------------------ sessions
 
     def iter_sessions(self, filters: Filters) -> Iterator[Session]:
-        db = self.root() / "db" / "sessions.db"
-        rows = self._sdk.index_rows(db) if db.is_file() else {}
+        rows = self._index()
         # Both sets are filled by the SDK passes and must be complete before the legacy pass.
         seen: set[str] = set()
         legacy_refs: set[str] = set()
         yield from self._sdk_dir_sessions(filters, rows, seen, legacy_refs)
         yield from self._index_only_sessions(rows, seen, legacy_refs)
         yield from self._legacy_sessions(filters, seen, legacy_refs)
+
+    def _index(self) -> dict[str, dict]:
+        if self._rows is None:
+            db = self.root() / "db" / "sessions.db"
+            self._rows = self._sdk.index_rows(db) if db.is_file() else {}
+        return self._rows
 
     def _sdk_dir_sessions(
         self, filters: Filters, rows: dict[str, dict], seen: set[str], legacy_refs: set[str]
@@ -126,6 +148,8 @@ class ClineAdapter(Adapter):
                 meta = None
             # before the ``since`` check: a skipped session still hides its legacy copy
             seen.add(sid)
+            extras = _extra_files(d, msgs_path.name)
+            seen.update(f"{sid}__{_stem(p)}" for p in extras)
             md = meta.get("metadata") if meta else None
             legacy_refs |= legacy_ids(md if isinstance(md, dict) else {})
             if _older(filters, msgs_path, meta_path):
@@ -136,16 +160,17 @@ class ClineAdapter(Adapter):
             s = self._sdk.session(sid, meta, rows.get(sid), meta_path, msgs_path)
             if s:
                 yield s
-            yield from self._extra_sessions(d, sid, msgs_path.name)
+            yield from self._extra_sessions(extras, sid, rows, seen)
 
-    def _extra_sessions(self, d: Path, parent: str, main_name: str) -> Iterator[Session]:
-        """Other ``*.messages.json`` in a session dir (subagents)."""
-        suffix = ".messages.json"
-        for p in list_dir(d):
-            if not p.name.endswith(suffix) or p.name == main_name or not p.is_file():
-                continue
-            sid = p.name[: -len(suffix)]
-            s = self._sdk.session(sid, None, None, p, p, parent=parent, source="subagent")
+    def _extra_sessions(
+        self, files: list[Path], top: str, rows: dict[str, dict], seen: set[str]
+    ) -> Iterator[Session]:
+        for p in files:
+            sid = child_session_id(p)
+            seen.add(sid)
+            row = rows.get(sid)
+            parent = parent_of(row, rows) or top
+            s = self._sdk.session(sid, None, row, p, p, parent=parent, source="subagent")
             if s:
                 yield s
 
@@ -163,6 +188,7 @@ class ClineAdapter(Adapter):
                 mp = None
             s = self._sdk.session(sid, None, row, None, mp)
             if s:
+                s.parent_id = parent_of(row, rows)
                 yield s
 
     def _legacy_sessions(
@@ -203,6 +229,48 @@ class ClineAdapter(Adapter):
             data = load_json(Path(path), self.warn)
             if isinstance(data, list):
                 yield from self._legacy.events(data, session.id)
+
+    # ------------------------------------------------------------ activities
+
+    def iter_activities(self, session: Session) -> Iterator[Activity]:
+        ref = session.ref
+        if not isinstance(ref, tuple) or ref[0] != "sdk" or ref[1] is None:
+            return
+        path = Path(ref[1])
+        data = load_json(path, self.warn) if path.is_file() else None
+        if data is None:
+            return
+        rows = self._index()
+        prompts: dict[str, str | None] = {}  # child session id -> its first prompt
+        for p in _extra_files(path.parent, path.name):
+            sid = child_session_id(p)
+            row = rows.get(sid)
+            if sid != session.id and (row is None or parent_of(row, rows) == session.id):
+                prompts[sid] = first_prompt(read_json(p))
+        yield from self._sdk.activities(data, session.id, prompts)
+
+
+def _stem(path: Path) -> str:
+    return path.name[: -len(".messages.json")]
+
+
+def _extra_files(d: Path, main_name: str) -> list[Path]:
+    """``*.messages.json`` of the subagents in a session dir."""
+    return [
+        p
+        for p in list_dir(d)
+        if p.name.endswith(".messages.json")
+        and p.name != main_name
+        and p.name != f"{d.name}.messages.json"
+        and p.is_file()
+    ]
+
+
+def child_session_id(path: Path) -> str:
+    data = read_json(path)
+    sid = data.get("sessionId") if isinstance(data, dict) else None
+    # Not the id of the session the directory belongs to.
+    return sid if isinstance(sid, str) and sid and sid != path.parent.name else _stem(path)
 
 
 def _older(filters: Filters, path: Path, fallback: Path) -> bool:

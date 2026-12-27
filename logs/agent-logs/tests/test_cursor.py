@@ -135,3 +135,28 @@ def test_cli_end_to_end(fixture_home, capsys):
     assert cli.main(["stats", "--tool", "cursor", "--by", "tool-name", "--json"]) == 0
     st = json.loads(capsys.readouterr().out)
     assert {r["key"] for r in st["rows"]} >= {"cursor:Read", "cursor:Task", "cursor:Shell"}
+
+
+def test_activities(activities):
+    cli_id = "c1c1c1c1-0000-4000-8000-0000000000a1"
+    keys = ("name", "trigger", "evidence", "status")
+    assert activities("cursor", "--kind", "skill", keys=keys) == [
+        ("deploy", "user", "recorded", "ok"),
+        ("review", "file-read", "inferred", None),
+    ]
+    keys = ("name", "status", "child_id", "duration_ms", "call_id")
+    assert activities("cursor", "--kind", "subagent", keys=keys) == [
+        ("explore", "ok", "child-1", 1500, "call_04"),
+        ("explore", "ok", "child-2", 2500, "call_05"),  # same input: matched in order
+        ("explore", None, None, None, None),  # IDE: no store.db
+        ("nope", "error", None, None, "call_07"),
+        ("shell", None, "child-3", None, "call_06"),  # background: only launched
+    ]
+    rows = activities("cursor", "--kind", "hook")
+    assert {r["session_id"] for r in rows} == {cli_id} and all(r["ts"] for r in rows)
+    keys = ("trigger", "status", "evidence", "call_id")
+    assert activities("cursor", "--kind", "hook", keys=keys) == [
+        ("preToolUse:Shell", "blocked", "inferred", "call_09"),  # no fixed text
+        ("preToolUse:Shell", "blocked", "recorded", "call_08"),
+        ("sessionStart", "ok", "recorded", None),
+    ]

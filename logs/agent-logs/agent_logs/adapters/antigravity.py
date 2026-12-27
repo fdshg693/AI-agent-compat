@@ -19,6 +19,11 @@ Spec: skills/plugins/ai-tools-knowledge/skills/antigravity-logs/SKILL.md (+ form
   ``PLANNER_RESPONSE`` step, put on the first event emitted for that step. No cost.
 - Tool results carry no name / id: they are paired in order with the calls of the
   preceding ``PLANNER_RESPONSE``; ``call_id`` is synthesized as ``<step_index>.<n>``.
+- Activities come from the transcript only. Skills: the ``<SKILL>`` block of a slash command,
+  or reading ``SKILL.md`` (``inferred``, once per skill and session). Subagents:
+  ``invoke_subagent``, whose result only says that the child was launched, so there is no
+  duration. Hooks: only denials, blocked stops and injected messages leave a trace, and
+  none names the script. Reasons and injected text are not kept.
 - ``daemon/`` (``csrfToken``), ``installation_id``, ``log/``, ``presence/`` are never opened;
   secret-looking keys are dropped from ``Event.raw``.
 """
@@ -33,8 +38,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from agent_logs.activity import skill_from_path
 from agent_logs.adapters.base import Adapter
-from agent_logs.model import Event, Filters, Session, SourceInfo
+from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import home, list_dir, mtime, normalize_path, tool_root
 from agent_logs.readers import dumps_compact, iter_jsonl, open_sqlite, text_of
 from agent_logs.timeutil import parse_ts
@@ -60,6 +66,12 @@ _SYSTEM_TYPES = {
     "ERROR_MESSAGE",
 }
 _SUMMARY_TYPES = {"CHECKPOINT", "CONVERSATION_HISTORY"}
+_SKILL_TAG = re.compile(r"<SKILL>\s*The user has explicitly invoked the \(([^()\n]+)\) skill")
+_WRAPPER = re.compile(r"\AThe following is a <SYSTEM_MESSAGE>.*?\n<SYSTEM_MESSAGE>\s*", re.S)
+_INJECTED = re.compile(r"message was injected by an? ([\w-]+) hook:")
+_STOP_BLOCKED = "Stop hook blocked termination:"
+_HOOK_DENIAL = "tool call denied by pre-tool hook"
+_CHILD_ID = re.compile(r'"conversationId":\s*"([^"]+)"')
 _TITLE_RE = re.compile(r'title:\s*"((?:[^"\\]|\\.)*)"')
 
 
@@ -90,6 +102,10 @@ class _Conv:
 class AntigravityAdapter(Adapter):
     name = "antigravity"
     env_var = "AGENT_LOGS_ANTIGRAVITY_DIR"
+    activity_kinds = ("skill", "subagent", "hook")
+    activity_gaps = {
+        "hook": "only denials, blocked stops and injected messages are recorded, not every run"
+    }
 
     def base(self) -> Path:
         return tool_root(self.name, home() / ".gemini")
@@ -360,8 +376,107 @@ class AntigravityAdapter(Adapter):
             e.tokens_in, e.tokens_out, e.tokens_cache_read = tin, tout, tcache
         yield from events
 
+    # ------------------------------------------------------------ activities
+
+    def iter_activities(self, session: Session) -> Iterator[Activity]:
+        if not isinstance(session.ref, Path):
+            return
+        launches: dict[str, list[Activity]] = {}
+        explicit: list[Activity] = []
+        read: dict[str, Activity] = {}
+        hooks: list[Activity] = []
+
+        def new(kind: str, ev: Event, **values) -> Activity:
+            return Activity(session_id=session.id, tool=self.name, kind=kind, ts=ev.ts, **values)
+
+        for ev in self._walk(session.ref, session.id):
+            if ev.kind == "message" and ev.role == "user":
+                for name in _SKILL_TAG.findall(ev.text or ""):
+                    explicit.append(new("skill", ev, name=name, trigger="user", status="ok"))
+            elif ev.kind == "tool_call" and ev.tool_name in ("read_file", "invoke_subagent"):
+                args = _json_dict(ev.text)
+                if ev.tool_name == "read_file":
+                    name = skill_from_path(args.get("Path"))
+                    if name and name not in read:
+                        read[name] = new(
+                            "skill",
+                            ev,
+                            name=name,
+                            trigger="file-read",
+                            call_id=ev.call_id,
+                            evidence="inferred",
+                        )
+                    continue
+                several = args.get("Subagents")
+                several = several if isinstance(several, list) and several else [args]
+                launches[ev.call_id or f"?{len(launches)}"] = [
+                    new(
+                        "subagent",
+                        ev,
+                        name=(a.get("TypeName") if isinstance(a, dict) else None) or None,
+                        trigger="model",
+                        call_id=ev.call_id,
+                    )
+                    for a in several
+                ]
+            elif ev.kind == "tool_result":
+                error = text_of(ev.raw.get("error")) or ""
+                denied = error.startswith(_HOOK_DENIAL)
+                if denied:
+                    hooks.append(
+                        new(
+                            "hook",
+                            ev,
+                            trigger=f"PreToolUse:{ev.tool_name}",
+                            status="blocked",
+                            call_id=ev.call_id,
+                        )
+                    )
+                acts = launches.get(ev.call_id or "", [])
+                children = _CHILD_ID.findall(ev.text or "") if acts else []
+                for i, act in enumerate(acts):
+                    if denied:
+                        act.status = "blocked"
+                    elif ev.raw.get("status") == "ERROR":
+                        refused = error.startswith("permission check failed for")
+                        act.status = None if refused else "error"
+                    elif len(children) == len(acts):
+                        act.child_id = children[i]
+            elif ev.kind == "system" and ev.raw.get("type") == "SYSTEM_MESSAGE":
+                found = _system_hook(ev.text or "")
+                if found:
+                    hooks.append(new("hook", ev, trigger=found[0], status=found[1]))
+        yield from explicit
+        named = {a.name for a in explicit}
+        yield from (a for name, a in read.items() if name not in named)
+        for acts in launches.values():
+            yield from acts
+        yield from hooks
+
 
 # ---------------------------------------------------------------- helpers
+
+
+def _system_hook(text: str) -> tuple[str, str] | None:
+    """``(event, status)`` when a system message was written for a hook."""
+    head = _WRAPPER.sub("", text)[:300]
+    # Messages from other agents can quote anything.
+    if re.match(r"\[Message\](?![^\n]*\bsender=system\b)", head):
+        return None
+    if _STOP_BLOCKED in head:
+        return "Stop", "blocked"
+    m = _INJECTED.search(head)
+    if not m:
+        return None
+    return "".join(p[:1].upper() + p[1:] for p in m.group(1).split("-")), "ok"
+
+
+def _json_dict(text: str | None) -> dict[str, Any]:
+    try:
+        value = json.loads(text or "")
+    except json.JSONDecodeError:
+        return {}
+    return value if isinstance(value, dict) else {}
 
 
 def _key(dt: datetime | None) -> float:

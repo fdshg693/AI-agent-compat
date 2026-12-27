@@ -17,7 +17,7 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 
 from agent_logs import __version__
-from agent_logs.activity import iter_activities, supporting, unsupported_note
+from agent_logs.activity import gap_notes, iter_activities, supporting, unsupported_note
 from agent_logs.adapters import TOOL_NAMES, load_many
 from agent_logs.adapters.base import Adapter
 from agent_logs.model import ACTIVITY_KINDS, ACTIVITY_STATUSES, KINDS, ROLES, Filters
@@ -348,6 +348,8 @@ def cmd_activity(args, adapters, f: Filters) -> int:
         sessions = filter_sessions(iter([found[1]]), f)
     note = unsupported_note(adapters, args.kind)
     if note:
+        print(f"note: {note}", file=sys.stderr)
+    for note in gap_notes(adapters, args.kind):
         print(f"note: {note}", file=sys.stderr)
     readable = supporting(adapters, args.kind)
     rows = []

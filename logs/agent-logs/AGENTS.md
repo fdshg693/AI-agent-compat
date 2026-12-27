@@ -4,20 +4,20 @@ Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマン
 
 ### どこに何があるか
 
-| パス                              | 中身                                                                                                                                   |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent_logs/model.py`             | 正規化スキーマ（`Session`・`Event`・`Activity`・`SourceInfo`・`Filters`）                                                              |
-| `agent_logs/adapters/base.py`     | アダプタの契約（`detect()`・`iter_sessions(filters)`・`iter_events(session)`・`iter_activities(session)`）                             |
-| `agent_logs/adapters/<tool>.py`   | ツールごとの読み取り。docstring に正本の知識スキルと、トークンの数え方などの判断を書く                                                 |
-| `agent_logs/adapters/<tool>/`     | 保存形式が複数あるツールのパッケージ（例: `cline/`）。アダプタと docstring は `__init__.py`、読み取りは形式ごとのモジュール            |
-| `agent_logs/adapters/__init__.py` | アダプタの登録簿                                                                                                                       |
-| `agent_logs/paths.py`             | ルートの解決（`AGENT_LOGS_HOME` ほか）、パス正規化、Junction を辿らない走査                                                            |
-| `agent_logs/readers.py`           | JSONL のストリーム読み、JSON、読み取り専用の SQLite                                                                                    |
-| `agent_logs/timeutil.py`          | 時刻の正規化（ISO・epoch・protobuf・Cursor の `<timestamp>` タグ）                                                                     |
-| `agent_logs/query.py`・`stats.py` | フィルタ・検索・集計（アダプタを横断）                                                                                                 |
-| `agent_logs/activity.py`          | スキル・サブエージェント・フックの利用（`Activity`）の横断と、写しの除去。フックのコマンドからスクリプト名だけを取り出す `script_name` |
-| `agent_logs/cli.py`               | サブコマンドと出力                                                                                                                     |
-| `tests/fixtures/<tool>/`          | 架空のログ。`home/` が `~`、`appdata/` が `%APPDATA%` に当たる。SQLite は `<name>.db.sql` で置く                                       |
+| パス                              | 中身                                                                                                                                                                                     |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent_logs/model.py`             | 正規化スキーマ（`Session`・`Event`・`Activity`・`SourceInfo`・`Filters`）                                                                                                                |
+| `agent_logs/adapters/base.py`     | アダプタの契約（`detect()`・`iter_sessions(filters)`・`iter_events(session)`・`iter_activities(session)`）                                                                               |
+| `agent_logs/adapters/<tool>.py`   | ツールごとの読み取り。docstring に正本の知識スキルと、トークンの数え方などの判断を書く                                                                                                   |
+| `agent_logs/adapters/<tool>/`     | 保存形式が複数あるツールのパッケージ（例: `cline/`）。アダプタと docstring は `__init__.py`、読み取りは形式ごとのモジュール                                                              |
+| `agent_logs/adapters/__init__.py` | アダプタの登録簿                                                                                                                                                                         |
+| `agent_logs/paths.py`             | ルートの解決（`AGENT_LOGS_HOME` ほか）、パス正規化、Junction を辿らない走査                                                                                                              |
+| `agent_logs/readers.py`           | JSONL のストリーム読み、JSON、読み取り専用の SQLite                                                                                                                                      |
+| `agent_logs/timeutil.py`          | 時刻の正規化（ISO・epoch・protobuf・Cursor の `<timestamp>` タグ）                                                                                                                       |
+| `agent_logs/query.py`・`stats.py` | フィルタ・検索・集計（アダプタを横断）                                                                                                                                                   |
+| `agent_logs/activity.py`          | スキル・サブエージェント・フックの利用（`Activity`）の横断と、写しの除去。フックのコマンドからスクリプト名だけを取り出す `script_name`、`SKILL.md` の読み取りを見分ける `skills_read_by` |
+| `agent_logs/cli.py`               | サブコマンドと出力                                                                                                                                                                       |
+| `tests/fixtures/<tool>/`          | 架空のログ。`home/` が `~`、`appdata/` が `%APPDATA%` に当たる。SQLite は `<name>.db.sql` で置く                                                                                         |
 
 ### 守ること
 
@@ -26,8 +26,9 @@ Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマン
 - **認証情報を開かない。** 各アダプタの docstring に読まないファイル・表・フィールドを書き、テストで確かめる。
 - **`iter_activities` は、1 回の利用を 1 件の `Activity` に組み立てて返す。** 複数の記録に分かれた利用を、集計する側に組み立て直させない。`Event` と `export` の出力は変えない。
   - 読める種類を `activity_kinds` で宣言する。宣言しない種類は「対応していない」と表示され、0 件とは区別される。形を確かめていない種類は宣言しない。
+  - 一部しか記録に残らない種類は、宣言したうえで `activity_gaps` に足りない範囲を書く（`activity` が標準エラーに出す）。Cursor と Antigravity のフックは、止めた・文脈を足した実行だけが残るので、件数は実行回数ではない。Cursor の IDE のセッションでは、フックは対応していない。
   - fork で写された記録と元の記録で、`key` を同じ値にする。
-  - 推定で数えたものは `evidence="inferred"` にする。
+  - 推定で数えたものは `evidence="inferred"` にする。`SKILL.md` を読んだことからの推定は、同じセッションの同じスキルを 1 回とし、名前とコマンドの判定は `activity.py` の `skill_from_path`・`skills_read_by` を使う。
 - **フックの本文を `Activity` に入れない。** 標準出力・標準エラー・入力・止めた理由・コマンドラインは持たず、`name` には `script_name` の結果だけを入れる（取り出せなければ `None`）。偽の秘密の値を入れたフィクスチャで、出力に出ないことを確かめる。
 - **フィクスチャに実ログを入れない。** 値はすべて架空（ユーザー名は `alice` など）。このサブモジュールは公開リポジトリ。実データで分かったことは構造だけを知識スキルに書く。
 - SQLite のバイナリをコミットしない。`<name>.db.sql` を置けば `tests/conftest.py` がテスト時に `<name>.db` を作る。
@@ -39,11 +40,11 @@ Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマン
 
 ### アダプタを足す・直す手順
 
-1. 知識スキル（`skills/plugins/ai-tools-knowledge/skills/<tool>-logs/`、Claude Code は `cc-knowledge/skills/claude-logs-investigate/`）に所在・形式・秘密情報・トークンの数え方を書く（`skills` サブモジュールでコミット）。
-2. `agent_logs/adapters/<tool>.py`（保存形式が複数あるなら `adapters/<tool>/` のパッケージ）を書き、`adapters/__init__.py` に登録する。
-3. `tests/fixtures/<tool>/` に架空のフィクスチャを作る（秘密情報が出ないことを確かめるための偽の値も入れる）。
+1. 知識スキル（`skills/plugins/ai-tools-knowledge/skills/<tool>-logs/`、Claude Code は `cc-knowledge/skills/claude-logs-investigate/`）に所在・形式・秘密情報・トークンの数え方と、スキル・サブエージェント・フックがどう記録されるか（されないか）を書く（`skills` サブモジュールでコミット）。
+2. `agent_logs/adapters/<tool>.py`（保存形式が複数あるなら `adapters/<tool>/` のパッケージ）を書き、`adapters/__init__.py` に登録する。確かめた種類の利用を `iter_activities` で返し、`activity_kinds` に宣言する。
+3. `tests/fixtures/<tool>/` に架空のフィクスチャを作る（秘密情報が出ないことを確かめるための偽の値も入れる）。利用の記録は `tests/fixtures/<tool>-activity/` に分け、`activities` フィクスチャで読む。
 4. `tests/test_<tool>.py` を書き、`just --justfile agent-compat/logs/agent-logs/justfile test`。
-5. 実機で `agent-logs sources --tool <tool>`・`sessions`・`stats` を流し、件数・警告・所要時間を確かめる（本文を記録・共有しない）。
+5. 実機で `agent-logs sources --tool <tool>`・`sessions`・`stats`・`activity` を流し、件数・警告・所要時間を確かめる（本文を記録・共有しない）。
 6. README の「対象の場所と上書き」を更新する。
 
 ### コマンド

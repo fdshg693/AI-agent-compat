@@ -172,16 +172,21 @@ def test_filters_and_limit(fixture_home, capsys):
 
 def test_unsupported_is_not_zero(fixture_home, capsys):
     fixture_home("claude-activity")
-    _, err = _run(capsys, "--tool", "claude,cursor", "--kind", "hook")
-    assert err.count("\n") == 1 and "cursor (hook)" in err and "claude" not in err
+    _, err = _run(capsys, "--tool", "claude,codex", "--kind", "hook")
+    assert err.count("\n") == 1 and "codex (hook)" in err and "claude" not in err
     _, err = _run(capsys, "--tool", "claude")
     assert err == ""
-    assert cli.main(["sources", "--tool", "claude,cursor", "--json"]) == 0
+    # A kind that is recorded only in part says so.
+    _, err = _run(capsys, "--tool", "cursor", "--kind", "hook")
+    assert err.count("\n") == 1 and "cursor hook:" in err and "not every run" in err
+    _, err = _run(capsys, "--tool", "cursor", "--kind", "skill")
+    assert err == ""
+    assert cli.main(["sources", "--tool", "claude,codex", "--json"]) == 0
     kinds = {
         r["tool"]: r["activity_kinds"]
         for r in map(json.loads, capsys.readouterr().out.splitlines())
     }
-    assert kinds == {"claude": ["skill", "subagent", "hook"], "cursor": []}
+    assert kinds == {"claude": ["skill", "subagent", "hook"], "codex": ["skill", "subagent"]}
 
 
 def test_a_failing_session_becomes_a_warning():
