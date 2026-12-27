@@ -45,6 +45,8 @@ agent-hook-kit run protect_generated --agent codex --write generated/a.py   # �
 - `skill-tools hooks install --source local --repo <このリポジトリ> --agent claude,codex protect_generated`（[skill-tools](https://github.com/fdshg693/AI-tools/tree/main/skill-tools) が要る。`init` が書く `registry/repo-hooks.yaml` からカタログを探す）
 - `agent-hook-kit snippet protect_generated --agent claude` が出す JSON を、設定ファイルへ手で貼る（コピーするファイルは標準エラーに出る）。このコマンドは何も書き換えない
 
+自分のリポジトリだけで使うフックは、コピーせずに `generated/` の中のファイルを直接登録できる。`agent-hook-kit snippet protect_generated --agent claude --in-place` が、git リポジトリの直下から見たパスで JSON を出す。コピーし忘れによるずれが無くなる。`seed_files` のあるフックと Kilo Code では使えない（決まった場所に置かないと動かないため）。
+
 ## 書き方
 
 ```python
@@ -293,7 +295,7 @@ agents:
 
 - ビルドがフックのモジュールを import するので、トップレベルで import するライブラリは、ビルドする環境にも入れる。関数の中で import すれば要らない。
 - Kilo Code では使えない。プラグインは `python3` で起動する。
-- 登録は `skill-tools` で行う。`agent-hook-kit snippet` は `runner: python` だけに対応する。
+- `uv-project` は、git リポジトリの直下を uv プロジェクトとして起動する。
 
 ### `agent-hook-kit.toml`
 

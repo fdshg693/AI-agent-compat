@@ -10,8 +10,9 @@ import sys
 import tempfile
 import typing
 from pathlib import Path
+from typing import Any
 
-from .registration import KILO_PLUGINS, REGISTRATION, document
+from .registration import KILO_PLUGINS, REGISTRATION, UNQUOTABLE, document
 
 if typing.TYPE_CHECKING:
     from .build.builder import Build
@@ -211,23 +212,67 @@ def _run(args: argparse.Namespace) -> int:
 # --- snippet ---
 
 
+def _repository(project: Project) -> Path:
+    """The top of the git repository, where agents look for their files."""
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(project.root), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+    except OSError as exc:
+        raise _UsageError(f"cannot run git: {exc}") from exc
+    if done.returncode != 0:
+        raise _UsageError(f"{project.root} is not in a git repository")
+    return Path(done.stdout.rstrip("\n")).resolve()
+
+
+def _generated(project: Project, repository: Path) -> str:
+    """The generated folder, from the top of the repository."""
+    folder = project.generated_root.resolve()
+    if not folder.is_relative_to(repository):
+        raise _UsageError(f"{folder} is not in the repository {repository}")
+    return folder.relative_to(repository).as_posix()
+
+
+def _in_place(project: Project, args: argparse.Namespace, record: dict[str, Any]) -> str:
+    """The built file itself, from the top of the repository."""
+    if args.agent == "kilo":
+        raise _UsageError(f"Kilo only loads plugins from {KILO_PLUGINS}/; leave out --in-place")
+    if record["seedFiles"]:
+        raise _UsageError(
+            f"{args.hook} has seed_files, which must be copied next to it; leave out --in-place"
+        )
+    path = f"{_generated(project, _repository(project))}/{record['files'][0]['path']}"
+    if UNQUOTABLE & set(path):
+        raise _UsageError(f"a command cannot name this path in every shell: {path}")
+    return path
+
+
 def _snippet(args: argparse.Namespace) -> int:
     from .build import build_one
 
-    result = build_one(_load(args), args.hook, args.agent)
+    project = _load(args)
+    result = build_one(project, args.hook, args.agent)
     _warn(result.warnings)
     record = result.records[args.hook, args.agent]
     copied = ", ".join(item["path"] for item in (*record["files"], *record["seedFiles"]))
-    if args.agent == "kilo":
+    if args.in_place:
+        path = _in_place(project, args, record)
+        first = f"Run agent-hook-kit build, commit {path}"
+    elif args.agent == "kilo":
         print(f"Copy {copied} to {KILO_PLUGINS}/. Kilo needs no registration.", file=sys.stderr)
         return 0
-    if record["runner"] != "python":
-        raise _UsageError(f"snippet only covers runner python, not {record['runner']}")
-    directory, settings = REGISTRATION[args.agent]
-    path = f"{directory}/{record['main']}"
-    registered = document(args.agent, args.hook, path, record["registrations"], record["onError"])
+    else:
+        directory = REGISTRATION[args.agent][0]
+        path = f"{directory}/{record['main']}"
+        first = f"Copy {copied} to {directory}/"
+    registered = document(
+        args.agent, args.hook, path, record["registrations"], record["onError"], record["runner"]
+    )
     print(json.dumps(registered, ensure_ascii=False, indent=2))
-    print(f"Copy {copied} to {directory}/ and merge this into {settings}.", file=sys.stderr)
+    print(f"{first} and merge this into {REGISTRATION[args.agent][1]}.", file=sys.stderr)
     return 0
 
 
@@ -282,6 +327,11 @@ def _parser() -> argparse.ArgumentParser:
 
     snippet = commands.add_parser(
         "snippet", parents=[one], help="print the registration JSON; writes nothing"
+    )
+    snippet.add_argument(
+        "--in-place",
+        action="store_true",
+        help="register the file in the generated folder instead of a copy of it",
     )
     snippet.set_defaults(run=_snippet)
     return parser

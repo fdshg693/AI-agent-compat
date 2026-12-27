@@ -117,11 +117,13 @@ def never_blocks(project: Path) -> None:
     path.write_text(text.replace(', on_error="deny"', ""), encoding="utf-8")
 
 
-def every_agent(project: Path) -> None:
+def every_agent(project: Path, runner: str = "python") -> None:
     path = project / "agent_hooks/hooks/protect_generated/hook.yaml"
     text = path.read_text(encoding="utf-8").split("agents:")[0]
     agents = ("claude", "codex", "cursor", "antigravity", "copilot", "kilo")
-    path.write_text(text + "agents:\n" + "".join(f"  {a}: {{}}\n" for a in agents))
+    options = "{runner: uv-script, dependencies: [pyyaml]}" if runner == "uv-script" else "{}"
+    lines = [f"  {a}: {options if a != 'kilo' else '{}'}\n" for a in agents]
+    path.write_text(text + "agents:\n" + "".join(lines))
 
 
 @pytest.mark.parametrize("agent", ["cursor", "antigravity", "copilot", "kilo"])
@@ -171,10 +173,11 @@ def test_kilo_snippet_only_says_where_to_copy(
     not SKILL_TOOLS.is_dir() or shutil.which("uv") is None, reason="needs the umbrella and uv"
 )
 @pytest.mark.parametrize("on_error", ["deny", "pass"])
+@pytest.mark.parametrize("runner", ["python", "uv-script"])
 def test_installer_accepts_every_agent(
-    project: Path, capsys: pytest.CaptureFixture[str], on_error: str
+    project: Path, capsys: pytest.CaptureFixture[str], on_error: str, runner: str
 ) -> None:
-    every_agent(project)
+    every_agent(project, runner)
     if on_error == "pass":
         never_blocks(project)
     assert main(["build"]) == 0
@@ -184,7 +187,7 @@ def test_installer_accepts_every_agent(
     installed = subprocess.run(
         ["uv", "run", "--frozen", "--project", str(SKILL_TOOLS), "skill-tools"]
         + ["hooks", "install", "--source", "local", "--repo", str(project)]
-        + ["--project-dir", str(target), "--agent", "cursor,antigravity,copilot,kilo"]
+        + ["--project-dir", str(target), "--agent", "claude,codex,cursor,antigravity,copilot,kilo"]
         + ["protect_generated"],
         capture_output=True,
         text=True,
@@ -193,6 +196,8 @@ def test_installer_accepts_every_agent(
     assert installed.returncode == 0, installed.stdout + installed.stderr
     capsys.readouterr()
     for agent, file in (
+        ("claude", ".claude/settings.json"),
+        ("codex", ".codex/hooks.json"),
         ("cursor", ".cursor/hooks.json"),
         ("antigravity", ".agents/hooks.json"),
         ("copilot", ".github/hooks/agent-tooling.json"),
