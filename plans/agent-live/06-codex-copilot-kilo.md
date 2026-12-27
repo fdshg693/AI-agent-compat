@@ -28,11 +28,11 @@ Step 1 で決めた判定方法で 3 ツールを足し、サブエージェン�
 
 ### 新規
 
-- `agent_live/providers/{codex,copilot,kilo}.py` と、それぞれのテスト・フィクスチャ
+- `agent_live/providers/{codex,copilot,kilo}.py` と、それぞれのテスト・フィクスチャ、`tests/test_base.py`
 
 ### 変更
 
-- `agent_live/providers/{__init__,claude}.py`、`agent_live/query.py`、`README.md`
+- `agent_live/providers/{__init__,base,claude}.py`、`agent_live/{process,query,render,cli}.py`、`README.md`・`AGENTS.md`・`pyproject.toml`、`sessions/README.md`
 
 ## 決定事項・注意点／落とし穴
 
@@ -50,7 +50,7 @@ Step 1 で決めた判定方法で 3 ツールを足し、サブエージェン�
 - 落とし穴: Copilot は CLI でも、1 つのプロセスが複数のセッションを持つことがある（`/fork`）。同じ PID の `inuse.<pid>.lock` を数えて、共有を申告する。
 - 落とし穴: Codex・Copilot とも、まだ何も送っていない画面の分のロックがある（Codex は rollout が無く、Copilot は `events.jsonl` が無い）。セッションとして数えない。Copilot には 1 秒ほどで消えるロックもある。
 - 落とし穴: Kilo の待機中のセッションは、`--all` でも出さない。閉じたものと見分けられない。`--all` のとき、待機中は分からないと標準エラーに 1 行出す。
-- 落とし穴: Kilo は、強制終了で未完了のメッセージが残る。今動いているどの Kilo のプロセスよりも古いメッセージなら、動作中とみなさない。
+- 落とし穴: Kilo は、強制終了で `session-turn/` のファイルが残る。PID が生きていて、プロセスの開始がファイルの更新より前のものだけを数える。
 - 落とし穴: 実行中のサブエージェントは、Claude Code では `subagents/agent-*.json` に `finished` が無いもの。親が動作中のときだけ数える。更新時刻では判断しない。
 - 落とし穴: Codex は、プロセスが生きていても、過去のスレッドを全部「開いている」とは言えない。`threads` 表の 300 件超を出さない。
 - 落とし穴: 実行中の SQLite を通常モードで開くと `-wal`・`-shm` が増えることがある。読み取り専用で開く。
@@ -60,13 +60,22 @@ Step 1 で決めた判定方法で 3 ツールを足し、サブエージェン�
 
 - `sessions/agent-live/AGENTS.md`: PID の共有を申告する約束
 
+## 実行中に判明した変更
+
+詳細は [progress/06-implementation.md](progress/06-implementation.md)。
+
+- Kilo は DB の未完了メッセージではなく、`~/.local/state/kilo/session-turn/<セッション ID>.<PID>` で判定する。応答中だけあり、PID も分かる。DB での判定では、強制終了した 8 件が動作中に見えた。
+- サブエージェントは「実行中」だけを Claude Code・Copilot で出す。Codex は自分のロックを持つ間、Kilo は自分の応答中に出る。
+- Codex の起動のしかたは、ロックを持つプロセスの引数で見分けられた。
+- SQLite は `mode=ro` でも `-wal`・`-shm` を作るので、`-wal` が無ければ `immutable=1` で開く。
+
 ## 作業単位
 
-- [ ] Codex を足す
-- [ ] Copilot を足す
-- [ ] Kilo を足す
-- [ ] サブエージェントの表示を 4 ツールでそろえる
-- [ ] 実機で、開く・動かす・閉じるの変化が一覧に出ることを確かめる
+- [x] Codex を足す
+- [x] Copilot を足す
+- [x] Kilo を足す
+- [x] サブエージェントの表示を 4 ツールでそろえる
+- [x] 実機で、開く・動かす・閉じるの変化が一覧に出ることを確かめる
 
 ## 進め方
 

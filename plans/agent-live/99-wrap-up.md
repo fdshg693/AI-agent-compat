@@ -19,5 +19,8 @@ type: Plan Step
 - [ ] Copilot CLI は `/fork` で 1 プロセスが複数のセッションを持つ。`copilot-logs` に書く候補（Step 3）
 - [ ] 実験の跡: `~/.codex/config.toml` にスクラッチの信頼設定が 1 件増え、`queue_1.sqlite` に使い捨てのスレッド宛ての文が 1 件残っている（Step 3）
 - [ ] Codex の常駐サーバーと Kilo の停止・送信は、ユーザーの判断で作らない。できる方法は Step 3 で確かめてある（Step 4）
+- [ ] Kilo の応答中のファイル `session-turn/` を `kilo-logs` に書く候補（Step 6）
+- [ ] 調査中に `state_5.sqlite` を `sqlite3` で開いたとき、空の `-wal` と `-shm` が `~/.codex/` にできた。害は無い。`agent-logs` も `mode=ro` で開くので、同じことが起きる見込み（Step 6）
+- [ ] 実験の跡: 4 ツールに使い捨てのセッションの履歴が増えた（Step 6）
 
 ## 完了記録
