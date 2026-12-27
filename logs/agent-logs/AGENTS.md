@@ -1,6 +1,6 @@
-## `agent-logs/` — AI コーディングツールのローカルログの検索・集計
+## `agent-logs/` — AI コーディングツールのローカルログの検索・集計・保管
 
-Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマンド `agent-logs`。使い方は [README.md](README.md)。
+Python パッケージ `agent-logs`（本体は依存なし、Python 3.11+）、コマンド `agent-logs`。使い方は [README.md](README.md)。
 
 ### どこに何があるか
 
@@ -17,15 +17,22 @@ Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマン
 | `agent_logs/query.py`・`stats.py` | フィルタ・検索・集計（アダプタを横断）                                                                                                                                                   |
 | `agent_logs/tags.py`              | タグのファイル（場所・読み書き・検証）。セッションへの付与と継承は `query.py` の `with_inherited`                                                                                        |
 | `agent_logs/activity.py`          | スキル・サブエージェント・フックの利用（`Activity`）の横断と、写しの除去。フックのコマンドからスクリプト名だけを取り出す `script_name`、`SKILL.md` の読み取りを見分ける `skills_read_by` |
+| `agent_logs/bundle.py`            | 保管の形式（キー・`envelope`・ハッシュ）。通信しない                                                                                                                                     |
+| `agent_logs/remote/`              | 保管先との送受信。設定 `config.py`、端末の情報 `device.py`、状態とロック `state.py`、`init.py`、`push.py`                                                                                |
+| `agent_logs/remote/stores/`       | 保管先の契約（`Store`）と種類の表（`__init__.py`）、種類ごとの実装                                                                                                                       |
 | `agent_logs/cli.py`               | サブコマンドと出力                                                                                                                                                                       |
 | `tests/fixtures/<tool>/`          | 架空のログ。`home/` が `~`、`appdata/` が `%APPDATA%` に当たる。SQLite は `<name>.db.sql` で置く                                                                                         |
 
 ### 守ること
 
-- **読み取り専用・外部送信なし。** ログのある場所に何も書かない（SQLite は `readers.open_sqlite` で開く。`-wal`/`-shm` が増える疑いがあるツールは `mode="copy"`）。ネットワークを使わない。
+- **ログは読み取り専用。** ログのある場所に何も書かない（SQLite は `readers.open_sqlite` で開く。`-wal`/`-shm` が増える疑いがあるツールは `mode="copy"`）。
+- **外部と通信してよいのは `agent_logs/remote/` だけ。** 使うのは `push`・`pull`・`init` だけで、`cli.py` のそのコマンドの関数の中で読み込む。ほかのコマンドが読み込まないことを `tests/test_remote_config.py` で守る。サブコマンドを足したら、そこの一覧にも足す。
+- **保管先の作り方を知らない。** `infra/` のコード・`.env`・Terraform の出力を読まず、接続情報は `agent-logs` の設定ファイルだけから取る。開いているリポジトリの設定は読まない。
+- **秘密を出さない。** 接続情報を、表示・例外・状態ファイルに入れない（`StoreError` の文と `Store.target()` も）。
+- **保管の形式（`bundle.py`）を変えるときは `bundle.VERSION` を上げ、古い版も読めるままにする。** 毎回変わる値（上げた時刻など）を入れない。中身が同じでも上げ直しになる。
 - **`export` も同じ。** ネットワークを使わず、ログのある場所へ書き込まない。正規化結果は標準出力の NDJSON だけで、アップロードしない。
 - **認証情報を開かない。** 各アダプタの docstring に読まないファイル・表・フィールドを書き、テストで確かめる。
-- **書くのは `tag` だけ。** 書く先は `agent-logs` の状態フォルダの `tags.jsonl` で、追記だけをする。
+- **手元に書くのは、`agent-logs` 自身の状態と設定だけ。** `tag` は状態フォルダの `tags.jsonl` に追記だけをする。`init` は設定ファイルと `push/<保管先>.json`、`push` は `push/` の下だけに書く（一時ファイルは終わったら消す）。
 - **タグの書式は公開している。** `agent-logs` を import しないプログラム（agentflow）も書く。変えるときは `tags.VERSION` を上げ、README と書く側も直す（無視されても困らない任意の項目を足すだけなら、版は上げない）。壊れた行は `note:` で知らせ、警告にしない（追記専用で残り続けるので、`export` の終了コードが 2 のままになる）。
 - **起動元（`origin`）は、確かめた値だけを対応させる。** `set_origin` に、ログの値と、意味を確かめた値の対応表を渡す。確かめていない値は別の値に寄せず、ログのまま出す。値が無ければ `null`。場所から決まるツールは `derive_origin` を使う。値の意味の正本は知識スキル。
 - **ツール名からアダプタを引かない。** セッションの続きを読むときは `Session.adapter`（`query.py` が入れる）を使う。同じツールのアダプタは、場所ごとに複数ありうる。
@@ -48,7 +55,7 @@ Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマン
 - **仕様の正本は知識スキル。** アダプタの docstring・このファイルに形式の説明を重複させない。形式が変わったら先に知識スキルを直す。
 - 1 アダプタ・1 ファイルの失敗で全体を止めない（`self.warn` して続ける）。取れない値は `None`（0 にしない）。
 - パッケージの中で Junction・symlink を辿らない（`paths.walk_files`・`list_dir`）。
-- 実行時の依存を足さない（`dependencies = []`）。agent-tooling にも依存しない。
+- 本体に実行時の依存を足さない（`dependencies = []`）。agent-tooling にも依存しない。保管先の SDK は extra にし、その保管先を使うときだけ読み込む。
 - テストは実ログを読まない。`fixture_home("<tool>")` が `AGENT_LOGS_HOME`・`AGENT_LOGS_APPDATA` をフィクスチャに向け、ツール固有の環境変数を消す。
 
 ### アダプタを足す・直す手順

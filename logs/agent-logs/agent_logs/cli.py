@@ -1,11 +1,12 @@
-"""``agent-logs``: read-only search, stats, and export over local AI coding agent logs.
+"""``agent-logs``: search, stats, and export over local AI coding agent logs.
 
 Subcommands: sources / sessions / show / search / activity / stats / export / tag. Human tables by
 default; ``--json`` emits NDJSON for list-like output (sources, sessions, show,
 search, activity) and one JSON object for ``stats``. ``export`` is always NDJSON and does not
 upload. Adapter problems go to stderr as warnings and never abort the other tools.
-``export`` exits 2 when any warning was reported. ``tag`` is the only one that writes, and
-only to agent-logs' own state directory.
+``export`` exits 2 when any warning was reported. ``tag`` writes only to agent-logs' own state
+directory. ``REMOTE_COMMANDS`` are the only ones that load ``agent_logs.remote``, which may use a
+network.
 """
 
 from __future__ import annotations
@@ -148,7 +149,8 @@ def _session_filters(g) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="agent-logs",
-        description="Search and aggregate local AI coding agent logs (read-only).",
+        description="Search and aggregate local AI coding agent logs. The logs are never changed, "
+        "and nothing is sent anywhere except by init, which checks the store it asks for.",
     )
     parser.add_argument("--version", action="version", version=f"agent-logs {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -256,6 +258,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("pairs", nargs="*", type=_new_tag_arg, metavar="KEY=VALUE")
     p.add_argument("--remove", action="append", type=_tag_key_arg, metavar="KEY", default=[])
     p.add_argument("--tool", type=_tools_arg, help="limit the lookup to these tools")
+
+    sub.add_parser(
+        "init",
+        help="set the name of this device and the store for its sessions (asks questions)",
+        description="Ask for the name of this device and the store that keeps its sessions, "
+        "check that the store answers, and save both in agent-logs' own settings file.",
+    )
     return parser
 
 
@@ -264,6 +273,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         with contextlib.suppress(AttributeError, ValueError):
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+    if args.command in REMOTE_COMMANDS:
+        try:
+            return REMOTE_COMMANDS[args.command](args)
+        except KeyboardInterrupt:
+            return 130
     adapters, load_errors = load_many(getattr(args, "tool", None))
     filters = Filters(
         tools=getattr(args, "tool", None),
@@ -676,6 +690,16 @@ _COMMANDS = {
     "export": cmd_export,
     "tag": cmd_tag,
 }
+
+
+def cmd_init(_args) -> int:
+    from agent_logs.remote import init
+
+    return init.run()
+
+
+# Import agent_logs.remote inside these functions, and nowhere else outside that package.
+REMOTE_COMMANDS = {"init": cmd_init}
 
 # ---------------------------------------------------------------- formatting
 
