@@ -199,6 +199,7 @@ def registrations(
     """Where to register the hook.
 
     ``hook.yaml`` wins over what the handlers say, for matchers and options they cannot express.
+    It replaces every registration, or changes values of the ones that follow from the handlers.
     """
     unhandled = [r["event"] for r in spec.registrations if r["event"] not in events]
     if unhandled:
@@ -206,7 +207,18 @@ def registrations(
             f"{hook.id}: hook.yaml registers {', '.join(unhandled)} on {agent.name}, "
             "but no function handles it"
         )
-    result = spec.registrations or tuple(_registration(*item) for item in events.items())
+    unknown = [event for event in spec.registration_overrides if event not in events]
+    if unknown:
+        raise BuildError(
+            f"{hook.id}: registration_overrides has {', '.join(map(str, unknown))} on "
+            f"{agent.name}, but the functions only need {', '.join(events)}"
+        )
+    result = spec.registrations or tuple(
+        _registration(event, tools)
+        | spec.registration_defaults
+        | spec.registration_overrides.get(event, {})
+        for event, tools in events.items()
+    )
     names = {r["event"] for r in result}
     lost = [name for name in agent.relay_events if name in events and name not in names]
     if lost:

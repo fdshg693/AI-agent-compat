@@ -4,7 +4,7 @@ status: implementing-in-progress
 steps: # 上から実行順
   01-research-contracts: done
   02-missing-file-guard: done
-  03-registrations: in-progress
+  03-registrations: done
   04-paths: todo
   05-events: todo
   06-once: todo

@@ -211,15 +211,27 @@ module: agent_hooks.hooks.protect_generated.body # 必須。hook を定義した
 agents: # 作るツール
   claude: {}
   codex:
+    registration_defaults: # 任意。関数から導いた登録のすべてに足す値
+      timeout: 10
+    registration_overrides: # 任意。イベントごとに足す値。registration_defaults より優先する
+      PreToolUse:
+        additionalContextLimit: 10000
+  cursor:
     registrations: # 任意。書くと、関数から導いた登録の代わりに使う
-      - event: PreToolUse
-        matcher: apply_patch
+      - event: preToolUse
+        matcher: Write
         timeout: 5
 ```
 
-`agents` に書けるのは `claude`・`codex`・`cursor`・`antigravity`・`copilot`・`kilo`。Kilo Code だけは、Python のファイルと、それを呼ぶ TypeScript のプラグインの 2 つができる。`.kilo/plugin/` に両方を置けば動き、登録は要らない（`registrations` も書けない）。
+`agents` に書けるのは `claude`・`codex`・`cursor`・`antigravity`・`copilot`・`kilo`。Kilo Code だけは、Python のファイルと、それを呼ぶ TypeScript のプラグインの 2 つができる。`.kilo/plugin/` に両方を置けば動き、登録は要らない（`registrations` と `registration_*` も書けない）。
 
-登録するイベントと matcher は、デコレータと `tools` から決まる。`registrations` を書くと、そこに無いイベントの関数は呼ばれない。受けるイベントが 1 つも登録に無い関数は、ビルドが警告する。matcher の中身までは比べないので、matcher が狭くて呼ばれない関数は見つからない。
+登録するイベントと matcher は、デコレータと `tools` から決まる。`timeout` などを足すだけなら `registration_defaults` と `registration_overrides` を使う。関数を足したときに登録も増える。
+
+- `registration_overrides` のイベント名は、そのツールの登録に出る名前で書く（`agent-hook-kit snippet` で分かる）。導いた登録に無い名前はエラーになる。
+- `matcher` は `registration_overrides` にだけ書け、導いた matcher を置き換える。`event` はどちらにも書けない。
+- `registrations` と一緒には書けない。
+
+`registrations` を書くと、そこに無いイベントの関数は呼ばれない。受けるイベントが 1 つも登録に無い関数は、ビルドが警告する。matcher の中身までは比べないので、matcher が狭くて呼ばれない関数は見つからない。
 
 ほかに `distributable`・`requires_tools`・`seed_files`（初回だけ置く設定ファイル）を書ける。
 

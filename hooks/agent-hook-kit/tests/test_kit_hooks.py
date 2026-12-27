@@ -46,6 +46,13 @@ DENY = body(
     ', on_error="deny"',
 )
 
+# Functions for hooks that need several of them.
+NAMES = "AddContext, AfterTool, BeforeTool, Deny, SessionStart"
+GUARD = handler('before_tool(tools=("shell",))', "BeforeTool", "Deny | None", "guard")
+AFTER = handler("after_tool()", "AfterTool", "None")
+EXPLAIN = handler("before_tool()", "BeforeTool", "AddContext | None", "explain")
+START = handler("session_start()", "SessionStart", "None", "start")
+
 
 def registered(root: Path, text: str, agents: str = "{claude: {}, codex: {}}") -> dict[str, object]:
     result = build(kit_project(root, text, agents))
@@ -96,6 +103,63 @@ def test_hook_yaml_overrides_the_registrations(tmp_path: Path) -> None:
         registered(tmp_path / "b", DENY, "{claude: {registrations: [{event: Stop}]}}")
 
 
+def test_hook_yaml_adds_values_to_the_derived_registrations(tmp_path: Path) -> None:
+    text = body(NAMES, GUARD + AFTER + START)
+    agents = (
+        "{codex: {registration_defaults: {timeout: 10, statusMessage: Checking},"
+        " registration_overrides: {PreToolUse: {additionalContextLimit: 9, timeout: 5},"
+        " SessionStart: {matcher: startup}}}, claude: {registration_defaults: {timeout: 7}}}"
+    )
+    both = {"timeout": 10, "statusMessage": "Checking"}
+    assert registered(tmp_path, text, agents) == {
+        "claude": [
+            {"event": "PreToolUse", "matcher": "^(Bash|PowerShell)$", "timeout": 7},
+            {"event": "PostToolUse", "timeout": 7},
+            {"event": "PostToolUseFailure", "timeout": 7},
+            {"event": "SessionStart", "timeout": 7},
+        ],
+        "codex": [
+            {
+                "event": "PreToolUse",
+                "matcher": "^(Bash)$",
+                **both,
+                "timeout": 5,
+                "additionalContextLimit": 9,
+            },
+            {"event": "PostToolUse", **both},
+            {"event": "SessionStart", "matcher": "startup", **both},
+        ],
+    }
+
+
+def test_an_override_replaces_the_derived_matcher(tmp_path: Path) -> None:
+    agents = "{claude: {registration_overrides: {PreToolUse: {matcher: Bash}}}}"
+    assert registered(tmp_path, DENY, agents) == {
+        "claude": [{"event": "PreToolUse", "matcher": "Bash"}]
+    }
+
+
+def test_values_reach_the_event_that_delivers_the_context(tmp_path: Path) -> None:
+    agents = "{antigravity: {registration_overrides: {PreInvocation: {timeout: 5}}}}"
+    assert registered(tmp_path, body(NAMES, EXPLAIN), agents) == {
+        "antigravity": [{"event": "PreToolUse"}, {"event": "PreInvocation", "timeout": 5}]
+    }
+
+
+@pytest.mark.parametrize(
+    ("event", "agent"),
+    # A typo, an event of another function, and the name before the tool on an agent that
+    # calls the function after it.
+    [("PreTooluse", "claude"), ("Stop", "claude"), ("preToolUse", "cursor")],
+)
+def test_an_override_for_an_event_that_is_not_derived(
+    tmp_path: Path, event: str, agent: str
+) -> None:
+    agents = f"{{{agent}: {{registration_overrides: {{{event}: {{timeout: 5}}}}}}}}"
+    with pytest.raises(BuildError, match=f"registration_overrides has {event} on {agent}"):
+        build(kit_project(tmp_path, body(NAMES, EXPLAIN), agents))
+
+
 def test_handler_an_agent_never_calls_is_reported(tmp_path: Path) -> None:
     text = body(
         "BeforeTool, SessionStart",
@@ -104,13 +168,6 @@ def test_handler_an_agent_never_calls_is_reported(tmp_path: Path) -> None:
     )
     result = build(kit_project(tmp_path, text))
     assert result.warnings == ["demo: codex never calls look: it has no read tool"]
-
-
-NAMES = "AddContext, AfterTool, BeforeTool, Deny, SessionStart"
-GUARD = handler('before_tool(tools=("shell",))', "BeforeTool", "Deny | None", "guard")
-AFTER = handler("after_tool()", "AfterTool", "None")
-EXPLAIN = handler("before_tool()", "BeforeTool", "AddContext | None", "explain")
-START = handler("session_start()", "SessionStart", "None", "start")
 
 
 @pytest.mark.parametrize(

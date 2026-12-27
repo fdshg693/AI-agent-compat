@@ -16,7 +16,17 @@ AGENTS = ("claude", "codex", "cursor", "antigravity", "copilot", "kilo")
 RUNNERS = ("python", "uv-script", "uv-project")
 HOOK_ID = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*")
 HOOK_KEYS = frozenset({"id", "description", "distributable", "requires_tools", "module", "agents"})
-AGENT_KEYS = frozenset({"runner", "registrations", "seed_files", "project_imports", "dependencies"})
+AGENT_KEYS = frozenset(
+    {
+        "runner",
+        "registrations",
+        "registration_defaults",
+        "registration_overrides",
+        "seed_files",
+        "project_imports",
+        "dependencies",
+    }
+)
 SEED_KEYS = frozenset({"source", "path"})
 # Tool-specific registration values. Command strings never go here: the
 # installer builds them from where it placed the file.
@@ -42,7 +52,12 @@ class SeedFile:
 @dataclass(frozen=True)
 class AgentSpec:
     runner: str
+    # Used instead of what the handlers say. Never together with the two below.
     registrations: tuple[dict[str, Any], ...]
+    # Added to every registration that follows from the handlers.
+    registration_defaults: dict[str, Any]
+    # Event -> values for its registration; they win over the defaults.
+    registration_overrides: dict[str, dict[str, Any]]
     seed_files: tuple[SeedFile, ...]
     project_imports: tuple[str, ...]
     # Packages for uv-script.
@@ -96,28 +111,63 @@ def _string_list(value: Any, where: Path, what: str) -> tuple[str, ...]:
     return tuple(value)
 
 
-def _parse_registration(agent: str, raw: Any, where: Path) -> dict[str, Any]:
-    _require(isinstance(raw, dict), where, f"agents.{agent}.registrations[] must be a mapping")
+def _registration_values(
+    agent: str, raw: Any, where: Path, what: str, without: frozenset[str] = frozenset()
+) -> dict[str, Any]:
+    """Check one mapping of registration values. ``without``: keys that this place does not take."""
+    what = f"agents.{agent}.{what}"
+    _require(isinstance(raw, dict), where, f"{what} must be a mapping")
     command_keys = sorted(set(raw) & COMMAND_KEYS)
     _require(
         not command_keys,
         where,
-        f"agents.{agent}.registrations[] must not contain {', '.join(command_keys)}; "
-        "the installer builds the command",
+        f"{what} must not contain {', '.join(command_keys)}; the installer builds the command",
     )
-    _check_keys(raw, REGISTRATION_KEYS[agent], where, f"agents.{agent}.registrations[]")
-    _require(
-        isinstance(raw.get("event"), str) and bool(raw["event"]),
-        where,
-        f"agents.{agent}.registrations[].event is required",
-    )
+    _check_keys(raw, REGISTRATION_KEYS[agent] - without, where, what)
     if "matcher" in raw:
         _require(
             isinstance(raw["matcher"], str) and bool(raw["matcher"]),
             where,
-            f"agents.{agent}.registrations[].matcher must be a non-empty string",
+            f"{what}.matcher must be a non-empty string",
         )
     return dict(raw)
+
+
+def _parse_registration(agent: str, raw: Any, where: Path) -> dict[str, Any]:
+    values = _registration_values(agent, raw, where, "registrations[]")
+    _require(
+        isinstance(values.get("event"), str) and bool(values["event"]),
+        where,
+        f"agents.{agent}.registrations[].event is required",
+    )
+    return values
+
+
+def _parse_registration_changes(
+    agent: str, raw: dict[str, Any], where: Path
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """``registration_defaults`` and ``registration_overrides``."""
+    defaults = _registration_values(
+        agent,
+        raw.get("registration_defaults") or {},
+        where,
+        "registration_defaults",
+        # A matcher means something else on each event.
+        without=frozenset({"event", "matcher"}),
+    )
+    overrides_raw = raw.get("registration_overrides") or {}
+    _require(
+        isinstance(overrides_raw, dict),
+        where,
+        f"agents.{agent}.registration_overrides must be a mapping of event names",
+    )
+    overrides = {
+        event: _registration_values(
+            agent, values, where, f"registration_overrides.{event}", without=frozenset({"event"})
+        )
+        for event, values in overrides_raw.items()
+    }
+    return defaults, overrides
 
 
 def _parse_agent(agent: str, raw: Any, *, distributable: bool, where: Path) -> AgentSpec:
@@ -147,9 +197,21 @@ def _parse_agent(agent: str, raw: Any, *, distributable: bool, where: Path) -> A
     _require(
         isinstance(registrations_raw, list), where, f"agents.{agent}.registrations must be a list"
     )
+    changes = [key for key in ("registration_defaults", "registration_overrides") if key in raw]
     if agent == "kilo":
-        _require(not registrations_raw, where, "kilo has no registrations (placement enables it)")
+        _require(
+            not registrations_raw and not changes,
+            where,
+            "kilo has no registrations (placement enables it)",
+        )
         _require(runner == "python", where, "kilo's plugin starts the hook with plain python")
+    _require(
+        not (registrations_raw and changes),
+        where,
+        f"agents.{agent}: {' and '.join(changes)} cannot be used with registrations; "
+        "write the values there",
+    )
+    defaults, overrides = _parse_registration_changes(agent, raw, where)
     seeds_raw = raw.get("seed_files") or []
     _require(isinstance(seeds_raw, list), where, f"agents.{agent}.seed_files must be a list")
     seeds: list[SeedFile] = []
@@ -166,6 +228,8 @@ def _parse_agent(agent: str, raw: Any, *, distributable: bool, where: Path) -> A
     return AgentSpec(
         runner=runner,
         registrations=tuple(_parse_registration(agent, r, where) for r in registrations_raw),
+        registration_defaults=defaults,
+        registration_overrides=overrides,
         seed_files=tuple(seeds),
         project_imports=project_imports,
         dependencies=dependencies,

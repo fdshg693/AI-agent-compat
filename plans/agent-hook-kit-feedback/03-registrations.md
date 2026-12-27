@@ -23,7 +23,7 @@ type: Plan Step
 
 ### 変更
 
-- `KIT/agent_hook_kit/build/{hook_specs,kit_hooks}.py`、`KIT/tests/{test_kit_hooks,test_build}.py`
+- `KIT/agent_hook_kit/build/{hook_specs,kit_hooks,builder}.py`、`KIT/tests/{test_kit_hooks,test_build}.py`
 - `KIT/README.md` の `hook.yaml` の説明
 
 ## 決定事項・注意点／落とし穴
@@ -47,7 +47,7 @@ type: Plan Step
 ## 作業単位
 
 - [x] 呼ばれない関数の警告
-- [ ] `registration_defaults`・`registration_overrides`
+- [x] `registration_defaults`・`registration_overrides`
 
 ## 進め方
 
