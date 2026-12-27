@@ -10,7 +10,7 @@ import uuid
 
 from ..agent import Agent
 from ..declared import late_handlers
-from ..events import BeforeTool, NativeEvent, Stop
+from ..events import BeforeTool, NativeEvent, Stop, SubagentStop
 from ..hook import Hook
 from ..runtime import _ahk_process, _ahk_run_command
 from .samples import HookResult, Payload, ToolCall, samples_for
@@ -96,6 +96,15 @@ class HookTester:
         payload = self.full({**self.samples.stop(continued), **extra})
         return self._run(json.dumps(payload), self._all, stop=True)
 
+    def subagent_start(self, agent_type: str = "test-type", **extra: object) -> HookResult:
+        return self.send({**self.samples.subagent_start(agent_type, self.session_id), **extra})
+
+    def subagent_stop(
+        self, agent_type: str = "test-type", *, continued: bool = False, **extra: object
+    ) -> HookResult:
+        payload = self.samples.subagent_stop(agent_type, self.session_id, continued)
+        return self._run(json.dumps(self.full({**payload, **extra})), self._all, stop=True)
+
     def command(self, name: str, *args: str) -> int:
         """Run a command of the hook; return its exit code. Exceptions and stdout are the test's."""
         code = _ahk_run_command(self.hook, self.agent, (name, *args))
@@ -105,7 +114,8 @@ class HookTester:
 
     def send(self, payload: typing.Mapping[str, object]) -> HookResult:
         """Send a payload; the session and the folder are filled in when missing."""
-        stop = payload.get("hook_event_name") in self.agent.events[Stop]
+        stops = (*self.agent.events[Stop], *self.agent.events[SubagentStop])
+        stop = payload.get("hook_event_name") in stops
         return self._run(json.dumps(self.full(payload)), self._all, stop)
 
     def send_text(self, text: str) -> HookResult:

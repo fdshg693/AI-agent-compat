@@ -16,6 +16,8 @@ from ..events import (
     SessionEnd,
     SessionStart,
     Stop,
+    SubagentStart,
+    SubagentStop,
 )
 from ..payload import _ahk_base_fields, _ahk_first_question, _ahk_render_shared, _ahk_text
 from ..responses import AddContext, Ask, Continue, Deny, TellUser
@@ -113,6 +115,16 @@ def _ahk_claude_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
             continued=raw.get("stop_hook_active") is True,
             _ahk_reply=_ahk_text(raw, "last_assistant_message"),
         )
+    elif name == "SubagentStart":
+        event = SubagentStart(**base, agent_type=_ahk_text(raw, "agent_type"))
+    elif name == "SubagentStop" and raw.get("agent_type") != "":
+        # Claude Code's own helpers, such as the one that compacts, end without a start or a type.
+        event = SubagentStop(
+            **base,
+            agent_type=_ahk_text(raw, "agent_type"),
+            continued=raw.get("stop_hook_active") is True,
+            last_message=_ahk_text(raw, "last_assistant_message"),
+        )
     return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, also=also)
 
 
@@ -125,6 +137,8 @@ CLAUDE = Agent(
         BeforeTool: ("PreToolUse",),
         AfterTool: ("PostToolUse", "PostToolUseFailure"),
         Stop: ("Stop",),
+        SubagentStart: ("SubagentStart",),
+        SubagentStop: ("SubagentStop",),
         Question: ("PreToolUse",),
         PermissionRequest: ("PermissionRequest",),
     },
@@ -135,6 +149,8 @@ CLAUDE = Agent(
         BeforeTool: (Deny, Ask, AddContext, TellUser),
         AfterTool: (AddContext, TellUser),
         Stop: (Continue, TellUser),
+        SubagentStart: (AddContext, TellUser),
+        SubagentStop: (Continue, TellUser),
     },
     unsupported={},
     tool_names=_ahk_CLAUDE_TOOLS.names(),

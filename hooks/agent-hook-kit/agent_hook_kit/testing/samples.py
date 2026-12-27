@@ -8,7 +8,15 @@ import typing
 
 from ..agent import Agent
 from ..declared import kilo_needs_by_event
-from ..events import BeforeTool, PromptSubmit, SessionEnd, SessionStart, Stop
+from ..events import (
+    BeforeTool,
+    PromptSubmit,
+    SessionEnd,
+    SessionStart,
+    Stop,
+    SubagentStart,
+    SubagentStop,
+)
 from ..hook import Hook
 
 
@@ -123,8 +131,20 @@ class Samples:
     def stop(self, continued: bool) -> Payload:
         return {**self.event(Stop), "stop_hook_active": continued}
 
+    def subagent_start(self, agent_type: str, parent: str) -> Payload:
+        """``parent``: the ID of the session that starts the subagent."""
+        return {**self.event(SubagentStart), "agent_id": "test-agent", "agent_type": agent_type}
+
+    def subagent_stop(self, agent_type: str, parent: str, continued: bool) -> Payload:
+        return {
+            **self.event(SubagentStop),
+            "agent_id": "test-agent",
+            "agent_type": agent_type,
+            "stop_hook_active": continued,
+        }
+
     def interpret(self, output: Payload | None, stop: bool) -> HookResult:
-        """``stop``: the output answers a Stop event."""
+        """``stop``: the output answers a Stop or SubagentStop event."""
         raise NotImplementedError
 
 
@@ -212,6 +232,23 @@ class CursorSamples(Samples):
     def stop(self, continued: bool) -> Payload:
         return {**self.event(Stop), "status": "completed", "loop_count": int(continued)}
 
+    def subagent_start(self, agent_type: str, parent: str) -> Payload:
+        return {
+            **self.event(SubagentStart),
+            "subagent_id": "test-agent",
+            "subagent_type": agent_type,
+            "parent_conversation_id": parent,
+        }
+
+    def subagent_stop(self, agent_type: str, parent: str, continued: bool) -> Payload:
+        # Cursor does not say which subagent it was.
+        return {
+            **self.event(SubagentStop),
+            "subagent_type": agent_type,
+            "status": "completed",
+            "loop_count": int(continued),
+        }
+
     def interpret(self, output: Payload | None, stop: bool) -> HookResult:
         data = output or {}
         denied = data.get("permission") == "deny" or data.get("continue") is False
@@ -248,6 +285,17 @@ class CopilotSamples(Samples):
 
     def stop(self, continued: bool) -> Payload:
         return {"stopReason": "end_turn", "stop_hook_active": continued}
+
+    def subagent_start(self, agent_type: str, parent: str) -> Payload:
+        return {
+            "agentName": agent_type,
+            "agentId": "test-agent",
+            "agentType": agent_type,
+            "parentAgentId": parent,
+        }
+
+    def subagent_stop(self, agent_type: str, parent: str, continued: bool) -> Payload:
+        return {**self.subagent_start(agent_type, parent), "response": "", **self.stop(continued)}
 
     def interpret(self, output: Payload | None, stop: bool) -> HookResult:
         data = output or {}

@@ -12,6 +12,8 @@ from ..events import (
     SessionEnd,
     SessionStart,
     Stop,
+    SubagentStart,
+    SubagentStop,
 )
 
 
@@ -60,6 +62,17 @@ class CursorStop(CursorPayload, total=False):
     loop_count: int
 
 
+class CursorSubagentStart(CursorPayload, total=False):
+    subagent_id: str
+    subagent_type: str
+    parent_conversation_id: str
+
+
+class CursorSubagentStop(CursorStop, total=False):
+    subagent_type: str
+    summary: str
+
+
 @typing.overload
 def cursor_payload(event: SessionStart) -> CursorSession | None: ...
 @typing.overload
@@ -72,6 +85,10 @@ def cursor_payload(event: BeforeTool) -> CursorPreToolUse | None: ...
 def cursor_payload(event: AfterTool) -> CursorPostToolUse | None: ...
 @typing.overload
 def cursor_payload(event: Stop) -> CursorStop | None: ...
+@typing.overload
+def cursor_payload(event: SubagentStart) -> CursorSubagentStart | None: ...
+@typing.overload
+def cursor_payload(event: SubagentStop) -> CursorSubagentStop | None: ...
 @typing.overload
 def cursor_payload(event: Event) -> CursorPayload | None: ...
 def cursor_payload(event: Event) -> object:

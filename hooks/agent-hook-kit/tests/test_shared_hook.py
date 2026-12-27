@@ -22,6 +22,8 @@ from agent_hook_kit import (
     SessionEnd,
     SessionStart,
     Stop,
+    SubagentStart,
+    SubagentStop,
     TellUser,
 )
 from agent_hook_kit.antigravity import ANTIGRAVITY, antigravity_payload
@@ -43,6 +45,8 @@ RESPONSES = {
     BeforeTool: {Deny, Ask, AddContext, TellUser},
     AfterTool: {AddContext, TellUser},
     Stop: {Continue, TellUser},
+    SubagentStart: {AddContext, TellUser},
+    SubagentStop: {Continue, TellUser},
 }
 
 
@@ -187,6 +191,14 @@ def test_output_uses_only_keys_codex_accepts(agent: Agent, tmp_path: Path) -> No
     def stop(event: Stop) -> Continue | None:
         return responses[0]  # type: ignore[return-value]
 
+    @hook.subagent_start()
+    def subagent_start(event: SubagentStart) -> AddContext | None:
+        return responses[0]  # type: ignore[return-value]
+
+    @hook.subagent_stop()
+    def subagent_stop(event: SubagentStop) -> Continue | None:
+        return responses[0]  # type: ignore[return-value]
+
     tester = HookTester(hook, agent, cwd=tmp_path)
     call = tester.samples.shell("ls")
     sends = {
@@ -195,6 +207,8 @@ def test_output_uses_only_keys_codex_accepts(agent: Agent, tmp_path: Path) -> No
         BeforeTool: lambda: tester.before(call),
         AfterTool: lambda: tester.after(call),
         Stop: tester.stop,
+        SubagentStart: tester.subagent_start,
+        SubagentStop: tester.subagent_stop,
     }
     for event, send in sends.items():
         name = agent.events[event][0]

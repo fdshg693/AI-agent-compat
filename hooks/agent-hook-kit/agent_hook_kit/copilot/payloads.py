@@ -12,6 +12,8 @@ from ..events import (
     SessionEnd,
     SessionStart,
     Stop,
+    SubagentStart,
+    SubagentStop,
 )
 
 
@@ -57,6 +59,16 @@ class CopilotStop(CopilotPayload, total=False):
     stop_hook_active: bool
 
 
+class CopilotSubagentStart(CopilotPayload, total=False):
+    transcriptPath: str
+    agentName: str
+
+
+class CopilotSubagentStop(CopilotStop, total=False):
+    agentName: str
+    response: str
+
+
 @typing.overload
 def copilot_payload(event: SessionStart) -> CopilotSessionStart | None: ...
 @typing.overload
@@ -69,6 +81,10 @@ def copilot_payload(event: BeforeTool) -> CopilotPreToolUse | None: ...
 def copilot_payload(event: AfterTool) -> CopilotPostToolUse | None: ...
 @typing.overload
 def copilot_payload(event: Stop) -> CopilotStop | None: ...
+@typing.overload
+def copilot_payload(event: SubagentStart) -> CopilotSubagentStart | None: ...
+@typing.overload
+def copilot_payload(event: SubagentStop) -> CopilotSubagentStop | None: ...
 @typing.overload
 def copilot_payload(event: Event) -> CopilotPayload | None: ...
 def copilot_payload(event: Event) -> object:

@@ -20,6 +20,8 @@ from ..events import (
     SessionEnd,
     SessionStart,
     Stop,
+    SubagentStart,
+    SubagentStop,
 )
 from ..payload import _ahk_folders, _ahk_text
 from ..responses import AddContext, Ask, Continue, Deny, TellUser
@@ -56,7 +58,7 @@ def _ahk_cursor_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
         "agent": "cursor",
         "session_id": _ahk_first_text(raw, ("conversation_id", "session_id")),
         "cwd": _ahk_cursor_cwd(raw),
-        # Nothing in the payload of these events tells a subagent apart.
+        # Nothing in the payload tells a subagent apart, except in the two events below.
         "subagent": "unknown",
         "subagent_id": None,
         "parent_session_id": None,
@@ -64,6 +66,13 @@ def _ahk_cursor_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
         "transcript_path": _ahk_text(raw, "transcript_path"),
         "raw": raw,
     }
+    if name in ("subagentStart", "subagentStop"):
+        base.update(
+            subagent="yes",
+            # Only the start has the IDs.
+            subagent_id=_ahk_text(raw, "subagent_id"),
+            parent_session_id=_ahk_text(raw, "parent_conversation_id"),
+        )
     event: Event | None = None
     late: BeforeTool | None = None
     problems: tuple[str, ...] = ()
@@ -96,9 +105,20 @@ def _ahk_cursor_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
                 result=raw.get("tool_output"),
                 error=_ahk_text(raw, "error_message"),
             )
-    elif name == "stop":
+    elif name in ("stop", "subagentStop"):
         count = raw.get("loop_count")
-        event = Stop(**base, continued=isinstance(count, int) and count > 0, _ahk_reply=None)
+        continued = isinstance(count, int) and count > 0
+        if name == "stop":
+            event = Stop(**base, continued=continued, _ahk_reply=None)
+        else:
+            event = SubagentStop(
+                **base,
+                agent_type=_ahk_text(raw, "subagent_type"),
+                continued=continued,
+                last_message=_ahk_text(raw, "summary"),
+            )
+    elif name == "subagentStart":
+        event = SubagentStart(**base, agent_type=_ahk_text(raw, "subagent_type"))
     return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, late)
 
 
@@ -125,6 +145,8 @@ CURSOR = Agent(
         BeforeTool: ("preToolUse",),
         AfterTool: ("postToolUse", "postToolUseFailure"),
         Stop: ("stop",),
+        SubagentStart: ("subagentStart",),
+        SubagentStop: ("subagentStop",),
         Question: (),
         PermissionRequest: (),
     },
@@ -135,15 +157,27 @@ CURSOR = Agent(
         BeforeTool: (Deny, AddContext),
         AfterTool: (AddContext,),
         Stop: (Continue,),
+        SubagentStart: (),
+        SubagentStop: (Continue,),
     },
     unsupported={
         **{
             (event, TellUser): "Cursor shows a hook's text only with a denial"
-            for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)
+            for event in (
+                SessionStart,
+                PromptSubmit,
+                BeforeTool,
+                AfterTool,
+                Stop,
+                SubagentStart,
+                SubagentStop,
+            )
         },
         (BeforeTool, Ask): "Cursor accepts it but runs the tool without asking. Return Deny",
         (PromptSubmit, AddContext): "Cursor has no field for it. "
         "Add the context at SessionStart or around a tool",
+        (SubagentStart, AddContext): "Cursor only takes a permission here. "
+        "Add the context around a tool",
     },
     tool_names=_ahk_CURSOR_TOOLS.names(),
     searches=_ahk_CURSOR_TOOLS.searches,

@@ -16,6 +16,8 @@ from ..events import (
     SessionEnd,
     SessionStart,
     Stop,
+    SubagentStart,
+    SubagentStop,
     ToolOutcome,
 )
 from ..payload import _ahk_base_fields, _ahk_first_question, _ahk_render_shared, _ahk_text
@@ -95,6 +97,15 @@ def _ahk_codex_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
             continued=raw.get("stop_hook_active") is True,
             _ahk_reply=_ahk_text(raw, "last_assistant_message"),
         )
+    elif name == "SubagentStart":
+        event = SubagentStart(**base, agent_type=_ahk_text(raw, "agent_type"))
+    elif name == "SubagentStop":
+        event = SubagentStop(
+            **base,
+            agent_type=_ahk_text(raw, "agent_type"),
+            continued=raw.get("stop_hook_active") is True,
+            last_message=_ahk_text(raw, "last_assistant_message"),
+        )
     return _ahk_Parsed(NativeEvent(**base, name=name), event, problems, also=also)
 
 
@@ -107,6 +118,8 @@ CODEX = Agent(
         BeforeTool: ("PreToolUse",),
         AfterTool: ("PostToolUse",),
         Stop: ("Stop",),
+        SubagentStart: ("SubagentStart",),
+        SubagentStop: ("SubagentStop",),
         Question: ("PreToolUse",),
         PermissionRequest: ("PermissionRequest",),
     },
@@ -117,6 +130,8 @@ CODEX = Agent(
         BeforeTool: (Deny, AddContext, TellUser),
         AfterTool: (AddContext, TellUser),
         Stop: (Continue, TellUser),
+        SubagentStart: (AddContext, TellUser),
+        SubagentStop: (Continue, TellUser),
     },
     unsupported={
         (BeforeTool, Ask): "Codex runs the tool without asking. Return Deny, "

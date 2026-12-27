@@ -21,7 +21,9 @@ from ..events import (
     SessionEnd,
     SessionStart,
     Stop,
+    SubagentStart,
     SubagentState,
+    SubagentStop,
 )
 from ..payload import _ahk_first_question, _ahk_text
 from ..responses import AddContext, Ask, Continue, Deny, TellUser
@@ -126,6 +128,8 @@ def _ahk_kilo_render(event_name: str, decision: _ahk_Decision) -> dict[str, typi
     return {"additionalContext": "\n\n".join(decision.contexts)}
 
 
+_ahk_KILO_NO_SUBAGENT = "Kilo has no event for a subagent"
+
 KILO = Agent(
     name="kilo",
     # Names the bridge sends. The first and the last are its own; the rest are Kilo's.
@@ -136,6 +140,8 @@ KILO = Agent(
         BeforeTool: ("tool.execute.before",),
         AfterTool: ("tool.execute.after",),
         Stop: ("session.status.idle",),
+        SubagentStart: (),
+        SubagentStop: (),
         Question: ("question.asked",),
         PermissionRequest: ("permission.asked",),
     },
@@ -146,8 +152,19 @@ KILO = Agent(
         BeforeTool: (Deny, AddContext),
         AfterTool: (AddContext,),
         Stop: (),
+        SubagentStart: (),
+        SubagentStop: (),
     },
     unsupported={
+        **{
+            pair: _ahk_KILO_NO_SUBAGENT
+            for pair in (
+                (SubagentStart, AddContext),
+                (SubagentStart, TellUser),
+                (SubagentStop, Continue),
+                (SubagentStop, TellUser),
+            )
+        },
         **{
             (event, TellUser): "a Kilo plugin has no text that only the user sees"
             for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)

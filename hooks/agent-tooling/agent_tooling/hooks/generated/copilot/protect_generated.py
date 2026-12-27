@@ -90,7 +90,8 @@ class Event:
     """Fields every event has. ``raw`` is the agent's payload, unknown keys included."""
 
     agent: AgentName
-    # Codex reports the parent's ID inside a subagent; combine with subagent_id for state keys.
+    # Claude Code and Codex report the parent's ID inside a subagent; combine with subagent_id
+    # for state keys.
     session_id: str | None
     cwd: str
     subagent: SubagentState
@@ -164,6 +165,25 @@ class Stop(Event):
         """The agent's last reply. None when the agent gives no way to read it."""
         reply = self._ahk_reply
         return reply() if callable(reply) else reply
+
+
+@dataclasses.dataclass(frozen=True)
+class SubagentStart(Event):
+    """A subagent is about to start. ``AddContext`` goes to the subagent, not to its parent."""
+
+    # The agent's own name for the kind of subagent, such as "Explore".
+    agent_type: str | None
+
+
+@dataclasses.dataclass(frozen=True)
+class SubagentStop(Event):
+    """A subagent has finished. ``Continue`` keeps the subagent working."""
+
+    agent_type: str | None
+    # True when a previous Continue is the reason the subagent was still running.
+    continued: bool
+    # The subagent's last reply.
+    last_message: str | None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -273,6 +293,8 @@ PromptSubmitResponse = typing.Union[Deny, AddContext, TellUser]
 BeforeToolResponse = typing.Union[Deny, Ask, AddContext, TellUser, BeforeToolOnly]
 AfterToolResponse = typing.Union[AddContext, TellUser, AfterToolOnly]
 StopResponse = typing.Union[Continue, TellUser]
+SubagentStartResponse = typing.Union[AddContext, TellUser]
+SubagentStopResponse = typing.Union[Continue, TellUser]
 
 
 # --- inlined from agent_hook_kit/agent.py ---
@@ -362,7 +384,7 @@ class Agent:
 
 
 # --- inlined from agent_hook_kit/payload.py ---
-_ahk_BLOCK_EVENTS = ("UserPromptSubmit", "Stop")
+_ahk_BLOCK_EVENTS = ("UserPromptSubmit", "Stop", "SubagentStop")
 
 
 def _ahk_text(raw: typing.Mapping[str, typing.Any], key: str) -> str | None:
@@ -420,7 +442,7 @@ def _ahk_render_shared(event_name: str, decision: _ahk_Decision) -> dict[str, ty
         specific["permissionDecisionReason"] = decision.ask
     if decision.contexts:
         specific["additionalContext"] = "\n\n".join(decision.contexts)
-    # Codex rejects a hookSpecificOutput on Stop.
+    # Codex rejects a hookSpecificOutput on Stop and SubagentStop.
     return {**notice, "hookSpecificOutput": specific} if len(specific) > 1 else notice
 
 
@@ -1026,6 +1048,15 @@ def _ahk_copilot_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
             continued=raw.get("stop_hook_active") is True,
             _ahk_reply=lambda: _ahk_copilot_reply(base["transcript_path"]),
         )
+    elif name == "subagentStart":
+        event = SubagentStart(**base, agent_type=_ahk_first_text(raw, ("agentType", "agentName")))
+    elif name == "subagentStop":
+        event = SubagentStop(
+            **base,
+            agent_type=_ahk_first_text(raw, ("agentType", "agentName")),
+            continued=raw.get("stop_hook_active") is True,
+            last_message=_ahk_text(raw, "response"),
+        )
     elif name == "notification":
         # Copilot has no other event that says it is waiting for an answer.
         kind, message = raw.get("notification_type"), _ahk_text(raw, "message") or None
@@ -1055,6 +1086,8 @@ COPILOT = Agent(
         BeforeTool: ("preToolUse",),
         AfterTool: ("postToolUse", "postToolUseFailure"),
         Stop: ("agentStop",),
+        SubagentStart: ("subagentStart",),
+        SubagentStop: ("subagentStop",),
         Question: ("notification",),
         PermissionRequest: ("notification",),
     },
@@ -1065,11 +1098,21 @@ COPILOT = Agent(
         BeforeTool: (Deny, Ask, AddContext),
         AfterTool: (AddContext,),
         Stop: (Continue,),
+        SubagentStart: (AddContext,),
+        SubagentStop: (Continue,),
     },
     unsupported={
         **{
             (event, TellUser): "Copilot has no output that only the user sees"
-            for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)
+            for event in (
+                SessionStart,
+                PromptSubmit,
+                BeforeTool,
+                AfterTool,
+                Stop,
+                SubagentStart,
+                SubagentStop,
+            )
         },
         (PromptSubmit, Deny): "Copilot discards the output of this event",
         (PromptSubmit, AddContext): "Copilot discards the output of this event. "
@@ -1107,6 +1150,13 @@ _ahk_FAfterTool = typing.TypeVar(
     "_ahk_FAfterTool", bound=typing.Callable[[AfterTool], _ahk_Answer[AfterToolResponse]]
 )
 _ahk_FStop = typing.TypeVar("_ahk_FStop", bound=typing.Callable[[Stop], _ahk_Answer[StopResponse]])
+_ahk_FSubagentStart = typing.TypeVar(
+    "_ahk_FSubagentStart",
+    bound=typing.Callable[[SubagentStart], _ahk_Answer[SubagentStartResponse]],
+)
+_ahk_FSubagentStop = typing.TypeVar(
+    "_ahk_FSubagentStop", bound=typing.Callable[[SubagentStop], _ahk_Answer[SubagentStopResponse]]
+)
 _ahk_FQuestion = typing.TypeVar("_ahk_FQuestion", bound=typing.Callable[[Question], None])
 _ahk_FPermission = typing.TypeVar(
     "_ahk_FPermission", bound=typing.Callable[[PermissionRequest], None]
@@ -1261,6 +1311,28 @@ class Hook:
 
         def register(function: _ahk_FStop) -> _ahk_FStop:
             self._handlers.append(_ahk_Handler(Stop, function, agents=only))
+            return function
+
+        return register
+
+    def subagent_start(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FSubagentStart], _ahk_FSubagentStart]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FSubagentStart) -> _ahk_FSubagentStart:
+            self._handlers.append(_ahk_Handler(SubagentStart, function, agents=only))
+            return function
+
+        return register
+
+    def subagent_stop(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FSubagentStop], _ahk_FSubagentStop]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FSubagentStop) -> _ahk_FSubagentStop:
+            self._handlers.append(_ahk_Handler(SubagentStop, function, agents=only))
             return function
 
         return register

@@ -12,6 +12,8 @@ from ..events import (
     SessionEnd,
     SessionStart,
     Stop,
+    SubagentStart,
+    SubagentStop,
 )
 
 
@@ -58,6 +60,10 @@ class ClaudeStop(ClaudePayload, total=False):
     last_assistant_message: str
 
 
+class ClaudeSubagentStop(ClaudeStop, total=False):
+    agent_transcript_path: str
+
+
 @typing.overload
 def claude_payload(event: SessionStart) -> ClaudeSessionStart | None: ...
 @typing.overload
@@ -70,6 +76,10 @@ def claude_payload(event: BeforeTool) -> ClaudePreToolUse | None: ...
 def claude_payload(event: AfterTool) -> ClaudePostToolUse | None: ...
 @typing.overload
 def claude_payload(event: Stop) -> ClaudeStop | None: ...
+@typing.overload
+def claude_payload(event: SubagentStart) -> ClaudePayload | None: ...
+@typing.overload
+def claude_payload(event: SubagentStop) -> ClaudeSubagentStop | None: ...
 @typing.overload
 def claude_payload(event: Event) -> ClaudePayload | None: ...
 def claude_payload(event: Event) -> object:

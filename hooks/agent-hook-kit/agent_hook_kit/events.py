@@ -37,7 +37,8 @@ class Event:
     """Fields every event has. ``raw`` is the agent's payload, unknown keys included."""
 
     agent: AgentName
-    # Codex reports the parent's ID inside a subagent; combine with subagent_id for state keys.
+    # Claude Code and Codex report the parent's ID inside a subagent; combine with subagent_id
+    # for state keys.
     session_id: str | None
     cwd: str
     subagent: SubagentState
@@ -111,6 +112,25 @@ class Stop(Event):
         """The agent's last reply. None when the agent gives no way to read it."""
         reply = self._ahk_reply
         return reply() if callable(reply) else reply
+
+
+@dataclasses.dataclass(frozen=True)
+class SubagentStart(Event):
+    """A subagent is about to start. ``AddContext`` goes to the subagent, not to its parent."""
+
+    # The agent's own name for the kind of subagent, such as "Explore".
+    agent_type: str | None
+
+
+@dataclasses.dataclass(frozen=True)
+class SubagentStop(Event):
+    """A subagent has finished. ``Continue`` keeps the subagent working."""
+
+    agent_type: str | None
+    # True when a previous Continue is the reason the subagent was still running.
+    continued: bool
+    # The subagent's last reply.
+    last_message: str | None
 
 
 @dataclasses.dataclass(frozen=True)

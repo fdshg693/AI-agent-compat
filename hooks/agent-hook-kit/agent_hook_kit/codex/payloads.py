@@ -12,6 +12,8 @@ from ..events import (
     SessionEnd,
     SessionStart,
     Stop,
+    SubagentStart,
+    SubagentStop,
 )
 
 
@@ -56,6 +58,10 @@ class CodexStop(CodexPayload, total=False):
     last_assistant_message: str | None
 
 
+class CodexSubagentStop(CodexStop, total=False):
+    agent_transcript_path: str
+
+
 @typing.overload
 def codex_payload(event: SessionStart) -> CodexSessionStart | None: ...
 @typing.overload
@@ -68,6 +74,10 @@ def codex_payload(event: BeforeTool) -> CodexPreToolUse | None: ...
 def codex_payload(event: AfterTool) -> CodexPostToolUse | None: ...
 @typing.overload
 def codex_payload(event: Stop) -> CodexStop | None: ...
+@typing.overload
+def codex_payload(event: SubagentStart) -> CodexPayload | None: ...
+@typing.overload
+def codex_payload(event: SubagentStop) -> CodexSubagentStop | None: ...
 @typing.overload
 def codex_payload(event: Event) -> CodexPayload | None: ...
 def codex_payload(event: Event) -> object:

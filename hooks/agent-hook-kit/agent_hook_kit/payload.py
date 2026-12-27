@@ -8,7 +8,7 @@ import typing
 from .agent import _ahk_Decision
 from .events import SubagentState
 
-_ahk_BLOCK_EVENTS = ("UserPromptSubmit", "Stop")
+_ahk_BLOCK_EVENTS = ("UserPromptSubmit", "Stop", "SubagentStop")
 
 
 def _ahk_text(raw: typing.Mapping[str, typing.Any], key: str) -> str | None:
@@ -66,5 +66,5 @@ def _ahk_render_shared(event_name: str, decision: _ahk_Decision) -> dict[str, ty
         specific["permissionDecisionReason"] = decision.ask
     if decision.contexts:
         specific["additionalContext"] = "\n\n".join(decision.contexts)
-    # Codex rejects a hookSpecificOutput on Stop.
+    # Codex rejects a hookSpecificOutput on Stop and SubagentStop.
     return {**notice, "hookSpecificOutput": specific} if len(specific) > 1 else notice

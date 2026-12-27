@@ -14,6 +14,8 @@ agent-hook-kit 0.2.0 の内容。細かい違いと設定のキーの正本は [
 | `@hook.before_tool(tools=...)`    | `BeforeTool`        | `tool_name`・`kind`・`tool_input`・`paths`・`files`・`command`・`command_cwd`（シェルのときだけ）                     |
 | `@hook.after_tool(tools=...)`     | `AfterTool`         | 上に加えて `outcome`（`succeeded` / `failed` / `unknown`）・`result`・`error`                                         |
 | `@hook.stop()`                    | `Stop`              | `continued`・`last_message`                                                                                           |
+| `@hook.subagent_start()`          | `SubagentStart`     | `agent_type`（`Explore` など）。文脈はサブエージェントに届く                                                          |
+| `@hook.subagent_stop()`           | `SubagentStop`      | `agent_type`・`continued`・`last_message`。`Continue` はサブエージェントを続けさせる                                  |
 | `@hook.question()`                | `Question`          | `text`。ユーザーに質問して待っている                                                                                  |
 | `@hook.permission_request()`      | `PermissionRequest` | `tool_name`・`target`・`message`。許可を待っている。ここから答えることはできない                                      |
 | `@hook.native("claude", "Event")` | `NativeEvent`       | `name`。共通の型に無いことを 1 つのツールだけでするとき。`NativeOutput({...})` で生の JSON を返す（形は検査されない） |
@@ -65,21 +67,25 @@ agent-hook-kit 0.2.0 の内容。細かい違いと設定のキーの正本は [
 
 <!-- support-table: hooks/agent-hook-kit/tests/test_readme.py compares it with the code -->
 
-| イベント → 応答               | claude | codex | cursor | copilot | antigravity | kilo |
-| ----------------------------- | ------ | ----- | ------ | ------- | ----------- | ---- |
-| `SessionStart` → `AddContext` | ○      | ○     | ○      | ○       | ○           | ○    |
-| `PromptSubmit` → `Deny`       | ○      | ○     | ○      | ×       | ×           | ×    |
-| `PromptSubmit` → `AddContext` | ○      | ○     | ×      | ×       | ×           | ○    |
-| `BeforeTool` → `Deny`         | ○      | ○     | ○      | ○       | ○           | ○    |
-| `BeforeTool` → `Ask`          | ○      | ×     | ×      | ○       | ○           | ×    |
-| `BeforeTool` → `AddContext`   | ○      | ○     | ○      | ○       | ○           | ○    |
-| `AfterTool` → `AddContext`    | ○      | ○     | ○      | ○       | ×           | ○    |
-| `Stop` → `Continue`           | ○      | ○     | ○      | ○       | ○           | ×    |
-| `SessionStart` → `TellUser`   | ○      | ○     | ×      | ×       | ×           | ×    |
-| `PromptSubmit` → `TellUser`   | ○      | ○     | ×      | ×       | ×           | ×    |
-| `BeforeTool` → `TellUser`     | ○      | ○     | ×      | ×       | ×           | ×    |
-| `AfterTool` → `TellUser`      | ○      | ○     | ×      | ×       | ×           | ×    |
-| `Stop` → `TellUser`           | ○      | ○     | ×      | ×       | ×           | ×    |
+| イベント → 応答                | claude | codex | cursor | copilot | antigravity | kilo |
+| ------------------------------ | ------ | ----- | ------ | ------- | ----------- | ---- |
+| `SessionStart` → `AddContext`  | ○      | ○     | ○      | ○       | ○           | ○    |
+| `PromptSubmit` → `Deny`        | ○      | ○     | ○      | ×       | ×           | ×    |
+| `PromptSubmit` → `AddContext`  | ○      | ○     | ×      | ×       | ×           | ○    |
+| `BeforeTool` → `Deny`          | ○      | ○     | ○      | ○       | ○           | ○    |
+| `BeforeTool` → `Ask`           | ○      | ×     | ×      | ○       | ○           | ×    |
+| `BeforeTool` → `AddContext`    | ○      | ○     | ○      | ○       | ○           | ○    |
+| `AfterTool` → `AddContext`     | ○      | ○     | ○      | ○       | ×           | ○    |
+| `Stop` → `Continue`            | ○      | ○     | ○      | ○       | ○           | ×    |
+| `SessionStart` → `TellUser`    | ○      | ○     | ×      | ×       | ×           | ×    |
+| `PromptSubmit` → `TellUser`    | ○      | ○     | ×      | ×       | ×           | ×    |
+| `BeforeTool` → `TellUser`      | ○      | ○     | ×      | ×       | ×           | ×    |
+| `AfterTool` → `TellUser`       | ○      | ○     | ×      | ×       | ×           | ×    |
+| `Stop` → `TellUser`            | ○      | ○     | ×      | ×       | ×           | ×    |
+| `SubagentStart` → `AddContext` | ○      | ○     | ×      | ○       | ×           | ×    |
+| `SubagentStart` → `TellUser`   | ○      | ○     | ×      | ×       | ×           | ×    |
+| `SubagentStop` → `Continue`    | ○      | ○     | ○      | ○       | ×           | ×    |
+| `SubagentStop` → `TellUser`    | ○      | ○     | ×      | ×       | ×           | ×    |
 
 - `TellUser` は、ユーザーにだけ見せる文。
 - `SessionEnd` は Antigravity と Kilo Code に、`PromptSubmit` は Antigravity に無い。関数は呼ばれず、ビルドが警告する。
@@ -87,6 +93,7 @@ agent-hook-kit 0.2.0 の内容。細かい違いと設定のキーの正本は [
 - `Ask`（ユーザーに確認）は、Codex・Cursor・Kilo Code を含めるなら使えない。`Deny` にして、理由に代わりの手順を書く。
 - 操作の自動許可と、引数や結果の書き換えは、共通の応答には無い。Claude Code には下の型がある。ほかのツールでは `@hook.native` を使う。
 - `Question`・`PermissionRequest` は Cursor に無く、`PermissionRequest` は Antigravity にも無い。
+- `SubagentStart`・`SubagentStop` は Antigravity と Kilo Code に無い。Copilot では、サブエージェントの終わりに `Stop` も動く。
 - Cline は対象外。
 
 ## 1 つのツールだけの型
@@ -124,6 +131,6 @@ from agent_hook_kit.testing import HookTester, ToolCall
 ```
 
 - ツールの定数: `agent_hook_kit.claude.CLAUDE`、`.codex.CODEX`、`.cursor.CURSOR`、`.copilot.COPILOT`、`.antigravity.ANTIGRAVITY`、`.kilo.KILO`。
-- 送る: `before(call)`・`after(call, result, failed=...)`・`prompt(text)`・`session_start()`・`session_end()`・`stop(continued=...)`・`send(生の JSON)`・`command("--name", ...)`。
+- 送る: `before(call)`・`after(call, result, failed=...)`・`prompt(text)`・`session_start()`・`session_end()`・`stop(continued=...)`・`subagent_start(agent_type)`・`subagent_stop(agent_type, continued=...)`・`send(生の JSON)`・`command("--name", ...)`。
 - `call` を作る: `tester.samples.shell(cmd)`・`.write(path, content)`・`.edit(path, old, new)`・`.read(path)`（Codex には無い）。ほかのツールは `ToolCall("名前", {引数})`。
 - 結果を読む: `deny_reason`・`ask_reason`・`context`・`continue_reason`・`no_opinion`・`error`。関数の例外はテストに届かず、`error` に入る。

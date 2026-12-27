@@ -10,6 +10,7 @@ from .payloads import ClaudePreToolUse as ClaudePreToolUse
 from .payloads import ClaudeSessionEnd as ClaudeSessionEnd
 from .payloads import ClaudeSessionStart as ClaudeSessionStart
 from .payloads import ClaudeStop as ClaudeStop
+from .payloads import ClaudeSubagentStop as ClaudeSubagentStop
 from .payloads import ClaudeUserPromptSubmit as ClaudeUserPromptSubmit
 from .payloads import claude_payload as claude_payload
 from .responses import ClaudeAllowWithInput as ClaudeAllowWithInput

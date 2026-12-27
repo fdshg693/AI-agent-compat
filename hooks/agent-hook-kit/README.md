@@ -75,17 +75,19 @@ def protect(event: BeforeTool) -> Deny | None:
 
 ## イベントと応答
 
-| 登録                              | 受け取る型          | 固有の項目                                                                                              |
-| --------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------- |
-| `@hook.session_start()`           | `SessionStart`      | `source`                                                                                                |
-| `@hook.session_end()`             | `SessionEnd`        | `reason`                                                                                                |
-| `@hook.prompt_submit()`           | `PromptSubmit`      | `prompt`                                                                                                |
-| `@hook.before_tool(tools=...)`    | `BeforeTool`        | `tool_name`・`kind`・`tool_input`・`tool_use_id`・`paths`・`files`・`command`・`command_cwd`            |
-| `@hook.after_tool(tools=...)`     | `AfterTool`         | 上に加えて `outcome`（`succeeded` / `failed` / `unknown`）・`result`・`error`                           |
-| `@hook.stop()`                    | `Stop`              | `continued`（前回の `Continue` で続いた応答か）・`last_message`                                         |
-| `@hook.question()`                | `Question`          | `text`。ユーザーに質問して待っている。答えの前に動く                                                    |
-| `@hook.permission_request()`      | `PermissionRequest` | `tool_name`・`target`（コマンド・パス・URL）・`message`。許可を待っている。ここから答えることはできない |
-| `@hook.native("claude", "Event")` | `NativeEvent`       | `name`。共通のイベントや応答に無いものを、ツールの名前のまま扱う。応答は `NativeOutput`（生の JSON）    |
+| 登録                              | 受け取る型          | 固有の項目                                                                                                           |
+| --------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `@hook.session_start()`           | `SessionStart`      | `source`                                                                                                             |
+| `@hook.session_end()`             | `SessionEnd`        | `reason`                                                                                                             |
+| `@hook.prompt_submit()`           | `PromptSubmit`      | `prompt`                                                                                                             |
+| `@hook.before_tool(tools=...)`    | `BeforeTool`        | `tool_name`・`kind`・`tool_input`・`tool_use_id`・`paths`・`files`・`command`・`command_cwd`                         |
+| `@hook.after_tool(tools=...)`     | `AfterTool`         | 上に加えて `outcome`（`succeeded` / `failed` / `unknown`）・`result`・`error`                                        |
+| `@hook.stop()`                    | `Stop`              | `continued`（前回の `Continue` で続いた応答か）・`last_message`                                                      |
+| `@hook.subagent_start()`          | `SubagentStart`     | `agent_type`（`Explore` など、ツールが付けた種類の名前）。文脈はサブエージェントに届く                               |
+| `@hook.subagent_stop()`           | `SubagentStop`      | `agent_type`・`continued`・`last_message`（サブエージェントの最後の返答）。`Continue` はサブエージェントを続けさせる |
+| `@hook.question()`                | `Question`          | `text`。ユーザーに質問して待っている。答えの前に動く                                                                 |
+| `@hook.permission_request()`      | `PermissionRequest` | `tool_name`・`target`（コマンド・パス・URL）・`message`。許可を待っている。ここから答えることはできない              |
+| `@hook.native("claude", "Event")` | `NativeEvent`       | `name`。共通のイベントや応答に無いものを、ツールの名前のまま扱う。応答は `NativeOutput`（生の JSON）                 |
 
 どのイベントにも `agent`・`session_id`・`cwd`・`subagent`（`yes` / `no` / `unknown`）・`subagent_id`・`parent_session_id`・`folders`（開いているフォルダ。Cursor と Antigravity だけ）・`transcript_path`・`raw` がある。分からない値は `None`。`tools` は `read`・`write`・`shell`・`other` から選び、省くとすべてのツールが対象になる。どのツール名が当たるかは、`agent-hook-kit snippet` が出す matcher で分かる。MCP のツールは、ファイルを書くものも `other` になる。
 
@@ -99,23 +101,27 @@ def protect(event: BeforeTool) -> Deny | None:
 
 <!-- support-table: tests/test_readme.py がコードの表と比べる -->
 
-| イベント → 応答               | claude | codex | cursor | copilot | antigravity | kilo |
-| ----------------------------- | ------ | ----- | ------ | ------- | ----------- | ---- |
-| `SessionStart` → `AddContext` | ○      | ○     | ○      | ○       | ○           | ○    |
-| `PromptSubmit` → `Deny`       | ○      | ○     | ○      | ×       | ×           | ×    |
-| `PromptSubmit` → `AddContext` | ○      | ○     | ×      | ×       | ×           | ○    |
-| `BeforeTool` → `Deny`         | ○      | ○     | ○      | ○       | ○           | ○    |
-| `BeforeTool` → `Ask`          | ○      | ×     | ×      | ○       | ○           | ×    |
-| `BeforeTool` → `AddContext`   | ○      | ○     | ○      | ○       | ○           | ○    |
-| `AfterTool` → `AddContext`    | ○      | ○     | ○      | ○       | ×           | ○    |
-| `Stop` → `Continue`           | ○      | ○     | ○      | ○       | ○           | ×    |
-| `SessionStart` → `TellUser`   | ○      | ○     | ×      | ×       | ×           | ×    |
-| `PromptSubmit` → `TellUser`   | ○      | ○     | ×      | ×       | ×           | ×    |
-| `BeforeTool` → `TellUser`     | ○      | ○     | ×      | ×       | ×           | ×    |
-| `AfterTool` → `TellUser`      | ○      | ○     | ×      | ×       | ×           | ×    |
-| `Stop` → `TellUser`           | ○      | ○     | ×      | ×       | ×           | ×    |
+| イベント → 応答                | claude | codex | cursor | copilot | antigravity | kilo |
+| ------------------------------ | ------ | ----- | ------ | ------- | ----------- | ---- |
+| `SessionStart` → `AddContext`  | ○      | ○     | ○      | ○       | ○           | ○    |
+| `PromptSubmit` → `Deny`        | ○      | ○     | ○      | ×       | ×           | ×    |
+| `PromptSubmit` → `AddContext`  | ○      | ○     | ×      | ×       | ×           | ○    |
+| `BeforeTool` → `Deny`          | ○      | ○     | ○      | ○       | ○           | ○    |
+| `BeforeTool` → `Ask`           | ○      | ×     | ×      | ○       | ○           | ×    |
+| `BeforeTool` → `AddContext`    | ○      | ○     | ○      | ○       | ○           | ○    |
+| `AfterTool` → `AddContext`     | ○      | ○     | ○      | ○       | ×           | ○    |
+| `Stop` → `Continue`            | ○      | ○     | ○      | ○       | ○           | ×    |
+| `SessionStart` → `TellUser`    | ○      | ○     | ×      | ×       | ×           | ×    |
+| `PromptSubmit` → `TellUser`    | ○      | ○     | ×      | ×       | ×           | ×    |
+| `BeforeTool` → `TellUser`      | ○      | ○     | ×      | ×       | ×           | ×    |
+| `AfterTool` → `TellUser`       | ○      | ○     | ×      | ×       | ×           | ×    |
+| `Stop` → `TellUser`            | ○      | ○     | ×      | ×       | ×           | ×    |
+| `SubagentStart` → `AddContext` | ○      | ○     | ×      | ○       | ×           | ×    |
+| `SubagentStart` → `TellUser`   | ○      | ○     | ×      | ×       | ×           | ×    |
+| `SubagentStop` → `Continue`    | ○      | ○     | ○      | ○       | ×           | ×    |
+| `SubagentStop` → `TellUser`    | ○      | ○     | ×      | ×       | ×           | ×    |
 
-`SessionEnd` は、Antigravity と Kilo Code に無い。`PromptSubmit` は Antigravity に無い。`Question` と `PermissionRequest` は Cursor に無く、`PermissionRequest` は Antigravity にも無い。無いイベントの関数は呼ばれず、ビルドが警告する。
+`SessionEnd` は、Antigravity と Kilo Code に無い。`PromptSubmit` は Antigravity に無い。`Question` と `PermissionRequest` は Cursor に無く、`PermissionRequest` は Antigravity にも無い。`SubagentStart` と `SubagentStop` は Antigravity と Kilo Code に無い。無いイベントの関数は呼ばれず、ビルドが警告する。
 
 ### ツールごとの違い
 
@@ -133,6 +139,9 @@ def protect(event: BeforeTool) -> Deny | None:
 - **Copilot の `preToolUse` は、フックの起動に失敗しただけで操作を止める**（`python3` が無いなど）。`Deny` か `Ask` を注釈に書いた関数か、`on_error="deny"` があるときだけ登録される。
 - **Copilot の `Ask` は、cloud agent と autopilot では拒否になる。**
 - **`Question` と `PermissionRequest` の元のイベントは、ツールで違う。** Copilot はどちらも `notification` から作るので、分かるのは文面だけ。Claude Code は、質問とプランの承認でも `PermissionRequest` を出す（`tool_name` で見分ける）。
+- **サブエージェントの開始と終了は、数が合うとは限らない。** Claude Code は、圧縮などの内部の処理が終わったときにも、開始なしに `SubagentStop` を出す。`agent_type` が空のものは、キットが関数に渡さない。`--agent` で起動したセッションではそのエージェントの名前が入り、見分けられない。
+- **Copilot では、サブエージェントの終わりに `Stop` も動く。** 先に子の `session_id` で `Stop`、次に親の `session_id` で `SubagentStop` が来る。`subagent_id` はどちらも同じ。
+- **Cursor の `SubagentStart` は受け取るだけで、`SubagentStop` には `subagent_id` が無い。** どちらも文書だけに基づき、実機では確かめていない。
 - **`Stop.last_message` は、Copilot と Antigravity では transcript の末尾から読む。** 参照したときに初めて読む。Kilo Code では[宣言](#kilo-code-に問い合わせる値)が要る。Cursor では `None`。
 - **`Continue` には上限がある。** Cursor は既定で 5 回、Copilot は連続 8 回。Antigravity の `Stop` は裏の処理が残っていても動く（`fullyIdle` で見分ける）。
 - **Cursor の `SessionStart` は待たれない。** 最初の応答に文脈が間に合うとは限らない。サブエージェントかどうかも分からない（`unknown`）。
@@ -147,7 +156,7 @@ def protect(event: BeforeTool) -> Deny | None:
 - **`paths` の `certain` が `False` のものは、シェルのコマンドからの推定。** 拾うのは `cat`・`grep` などの読み取りだけで、漏れがある。拾う形と拾わない形は[使い方スキルの表](../../_plugin/agent-compat-tools/skills/writing-agent-hooks/references/api.md#シェルのコマンドから拾うパス)にある。シェルからの書き込みは拾わない。拒否の根拠にすると抜け道になる。
 - **検索の `paths` は、探す範囲。** フォルダのこともある。シェルの `rg foo .` も同じ。ファイルだけを見るなら `event.files` を使う。検索ツール（Claude Code の `Grep`・`Glob` など）で関数を呼ばないなら、`before_tool`・`after_tool` に `searches=False` を付ける。シェルの検索には効かない。`tools` を省くか `other` を含めると、登録は全部のツールのままで、呼ばれてから外す。
 - **成否が `unknown` になるもの。** Codex の MCP 以外と、Kilo Code のシェル。失敗したコマンドも成功と同じ形で届く。Kilo Code では、失敗したツールの `AfterTool` は動かない。
-- **`session_id` は、サブエージェントの中では Codex だけが親の ID。** Copilot・Antigravity・Kilo Code は子の ID で、Cursor は未確認。状態を保存するキーには `subagent_id` も使う。
+- **`session_id` は、サブエージェントの中では、Claude Code と Codex が親の ID。** Copilot・Antigravity・Kilo Code は子の ID で、Cursor は未確認。Copilot の `SubagentStart`・`SubagentStop` は例外で、親の ID になる。状態を保存するキーには `subagent_id` も使う。
 
 ### ツール固有のイベント・応答・値
 

@@ -18,6 +18,8 @@ from .events import (
     SessionEnd,
     SessionStart,
     Stop,
+    SubagentStart,
+    SubagentStop,
     ToolKind,
 )
 from .responses import (
@@ -28,6 +30,8 @@ from .responses import (
     PromptSubmitResponse,
     SessionStartResponse,
     StopResponse,
+    SubagentStartResponse,
+    SubagentStopResponse,
 )
 
 OnError = typing.Literal["pass", "deny"]
@@ -52,6 +56,13 @@ _ahk_FAfterTool = typing.TypeVar(
     "_ahk_FAfterTool", bound=typing.Callable[[AfterTool], _ahk_Answer[AfterToolResponse]]
 )
 _ahk_FStop = typing.TypeVar("_ahk_FStop", bound=typing.Callable[[Stop], _ahk_Answer[StopResponse]])
+_ahk_FSubagentStart = typing.TypeVar(
+    "_ahk_FSubagentStart",
+    bound=typing.Callable[[SubagentStart], _ahk_Answer[SubagentStartResponse]],
+)
+_ahk_FSubagentStop = typing.TypeVar(
+    "_ahk_FSubagentStop", bound=typing.Callable[[SubagentStop], _ahk_Answer[SubagentStopResponse]]
+)
 _ahk_FQuestion = typing.TypeVar("_ahk_FQuestion", bound=typing.Callable[[Question], None])
 _ahk_FPermission = typing.TypeVar(
     "_ahk_FPermission", bound=typing.Callable[[PermissionRequest], None]
@@ -206,6 +217,28 @@ class Hook:
 
         def register(function: _ahk_FStop) -> _ahk_FStop:
             self._handlers.append(_ahk_Handler(Stop, function, agents=only))
+            return function
+
+        return register
+
+    def subagent_start(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FSubagentStart], _ahk_FSubagentStart]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FSubagentStart) -> _ahk_FSubagentStart:
+            self._handlers.append(_ahk_Handler(SubagentStart, function, agents=only))
+            return function
+
+        return register
+
+    def subagent_stop(
+        self, *, agents: typing.Sequence[AgentName] | None = None
+    ) -> typing.Callable[[_ahk_FSubagentStop], _ahk_FSubagentStop]:
+        only = _ahk_check_agents(agents)
+
+        def register(function: _ahk_FSubagentStop) -> _ahk_FSubagentStop:
+            self._handlers.append(_ahk_Handler(SubagentStop, function, agents=only))
             return function
 
         return register

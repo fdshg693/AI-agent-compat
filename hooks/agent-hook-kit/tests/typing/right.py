@@ -19,6 +19,8 @@ from agent_hook_kit import (
     SessionEnd,
     SessionStart,
     Stop,
+    SubagentStart,
+    SubagentStop,
     TellUser,
     run_hook,
 )
@@ -94,6 +96,18 @@ def pair(event: BeforeTool) -> tuple[Ask, AddContext]:
 @hook.session_start(agents=("claude", "codex"))
 def both_readers(event: SessionStart) -> tuple[AddContext | TellUser, ...] | None:
     return AddContext("for the model"), TellUser("for the user")
+
+
+@hook.subagent_start()
+def child_starts(event: SubagentStart) -> AddContext | TellUser | None:
+    return AddContext("rules") if event.agent_type == "Explore" else None
+
+
+@hook.subagent_stop()
+def child_stops(event: SubagentStop) -> Continue | None:
+    raw = claude_payload(event)
+    print(raw.get("agent_transcript_path") if raw else None, event.last_message)
+    return None if event.continued else Continue("more")
 
 
 @hook.question()

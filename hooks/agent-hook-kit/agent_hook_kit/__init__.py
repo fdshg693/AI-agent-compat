@@ -14,7 +14,9 @@ from .events import Question as Question
 from .events import SessionEnd as SessionEnd
 from .events import SessionStart as SessionStart
 from .events import Stop as Stop
+from .events import SubagentStart as SubagentStart
 from .events import SubagentState as SubagentState
+from .events import SubagentStop as SubagentStop
 from .events import ToolEvent as ToolEvent
 from .events import ToolKind as ToolKind
 from .events import ToolOutcome as ToolOutcome
@@ -35,5 +37,7 @@ from .responses import NativeOutput as NativeOutput
 from .responses import PromptSubmitResponse as PromptSubmitResponse
 from .responses import SessionStartResponse as SessionStartResponse
 from .responses import StopResponse as StopResponse
+from .responses import SubagentStartResponse as SubagentStartResponse
+from .responses import SubagentStopResponse as SubagentStopResponse
 from .responses import TellUser as TellUser
 from .runtime import run_hook as run_hook

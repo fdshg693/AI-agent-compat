@@ -21,10 +21,12 @@ from ..events import (
     SessionEnd,
     SessionStart,
     Stop,
+    SubagentStart,
+    SubagentStop,
 )
 from ..payload import _ahk_text
 from ..responses import AddContext, Ask, Continue, Deny, TellUser
-from ..tools import _ahk_tool_fields, _ahk_ToolTable
+from ..tools import _ahk_first_text, _ahk_tool_fields, _ahk_ToolTable
 from ..transcript import _ahk_records_from_end
 
 _ahk_COPILOT_PATH = ("path",)
@@ -148,6 +150,15 @@ def _ahk_copilot_parse(raw: typing.Mapping[str, typing.Any]) -> _ahk_Parsed:
             continued=raw.get("stop_hook_active") is True,
             _ahk_reply=lambda: _ahk_copilot_reply(base["transcript_path"]),
         )
+    elif name == "subagentStart":
+        event = SubagentStart(**base, agent_type=_ahk_first_text(raw, ("agentType", "agentName")))
+    elif name == "subagentStop":
+        event = SubagentStop(
+            **base,
+            agent_type=_ahk_first_text(raw, ("agentType", "agentName")),
+            continued=raw.get("stop_hook_active") is True,
+            last_message=_ahk_text(raw, "response"),
+        )
     elif name == "notification":
         # Copilot has no other event that says it is waiting for an answer.
         kind, message = raw.get("notification_type"), _ahk_text(raw, "message") or None
@@ -177,6 +188,8 @@ COPILOT = Agent(
         BeforeTool: ("preToolUse",),
         AfterTool: ("postToolUse", "postToolUseFailure"),
         Stop: ("agentStop",),
+        SubagentStart: ("subagentStart",),
+        SubagentStop: ("subagentStop",),
         Question: ("notification",),
         PermissionRequest: ("notification",),
     },
@@ -187,11 +200,21 @@ COPILOT = Agent(
         BeforeTool: (Deny, Ask, AddContext),
         AfterTool: (AddContext,),
         Stop: (Continue,),
+        SubagentStart: (AddContext,),
+        SubagentStop: (Continue,),
     },
     unsupported={
         **{
             (event, TellUser): "Copilot has no output that only the user sees"
-            for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)
+            for event in (
+                SessionStart,
+                PromptSubmit,
+                BeforeTool,
+                AfterTool,
+                Stop,
+                SubagentStart,
+                SubagentStop,
+            )
         },
         (PromptSubmit, Deny): "Copilot discards the output of this event",
         (PromptSubmit, AddContext): "Copilot discards the output of this event. "

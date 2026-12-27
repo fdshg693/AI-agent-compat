@@ -67,7 +67,7 @@ Antigravity はどれも対応なし。
 
 ## 作業単位
 
-- [ ] `SubagentStart`・`SubagentStop`（対応する全ツール）
+- [x] `SubagentStart`・`SubagentStop`（対応する全ツール）
 - [ ] `Compacted`（対応する全ツール）
 
 ## 進め方

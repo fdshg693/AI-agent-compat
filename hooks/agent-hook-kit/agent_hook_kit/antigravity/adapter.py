@@ -17,7 +17,9 @@ from ..events import (
     SessionEnd,
     SessionStart,
     Stop,
+    SubagentStart,
     SubagentState,
+    SubagentStop,
 )
 from ..payload import _ahk_first_question, _ahk_folders, _ahk_text
 from ..responses import AddContext, Ask, Continue, Deny, TellUser
@@ -125,6 +127,8 @@ _ahk_ANTIGRAVITY_NO_PROMPT = (
     "Antigravity has no event for a submitted prompt. Use SessionStart or BeforeTool"
 )
 
+_ahk_ANTIGRAVITY_NO_SUBAGENT = "Antigravity has no event for a subagent"
+
 ANTIGRAVITY = Agent(
     name="antigravity",
     events={
@@ -134,6 +138,8 @@ ANTIGRAVITY = Agent(
         BeforeTool: ("PreToolUse",),
         AfterTool: ("PostToolUse",),
         Stop: ("Stop",),
+        SubagentStart: (),
+        SubagentStop: (),
         Question: ("PreToolUse",),
         PermissionRequest: (),
     },
@@ -144,8 +150,19 @@ ANTIGRAVITY = Agent(
         BeforeTool: (Deny, Ask, AddContext),
         AfterTool: (),
         Stop: (Continue,),
+        SubagentStart: (),
+        SubagentStop: (),
     },
     unsupported={
+        **{
+            pair: _ahk_ANTIGRAVITY_NO_SUBAGENT
+            for pair in (
+                (SubagentStart, AddContext),
+                (SubagentStart, TellUser),
+                (SubagentStop, Continue),
+                (SubagentStop, TellUser),
+            )
+        },
         **{
             (event, TellUser): "Antigravity's systemMessage is for the model"
             for event in (SessionStart, PromptSubmit, BeforeTool, AfterTool, Stop)

@@ -15,6 +15,8 @@ from agent_hook_kit import (
     Question,
     SessionStart,
     Stop,
+    SubagentStart,
+    SubagentStop,
 )
 from agent_hook_kit.kilo import kilo_needs
 from agent_hook_kit.claude import (
@@ -93,6 +95,16 @@ def wrong_agent(event: Stop) -> None:
 @hook.after_tool()  # E: type-var
 def wrong_in_tuple(event: AfterTool) -> tuple[AddContext, Deny]:
     return AddContext("x"), Deny("y")
+
+
+@hook.subagent_start()  # E: type-var
+def denies_a_subagent(event: SubagentStart) -> Deny | None:
+    return None
+
+
+@hook.subagent_stop()  # E: type-var
+def takes_the_wrong_stop(event: Stop) -> Continue | None:
+    return None
 
 
 @hook.question()  # E: type-var
