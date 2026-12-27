@@ -32,7 +32,7 @@ _REFUSED = "requires approval in a TTY session"
 
 
 class SdkReader:
-    def __init__(self, tool: str, warn: Callable[[str], None]) -> None:
+    def __init__(self, tool: str, warn: Callable[..., None]) -> None:
         self.tool = tool
         self.warn = warn
 
@@ -68,7 +68,7 @@ class SdkReader:
                 rows = conn.execute(f"SELECT {', '.join(want)} FROM sessions").fetchall()
                 return {r["session_id"]: dict(r) for r in rows if r["session_id"]}
         except Exception as exc:  # noqa: BLE001 - sqlite / copy errors
-            self.warn(f"{db}: {exc}")
+            self.warn(f"{db}: {exc}", kind="index", file=db)
             return {}
 
     def session(

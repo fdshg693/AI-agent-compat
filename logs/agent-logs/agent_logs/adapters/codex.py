@@ -136,6 +136,9 @@ class CodexAdapter(Adapter):
             return Path(os.environ["CODEX_SQLITE_HOME"]) / "state_5.sqlite"
         return self.root() / "state_5.sqlite"
 
+    def places(self) -> list[Path]:
+        return [self.root() / d for d in ("sessions", "archived_sessions")]
+
     # ------------------------------------------------------------ discovery
 
     def _rollouts(self) -> Iterator[tuple[Path, str]]:
@@ -235,7 +238,7 @@ class CodexAdapter(Adapter):
                 rows = conn.execute(f"SELECT {', '.join(want)} FROM threads").fetchall()
                 return {str(r["id"]): dict(r) for r in rows}
         except (sqlite3.Error, OSError) as exc:
-            self.warn(f"{db}: {exc}")
+            self.warn(f"{db}: {exc}", kind="index", file=db)
             return {}
 
     def _load_index(self) -> dict[str, str]:
@@ -248,7 +251,7 @@ class CodexAdapter(Adapter):
                 if rec.get("id") and rec.get("thread_name"):
                     names[str(rec["id"])] = str(rec["thread_name"])  # last line wins
         except OSError as exc:
-            self.warn(f"{idx}: {exc}")
+            self.warn(f"{idx}: {exc}", kind="index", file=idx)
         return names
 
     def iter_sessions(self, filters: Filters) -> Iterator[Session]:
@@ -273,7 +276,8 @@ class CodexAdapter(Adapter):
             self._zst_warned = True
             self.warn(
                 f"{skipped} compressed rollout(s) (.jsonl.zst) skipped: "
-                "reading zstd needs Python 3.14+"
+                "reading zstd needs Python 3.14+",
+                kind="needs-python-3.14",
             )
 
     def _summarize(self, path: Path, source: str, threads: dict, index: dict) -> Session | None:
@@ -289,7 +293,7 @@ class CodexAdapter(Adapter):
         try:
             tally = tally_records(s, self._walk(path, st, session_id=s.id))
         except Exception as exc:  # noqa: BLE001 - one bad file must not stop the listing
-            self.warn(f"{path}: {type(exc).__name__}: {exc}")
+            self.warn(f"{path}: {type(exc).__name__}: {exc}", file=path)
             return None
         meta = st.meta
         if meta.get("id"):
@@ -333,7 +337,7 @@ class CodexAdapter(Adapter):
     def iter_events(self, session: Session) -> Iterator[Event]:
         path = session.ref if isinstance(session.ref, Path) else Path(session.path or "")
         if path.name.endswith(".zst") and _zstd is None:
-            self.warn(f"{path}: reading .jsonl.zst needs Python 3.14+")
+            self.warn(f"{path}: reading .jsonl.zst needs Python 3.14+", file=path)
             return
         for _rec, ev in self._walk(path, _State(), session_id=session.id):
             if ev is not None:
@@ -649,7 +653,7 @@ class CodexAdapter(Adapter):
             try:
                 first = next(self._records(path), {})
             except OSError as exc:
-                self.warn(f"{path}: {exc}")
+                self.warn(f"{path}: {exc}", file=path)
                 continue
             parent = _spawn_of(first).get("parent_thread_id")
             if parent:
@@ -674,7 +678,7 @@ class CodexAdapter(Adapter):
                         for line in fh:
                             ids.update(_CALL_ID.findall(line))
             except OSError as exc:
-                self.warn(f"{path}: {exc}")
+                self.warn(f"{path}: {exc}", file=path)
             self._ids_of[path] = ids
         return self._ids_of[path]
 

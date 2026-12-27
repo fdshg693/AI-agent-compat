@@ -75,6 +75,9 @@ class CopilotAdapter(Adapter):
             return Path(os.environ["COPILOT_HOME"])
         return home() / ".copilot"
 
+    def places(self) -> list[Path]:
+        return [self.root() / "session-state"]
+
     # ------------------------------------------------------------ discovery
 
     def _session_dirs(self) -> list[Path]:
@@ -147,7 +150,7 @@ class CopilotAdapter(Adapter):
         try:
             tally = tally_records(s, self._walk(events, st, session_id=s.id))
         except Exception as exc:  # noqa: BLE001 - one bad file must not stop the listing
-            self.warn(f"{events}: {type(exc).__name__}: {exc}")
+            self.warn(f"{events}: {type(exc).__name__}: {exc}", file=events)
             return None
         if st.session_id:
             s.id = st.session_id
@@ -177,7 +180,7 @@ class CopilotAdapter(Adapter):
                 if ev is not None:
                     yield ev
         except OSError as exc:
-            self.warn(f"{path}: {exc}")
+            self.warn(f"{path}: {exc}", file=path)
 
     def _records(self, path: Path) -> Iterator[dict[str, Any]]:
         with open(path, encoding="utf-8", errors="replace") as fh:
@@ -186,7 +189,11 @@ class CopilotAdapter(Adapter):
                 if not line.strip():
                     continue
                 if pending is not None:
-                    self.warn(f"{path}:{pending[0]}: broken JSON line skipped")
+                    self.warn(
+                        f"{path}:{pending[0]}: broken JSON line skipped",
+                        kind="broken-line",
+                        file=path,
+                    )
                     pending = None
                 try:
                     obj = json.loads(line)

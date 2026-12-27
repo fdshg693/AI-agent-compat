@@ -1,6 +1,6 @@
 ---
 name: agent-logs-cli
-description: AI コーディングツール（Claude Code・Cursor・Cline・Kilo Code・Antigravity・Codex・GitHub Copilot）がこの PC に残すローカルログを、ツールをまたいで一覧・検索・集計する `agent-logs` CLI の使い方を説明する。「前にどのツールで何をしたか探したい」「過去のセッションで特定のコマンドやファイル名が出た箇所を横断検索したい」「ツール別・モデル別・日別のセッション数やトークンを集計したい」「どのスキル・サブエージェント・フックがどれだけ使われ、失敗し、時間やトークンを使っているか分析したい」「使われていないスキルを探したい」「よく失敗するツールや MCP サーバーを知りたい」「端末・VS Code・`claude -p` のどこから起動したセッションか知りたい」「セッションにタグを付けて絞り込み・集計したい」「どのツールのログがどこにあるか確かめたい」ときに使う。個々のツールのログ形式そのものを知りたいときは各ツールの `*-logs` 知識スキル（Claude Code は claude-logs-investigate）、いま開いているセッションの一覧・停止・送信は agent-live-cli を使う。
+description: AI コーディングツール（Claude Code・Cursor・Cline・Kilo Code・Antigravity・Codex・GitHub Copilot）がこの PC に残すローカルログを、ツールをまたいで一覧・検索・集計する `agent-logs` CLI の使い方を説明する。「前にどのツールで何をしたか探したい」「過去のセッションで特定のコマンドやファイル名が出た箇所を横断検索したい」「ツール別・モデル別・日別のセッション数やトークンを集計したい」「どのスキル・サブエージェント・フックがどれだけ使われ、失敗し、時間やトークンを使っているか分析したい」「使われていないスキルを探したい」「よく失敗するツールや MCP サーバーを知りたい」「端末・VS Code・`claude -p` のどこから起動したセッションか知りたい」「セッションにタグを付けて絞り込み・集計したい」「どのツールのログがどこにあるか確かめたい」「この端末の会話ログを保管先へ送りたい（push）」ときに使う。個々のツールのログ形式そのものを知りたいときは各ツールの `*-logs` 知識スキル（Claude Code は claude-logs-investigate）、いま開いているセッションの一覧・停止・送信は agent-live-cli を使う。
 # 前提条件: `agent-logs` コマンドが PATH 上にあること（アンブレラのルートで `uv tool install --editable agent-compat/logs/agent-logs`）。このスキルはインストール・セットアップは一切行わない
 # このスキルの設計意図は同階層の README.md 参照（人間のメンテナ向け）
 meta:
@@ -13,12 +13,12 @@ meta:
   requires_skills: claude-logs-investigate, cursor-logs, cline-logs, kilo-logs, antigravity-logs, codex-logs, copilot-logs
   status: experimental
   description: no description
-  version: 1.3.1
+  version: 1.4.0
 ---
 
 # agent-logs CLI の使い方
 
-`agent-logs` は各 AI コーディングツールのローカルログを共通の形（Session / Event と、スキル・サブエージェント・フックの利用 1 回を表す Activity）に揃えて、一覧・検索・集計する読み取り専用の CLI。ログを書き換えず、外部へ送らない。書くのは `tag` だけで、書く先は `agent-logs` 自身の状態フォルダ。インデックスを持たず毎回走査する。
+`agent-logs` は各 AI コーディングツールのローカルログを共通の形（Session / Event と、スキル・サブエージェント・フックの利用 1 回を表す Activity）に揃えて、一覧・検索・集計する CLI。ログは書き換えない。外部へ送るのは `push` だけで（`init` は保管先への接続を確かめる）、ほかのコマンドは送らない。インデックスを持たず毎回走査する。
 
 `export` は正規化した Session / Event を手元の NDJSON として標準出力へ流すだけで、外部へは送らない。
 
@@ -42,6 +42,7 @@ meta:
 | サブエージェントの種類ごとの回数・トークン・時間 | `agent-logs stats --by subagent`                                                    |
 | 操作を止めた・失敗した・遅いフック               | `agent-logs stats --by hook`                                                        |
 | よく失敗するツール・MCP サーバー                 | `agent-logs stats --by tool-name`・`--by mcp-server`                                |
+| この端末のセッションの全文を保管先へ送る         | `agent-logs push`（先に `--dry-run`。下の「保管先へ送る」）                         |
 | 上の集計の元になった 1 回ずつの利用              | `agent-logs activity --kind skill\|subagent\|hook [--name ..] [--status ..]`        |
 
 進め方の目安:
@@ -98,6 +99,18 @@ meta:
 - スキルごとのトークンは出せない（記録がスキル自体の費用を表さない）。
 
 数え方・欠損の理由・ファイル形式の詳細は各ツールの知識スキル（`claude-logs-investigate`・`cursor-logs`・`cline-logs`・`kilo-logs`・`antigravity-logs`・`codex-logs`・`copilot-logs`）が正本。CLI の結果がおかしいと思ったら、まずそちらで形式を確かめる。
+
+## 保管先へ送る（`push`・`init`）
+
+`push` は、会話の全文を、設定ファイルで決めた保管先へ送る。
+
+- **ユーザーに頼まれたときだけ実行する。** 先に `agent-logs push --dry-run` で件数とサイズを見せる。
+- **`init` は自分で実行しない。** 端末名と保管先を対話で聞くので、ユーザーに自分の端末で実行してもらう。接続情報を会話に貼らせず、設定ファイル（`~/.config/agent-logs/config.toml`）を開かない。
+- 終了コード 2 は「一部を読めなかった」。ほかのセッションは送られている。警告の文（ファイルと理由）をユーザーに伝え、直せるものは直す。
+- **`--accept-warnings` を自分の判断で付けない。** 警告の中身を見せ、直らないと確かめたうえで、ユーザーが決める。
+- 「同じ端末名のセッションが既にある」で止まったら、別の端末の設定を写した疑いがある。ユーザーに確かめる。
+
+決まりの全体は `agent-compat/logs/agent-logs/README.md` の「保管先へ送る」。
 
 ## 秘密情報
 

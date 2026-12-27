@@ -39,7 +39,7 @@ _ORIGINS = dict.fromkeys(_EDITORS.values(), "ide") | {
 
 
 class LegacyReader:
-    def __init__(self, tool: str, warn: Callable[[str], None]) -> None:
+    def __init__(self, tool: str, warn: Callable[..., None]) -> None:
         self.tool = tool
         self.warn = warn
 

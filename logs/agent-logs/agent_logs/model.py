@@ -155,6 +155,7 @@ class Filters:
     tools: list[str] | None = None
     since: datetime | None = None
     until: datetime | None = None
+    undated: bool = False  # keep sessions without any time, whatever ``since`` says
     project: str | None = None  # case-insensitive substring of the normalized project path
     role: str | None = None
     origins: set[str] | None = None  # any of the session's origins

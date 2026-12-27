@@ -41,6 +41,8 @@ def test_load_and_pick(home, tmp_path, monkeypatch):
             config.pick(found, name)
     monkeypatch.delenv("AGENT_LOGS_HOME")
     assert config.config_path() == tmp_path / "xdg/agent-logs/config.toml"
+    monkeypatch.setenv("XDG_CONFIG_HOME", "xdg")  # would depend on the open folder
+    assert config.config_path() == Path.home() / ".config/agent-logs/config.toml"
 
 
 @pytest.mark.parametrize(

@@ -14,7 +14,7 @@ from agent_logs.paths import project_matches
 def session_in_range(s: Session, f: Filters) -> bool:
     start = s.started_at or s.ended_at
     end = s.ended_at or s.started_at
-    if f.since and (end is None or end < f.since):
+    if f.since and (end < f.since if end else not f.undated):
         return False
     return not (f.until and (start is None or start > f.until))
 
@@ -57,7 +57,11 @@ def with_inherited(adapter: Adapter, sessions: Iterable[Session]) -> Iterator[Se
             try:
                 parent = adapter.parent_session(s)
             except Exception as exc:  # noqa: BLE001
-                adapter.warn(f"{s.id}: reading its parent failed ({type(exc).__name__}: {exc})")
+                adapter.warn(
+                    f"{s.id}: reading its parent failed ({type(exc).__name__}: {exc})",
+                    kind="parent",
+                    session=s.id,
+                )
                 parent = None
             known[s.parent_id] = parent
             if parent is not None:
@@ -82,7 +86,7 @@ def _listed(adapters: list[Adapter], f: Filters) -> Iterator[Session]:
                 if owner.setdefault((s.tool, s.id), a) is a:
                     yield s
         except Exception as exc:  # noqa: BLE001
-            a.warn(f"listing failed ({type(exc).__name__}: {exc})")
+            a.warn(f"listing failed ({type(exc).__name__}: {exc})", kind="list")
 
 
 def iter_events(s: Session, f: Filters | None = None, *, outcomes: bool = False) -> Iterator[Event]:
@@ -99,7 +103,11 @@ def iter_events(s: Session, f: Filters | None = None, *, outcomes: bool = False)
                     continue
             yield e
     except Exception as exc:  # noqa: BLE001
-        adapter.warn(f"{s.id}: reading events failed ({type(exc).__name__}: {exc})")
+        adapter.warn(
+            f"{s.id}: reading events failed ({type(exc).__name__}: {exc})",
+            kind="events",
+            session=s.id,
+        )
 
 
 def find_session(adapters: list[Adapter], ref: str) -> Session | None:

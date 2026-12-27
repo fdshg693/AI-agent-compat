@@ -150,7 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="agent-logs",
         description="Search and aggregate local AI coding agent logs. The logs are never changed, "
-        "and nothing is sent anywhere except by init, which checks the store it asks for.",
+        "and nothing is sent anywhere except by push and init, to the store you choose.",
     )
     parser.add_argument("--version", action="version", version=f"agent-logs {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -258,6 +258,33 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("pairs", nargs="*", type=_new_tag_arg, metavar="KEY=VALUE")
     p.add_argument("--remove", action="append", type=_tag_key_arg, metavar="KEY", default=[])
     p.add_argument("--tool", type=_tools_arg, help="limit the lookup to these tools")
+
+    p = sub.add_parser(
+        "push",
+        help="upload this device's sessions, in full, to the store set by init",
+        description="Upload the sessions of this device, with all of their text, to the store set "
+        "by init: those that changed since the last success, or got a tag. A stored session is "
+        "never replaced by a less complete one. Exits 2 when something was read incompletely "
+        "(the rest is uploaded), 1 when something failed.",
+    )
+    p.add_argument("--remote", metavar="NAME", help="needed only when there are several stores")
+    p.add_argument("--tool", type=_tools_arg, help=f"comma list: {','.join(TOOL_NAMES)}")
+    p.add_argument(
+        "--since",
+        type=_time_arg,
+        help="sessions that end at or after this time, instead of since the last success",
+    )
+    p.add_argument("--project", help="case-insensitive substring of the project path")
+    p.add_argument(
+        "--dry-run", action="store_true", help="only show how many and how large; change nothing"
+    )
+    p.add_argument(
+        "--accept-warnings",
+        action="store_true",
+        help="remember the warnings of this run as known, so that they no longer hold back the "
+        "sessions they are about or the time of the last success. New ones still do. Read them "
+        "first, and do not use this in a scheduled run",
+    )
 
     sub.add_parser(
         "init",
@@ -698,8 +725,17 @@ def cmd_init(_args) -> int:
     return init.run()
 
 
+def cmd_push(args) -> int:
+    from agent_logs.remote import push
+
+    if args.dry_run and args.accept_warnings:
+        print("error: --accept-warnings cannot be used with --dry-run", file=sys.stderr)
+        return 1
+    return push.run(args)
+
+
 # Import agent_logs.remote inside these functions, and nowhere else outside that package.
-REMOTE_COMMANDS = {"init": cmd_init}
+REMOTE_COMMANDS = {"init": cmd_init, "push": cmd_push}
 
 # ---------------------------------------------------------------- formatting
 

@@ -34,6 +34,7 @@ class Bundle:
     path: Path
     digest: str
     events: int
+    chars: int  # of text in the events
     size: int  # compressed bytes
 
 
@@ -83,7 +84,7 @@ def write(
 ) -> Bundle:
     """Stream to ``dest``: one session can be larger than is good to hold in memory."""
     hasher = hashlib.sha256()
-    count = 0
+    count = chars = 0
     # No file name and no time in the gzip header.
     with open(dest, "wb") as out, gzip.GzipFile("", "wb", fileobj=out, mtime=0) as gz:
 
@@ -105,4 +106,5 @@ def write(
         for event in events:
             put({"record": "event", **event.to_dict()})
             count += 1
-    return Bundle(dest, hasher.hexdigest(), count, dest.stat().st_size)
+            chars += len(event.text or "")
+    return Bundle(dest, hasher.hexdigest(), count, chars, dest.stat().st_size)

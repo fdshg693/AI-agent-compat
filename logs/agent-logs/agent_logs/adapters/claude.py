@@ -115,6 +115,9 @@ class ClaudeAdapter(Adapter):
             return Path(os.environ["CLAUDE_CONFIG_DIR"])
         return home() / ".claude"
 
+    def places(self) -> list[Path]:
+        return [self.root() / "projects"]
+
     # ------------------------------------------------------------ discovery
 
     def _main_files(self) -> Iterator[Path]:
@@ -228,7 +231,7 @@ class ClaudeAdapter(Adapter):
                     if v is not None:
                         tok[k] = (tok[k] or 0) + v
         except OSError as exc:
-            self.warn(f"{path}: {exc}")
+            self.warn(f"{path}: {exc}", file=path)
             return None
         set_origin(s, entrypoints, _ORIGINS)
         s.title = custom_title or ai_title or s.title

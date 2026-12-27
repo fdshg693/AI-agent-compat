@@ -5,9 +5,11 @@ keep its place and form (``YYYY-MM-DDTHH:MM:SSZ``).
 
 - ``device`` and ``target``: what the rest is about. When either differs from the settings, the
   state is about another place and is not used.
-- ``tools.<tool>.sessions``: session id -> hash -> number of events, of the versions this
-  device has put. Only these may be deleted.
-- ``tools.<tool>.accepted``: warnings a person has accepted.
+- ``tools.<tool>.sessions``: session id -> hash -> [events, characters of text], of the versions
+  this device has put. Only these may be deleted.
+- ``tools.<tool>.places``: the log folders that existed at the last success. ``succeeded_at``
+  says nothing about any other.
+- ``tools.<tool>.accepted``: warnings a person has accepted. ``signature`` is a hash.
 """
 
 from __future__ import annotations
@@ -78,6 +80,11 @@ def succeeded_at(tool_state: dict[str, Any]) -> datetime | None:
     except (TypeError, ValueError):
         raise StateError(f"succeeded_at is not a time: {raw!r}") from None
     return when
+
+
+def work_dir(remote: str) -> Path:
+    """For unfinished objects. Only used, and emptied, by who holds the lock."""
+    return tags.state_dir() / "push" / f"{remote}.tmp"
 
 
 def stamp(when: datetime) -> str:

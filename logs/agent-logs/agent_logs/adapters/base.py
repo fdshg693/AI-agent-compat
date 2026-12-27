@@ -28,11 +28,14 @@ Each adapter reads one tool's local logs read-only and yields normalized objects
   Set ``lists_skill_candidates`` when the tool records them.
 
 Rules: never open credential files, never write, never follow links, keep going on
-per-file errors (``self.warn``) instead of raising.
+per-file errors (``self.warn``) instead of raising. Name the file or session in ``self.warn``:
+``push`` does not replace a stored session by one that was read with a warning.
 """
 
 from __future__ import annotations
 
+import hashlib
+import sys
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -93,6 +96,56 @@ def derive_origin(session: Session, origin: str | None) -> None:
 EXTRA_NOTE = "root named in tags.jsonl"  # SourceInfo.note of an extra root
 
 
+class ReadWarning(str):
+    """The text shown to the user, with what ``push`` needs to know about it.
+
+    ``kind`` and ``file`` (or ``session``) identify a warning a person has accepted, so do not
+    rename a kind. ``index`` is a file shared by many sessions, such as a database of titles:
+    every session of the adapter may be incomplete then. ``broken-line`` is a flaw at a place
+    named in the text, that stays the same while the rest of the file grows."""
+
+    kind: str
+    file: str | None
+    session: str | None
+    error: BaseException | None  # the one being handled when the warning was made
+
+    def __new__(cls, text: str, kind: str, file: object = None, session: str | None = None):
+        self = super().__new__(cls, text)
+        self.kind, self.session = kind, session
+        self.file = None if file is None else str(file)
+        self.error = sys.exc_info()[1]
+        return self
+
+    @property
+    def safe(self) -> str:
+        """Without the text of the error, which can quote the log (sqlite does). For output that
+        a scheduler keeps."""
+        if self.error is None:
+            return str(self)
+        reason = type(self.error).__name__
+        if isinstance(self.error, OSError) and self.error.strerror:
+            reason += f": {self.error.strerror}"
+        elif name := getattr(self.error, "sqlite_errorname", None):
+            reason += f": {name}"
+        return f"{self.kind}: {self.file or self.session or 'all sessions'}: {reason}"
+
+    @property
+    def signature(self) -> str:
+        """Changes when the same file gets another problem, or a new one after a repair."""
+        stamp = ""
+        if self.file and self.kind != "broken-line":
+            try:
+                st = Path(self.file).stat()
+                stamp = f"{st.st_size} {st.st_mtime_ns}"
+            except OSError:
+                pass
+        return hashlib.sha256(f"{self}\0{stamp}".encode("utf-8", "replace")).hexdigest()[:16]
+
+    @property
+    def key(self) -> tuple[str, str]:
+        return self.kind, self.file or self.session or ""
+
+
 class Adapter:
     name: str = ""
     env_var: str = ""  # AGENT_LOGS_<TOOL>_DIR
@@ -112,13 +165,25 @@ class Adapter:
     extra_root: Path | None = None  # set by adapters.with_extra_roots
 
     def __init__(self) -> None:
-        self.warnings: list[str] = []
+        self.warnings: list[ReadWarning] = []
 
-    def warn(self, message: str) -> None:
+    def warn(
+        self,
+        message: str,
+        *,
+        kind: str = "read",
+        file: str | Path | None = None,
+        session: str | None = None,
+    ) -> None:
         where = f" ({self.extra_root})" if self.extra_root else ""
-        self.warnings.append(f"{self.name}{where}: {message}")
+        self.warnings.append(ReadWarning(f"{self.name}{where}: {message}", kind, file, session))
 
     def root(self) -> Path:
+        raise NotImplementedError
+
+    def places(self) -> list[Path]:
+        """The folders or databases that hold the sessions, whether they exist or not. ``push``
+        reads everything again when one appears, and warns when one cannot be opened."""
         raise NotImplementedError
 
     def detect(self) -> list[SourceInfo]:

@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_logs.paths import home
+from agent_logs.timeutil import parse_ts
 
 VERSION = 1
 MAX_VALUE = 200
@@ -77,7 +78,11 @@ def check_root(root: object) -> str:
 class Tags:
     by_tool: dict[str, dict[str, dict[str, str]]] = field(default_factory=dict)
     roots: dict[str, list[str]] = field(default_factory=dict)  # tool -> homes, as first seen
+    # tool -> session id -> ``ts`` of its last line that has a usable one
+    tagged_at: dict[str, dict[str, datetime]] = field(default_factory=dict)
     problem: str | None = None  # what could not be read, for a note
+    broken: int = 0  # lines that were skipped
+    unreadable: bool = False  # the file as a whole, so any tag can be missing
 
     def of(self, tool: str) -> dict[str, dict[str, str]]:
         """Session id -> tags."""
@@ -94,12 +99,15 @@ def load() -> Tags:
                 if not line.strip():
                     continue
                 try:
-                    tool, session_id, tags, root = _parse(line)
+                    tool, session_id, tags, root, ts = _parse(line)
                 except (ValueError, RecursionError):
                     broken += 1
                     continue
                 if root is not None and root not in out.roots.setdefault(tool, []):
                     out.roots[tool].append(root)
+                if ts is not None:
+                    times = out.tagged_at.setdefault(tool, {})
+                    times[session_id] = max(ts, times.get(session_id, ts))
                 kept = out.by_tool.setdefault(tool, {}).setdefault(session_id, {})
                 for key, value in tags.items():
                     if value is None:
@@ -110,13 +118,15 @@ def load() -> Tags:
         return out
     except OSError as exc:
         out.problem = f"tags were not read ({type(exc).__name__}: {exc})"
+        out.unreadable = True
         return out
+    out.broken = broken
     if broken:
         out.problem = f"{path}: skipped {broken} line(s) that are not valid tags"
     return out
 
 
-def _parse(line: str) -> tuple[str, str, dict[str, str | None], str | None]:
+def _parse(line: str) -> tuple[str, str, dict[str, str | None], str | None, datetime | None]:
     rec: Any = json.loads(line)
     if not isinstance(rec, dict) or rec.get("v") != VERSION:
         raise ValueError("not a tag line of a known version")
@@ -132,7 +142,7 @@ def _parse(line: str) -> tuple[str, str, dict[str, str | None], str | None]:
     root = rec.get("root")
     if root is not None:
         check_root(root)
-    return tool, session_id, tags, root
+    return tool, session_id, tags, root, parse_ts(rec.get("ts"))
 
 
 def append(tool: str, session_id: str, tags: Mapping[str, str | None]) -> None:

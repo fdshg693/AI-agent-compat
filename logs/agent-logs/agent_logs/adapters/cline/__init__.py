@@ -75,6 +75,13 @@ class ClineAdapter(Adapter):
             return Path(os.environ["CLINE_DATA_DIR"])
         return home() / ".cline" / "data"
 
+    def places(self) -> list[Path]:
+        return [
+            self.root() / "sessions",
+            self.root() / "db" / "sessions.db",
+            *(tasks for _source, tasks, _history in self._legacy.roots(self.root())),
+        ]
+
     # ------------------------------------------------------------ discovery
 
     def _sdk_dirs(self) -> list[Path]:
@@ -157,7 +164,7 @@ class ClineAdapter(Adapter):
             if _older(filters, msgs_path, meta_path):
                 continue
             if meta is None and not msgs_path.is_file():
-                self.warn(f"{d}: no readable session json")
+                self.warn(f"{d}: no readable session json", file=d)
                 continue
             s = self._sdk.session(sid, meta, rows.get(sid), meta_path, msgs_path)
             if s:

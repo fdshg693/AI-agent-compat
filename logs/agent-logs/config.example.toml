@@ -7,6 +7,7 @@
 device = "my-mac"
 
 # One table per store. --remote can be left out when there is only one.
+# "dir" is a folder. `init` puts a file ".agent-logs-store" in it; without it, push stops.
 [remotes.main]
 type = "dir"
 path = "/Volumes/backup/agent-logs"

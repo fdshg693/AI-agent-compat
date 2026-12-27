@@ -118,6 +118,9 @@ class AntigravityAdapter(Adapter):
     def base(self) -> Path:
         return tool_root(self.name, home() / ".gemini")
 
+    def places(self) -> list[Path]:
+        return [self.base() / r for r in ROOTS]
+
     # ------------------------------------------------------------ discovery
 
     def _transcript(self, brain_dir: Path) -> Path | None:
@@ -135,13 +138,13 @@ class AntigravityAdapter(Adapter):
             with open_sqlite(db, mode="copy") as conn:
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(conversation_summaries)")}
                 if "conversation_id" not in cols:
-                    self.warn(f"{db}: no conversation_summaries table")
+                    self.warn(f"{db}: no conversation_summaries table", kind="index", file=db)
                     return []
                 sel = ", ".join(c for c in _SUMMARY_COLS if c in cols)
                 rows = conn.execute(f"SELECT {sel} FROM conversation_summaries").fetchall()
                 return [dict(r) for r in rows if r["conversation_id"]]
         except Exception as exc:  # noqa: BLE001 - sqlite / OS errors per file
-            self.warn(f"{db}: {type(exc).__name__}: {exc}")
+            self.warn(f"{db}: {type(exc).__name__}: {exc}", kind="index", file=db)
             return []
 
     def _scan_root(self, root_name: str) -> dict[str, _Cand]:
@@ -306,7 +309,7 @@ class AntigravityAdapter(Adapter):
                     if v is not None:
                         tok[k] = (tok[k] or 0) + v
         except OSError as exc:
-            self.warn(f"{p.transcript}: {exc}")
+            self.warn(f"{p.transcript}: {exc}", file=p.transcript)
             return s
         s.message_count, s.tool_call_count = msgs, calls
         for k, v in tok.items():

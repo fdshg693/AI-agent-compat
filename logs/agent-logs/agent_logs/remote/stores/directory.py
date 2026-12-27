@@ -1,4 +1,8 @@
-"""``type = "dir"``: a folder, for example on an external disk or a synced drive."""
+"""``type = "dir"``: a folder, for example on an external disk or a synced drive.
+
+``init`` puts a marker file in it. Without the marker nothing is read or written: the folder a
+disk is mounted on often stays, empty, when the disk is gone.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +17,7 @@ from pathlib import Path
 from agent_logs.remote.stores import Setting, Stored, StoreError
 
 _PARTIAL = ".partial-"
+MARKER = ".agent-logs-store"
 
 
 class DirectoryStore:
@@ -29,12 +34,15 @@ class DirectoryStore:
     def create(self) -> None:
         with _errors(str(self.root)):
             self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+            (self.root / MARKER).touch(mode=0o600)
 
     def put(self, key: str, path: Path) -> None:
         self._check_root()
         dest = self._path(key)
         with _errors(key):
             self._make_dirs(dest.parent)
+            for left in dest.parent.glob(f"{_PARTIAL}*"):  # by a push that was killed
+                left.unlink(missing_ok=True)
             fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=_PARTIAL)  # mode 0600
             try:
                 with os.fdopen(fd, "wb") as out, open(path, "rb") as src:
@@ -47,6 +55,7 @@ class DirectoryStore:
                 raise
 
     def get(self, key: str, path: Path) -> None:
+        self._check_root()
         with _errors(key):
             shutil.copyfile(self._path(key), path)
 
@@ -61,19 +70,25 @@ class DirectoryStore:
                 for name in names:
                     path = Path(dir_path) / name
                     key = path.relative_to(self.root).as_posix()
-                    if name.startswith(_PARTIAL) or not key.startswith(prefix):
+                    if name.startswith((_PARTIAL, MARKER)) or not key.startswith(prefix):
                         continue
                     st = path.stat()
                     yield Stored(key, st.st_size, datetime.fromtimestamp(st.st_mtime, timezone.utc))
 
     def delete(self, key: str) -> None:
+        self._check_root()
         with _errors(key):
             self._path(key).unlink(missing_ok=True)
 
     def _check_root(self) -> None:
-        # Do not make it: an unmounted disk would be replaced by a folder on this one.
-        if not self.root.is_dir():
-            raise StoreError(f"{self.root}: the folder does not exist (is the disk connected?)")
+        with _errors(str(self.root)):
+            try:
+                (self.root / MARKER).stat()
+            except FileNotFoundError:
+                raise StoreError(
+                    f"{self.root}: not a store: {MARKER} is missing. Is the disk connected? "
+                    "`agent-logs init` makes a new store"
+                ) from None
 
     def _make_dirs(self, folder: Path) -> None:
         for part in reversed([folder, *folder.parents]):

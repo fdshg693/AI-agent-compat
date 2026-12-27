@@ -103,6 +103,9 @@ class KiloAdapter(Adapter):
     def _usable(self, db: Path) -> bool:
         return db.is_file() and not is_link_like(db)
 
+    def places(self) -> list[Path]:
+        return [self.db_path()]
+
     # ------------------------------------------------------------ discovery
 
     def detect(self) -> list[SourceInfo]:
@@ -116,7 +119,7 @@ class KiloAdapter(Adapter):
                     if "session" in _tables(conn):
                         count = conn.execute("SELECT count(*) FROM session").fetchone()[0]
             except (sqlite3.Error, OSError) as exc:
-                self.warn(f"{db}: {exc}")
+                self.warn(f"{db}: {exc}", file=db)
         out = [
             SourceInfo(
                 self.name,
@@ -153,16 +156,16 @@ class KiloAdapter(Adapter):
             with open_sqlite(db, mode="ro") as conn:
                 yield from self._sessions(conn, db, filters)
         except (sqlite3.Error, OSError) as exc:
-            self.warn(f"{db}: {exc}")
+            self.warn(f"{db}: {exc}", file=db)
 
     def _sessions(self, conn: sqlite3.Connection, db: Path, f: Filters) -> Iterator[Session]:
         tables = _tables(conn)
         if "session" not in tables:
-            self.warn(f"{db}: no session table")
+            self.warn(f"{db}: no session table", file=db)
             return
         scols = _columns(conn, "session")
         if "id" not in scols:
-            self.warn(f"{db}: session table has no id column")
+            self.warn(f"{db}: session table has no id column", file=db)
             return
         sel = ", ".join(c if c in scols else f"NULL AS {c}" for c in _SESSION_COLS)
         where, params = [], []
@@ -207,7 +210,7 @@ class KiloAdapter(Adapter):
             try:
                 yield self._session(r, db, projects, msg_stats, tool_counts)
             except Exception as exc:  # noqa: BLE001 - keep listing other sessions
-                self.warn(f"{r['id']}: {type(exc).__name__}: {exc}")
+                self.warn(f"{r['id']}: {type(exc).__name__}: {exc}", session=r["id"])
 
     def _session(self, r, db, projects, msg_stats, tool_counts) -> Session:
         sid = r["id"]
@@ -295,7 +298,7 @@ class KiloAdapter(Adapter):
                         ).fetchall()
                     yield from self._message_events(sid, m, parts)
         except (sqlite3.Error, OSError) as exc:
-            self.warn(f"{sid}: {exc}")
+            self.warn(f"{sid}: {exc}", session=sid)
 
     def _message_events(self, sid: str, m, parts) -> Iterator[Event]:
         data = _loads(m["data"])
@@ -464,7 +467,7 @@ class KiloAdapter(Adapter):
                     (sid,),
                 ).fetchall()
         except (sqlite3.Error, OSError) as exc:
-            self.warn(f"{sid}: {exc}")
+            self.warn(f"{sid}: {exc}", session=sid)
             return
         for r in rows:
             yield self._activity(sid, r["time_created"], json.loads(r["data"]))

@@ -34,7 +34,9 @@ class Config:
 
 def config_path() -> Path:
     xdg = os.environ.get("XDG_CONFIG_HOME")
-    if xdg and not os.environ.get("AGENT_LOGS_HOME"):
+    # Relative values are ignored, as the XDG specification says: they would name a file in
+    # whatever folder is open.
+    if xdg and Path(xdg).is_absolute() and not os.environ.get("AGENT_LOGS_HOME"):
         return Path(xdg) / "agent-logs" / "config.toml"
     return home() / ".config" / "agent-logs" / "config.toml"
 

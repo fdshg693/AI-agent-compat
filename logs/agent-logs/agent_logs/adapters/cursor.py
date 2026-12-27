@@ -101,6 +101,9 @@ class CursorAdapter(Adapter):
     def ide_db(self) -> Path:
         return appdata() / "Cursor" / "User" / "globalStorage" / "state.vscdb"
 
+    def places(self) -> list[Path]:
+        return [self.root() / "projects"]
+
     # ------------------------------------------------------------ discovery
 
     def _transcripts(self) -> Iterator[tuple[Path, Path, str | None]]:
@@ -200,7 +203,9 @@ class CursorAdapter(Adapter):
                 try:
                     sm = self._store_meta(store)
                 except (sqlite3.Error, OSError, ValueError) as exc:
-                    self.warn(f"{store}: {type(exc).__name__}: {exc}")
+                    self.warn(
+                        f"{store}: {type(exc).__name__}: {exc}", file=store, session=chat.name
+                    )
                     sm = {}
                 m.model = _str(sm.get("lastUsedModel"))
                 m.title = m.title or _str(sm.get("name"))
@@ -241,7 +246,7 @@ class CursorAdapter(Adapter):
             try:
                 out = self._read_ide(db)
             except (sqlite3.Error, OSError) as exc:
-                self.warn(f"{db}: {type(exc).__name__}: {exc}")
+                self.warn(f"{db}: {type(exc).__name__}: {exc}", kind="index", file=db)
         self._ide = out
         return out
 
@@ -318,7 +323,9 @@ class CursorAdapter(Adapter):
                         if _str(model):
                             out[key[len("composerData:") :]] = model
         except (sqlite3.Error, OSError) as exc:
-            self.warn(f"{db}: model lookup failed ({type(exc).__name__}: {exc})")
+            self.warn(
+                f"{db}: model lookup failed ({type(exc).__name__}: {exc})", kind="index", file=db
+            )
         return out
 
     @staticmethod
@@ -392,7 +399,7 @@ class CursorAdapter(Adapter):
                 elif ev.kind == "tool_call":
                     calls += 1
         except OSError as exc:
-            self.warn(f"{path}: {exc}")
+            self.warn(f"{path}: {exc}", file=path)
             return None
         s.started_at = s.started_at or first_ts
         s.ended_at = s.ended_at or last_ts or mtime(path)
@@ -584,7 +591,7 @@ class CursorAdapter(Adapter):
                     elif b.get("type") == "tool-result" and cid in calls:
                         calls[cid].finish(_high_level(b) or _high_level(msg))
         except (sqlite3.Error, OSError, ValueError) as exc:
-            self.warn(f"{store}: {type(exc).__name__}: {exc}")
+            self.warn(f"{store}: {type(exc).__name__}: {exc}", file=store)
         return out, contexts
 
 
