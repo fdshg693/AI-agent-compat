@@ -1,7 +1,7 @@
-"""Keep the list of running sessions, one file per session, for ``agent-sessions``.
+"""Keep the list of running sessions, one file per session, for ``agent-live``.
 
 Only a start creates an entry, an end removes it, and what happens between them only updates
-it. Nothing is said to the agent. An entry whose end never arrives expires in the list. The
+it. Nothing is said to the agent. ``agent-live`` leaves out entries whose end never arrived. The
 folder is ``AGENT_SESSIONS_DIR``; see ``agent_tooling.core.sessions``.
 """
 

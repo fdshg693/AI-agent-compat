@@ -295,7 +295,6 @@ def test_kilo_session_changes(tmp_path: Path):
     assert started["agent"] == "kilo"
     assert started["pid_source"] == "host"
     assert started["hook_event"] == "session.created"
-    assert sessions.is_live(started) is True
 
     run_session("kilo", kilo("updated", directory="/k/sub"), reg)
     assert entries(reg)[0]["cwd"] == "/k/sub"

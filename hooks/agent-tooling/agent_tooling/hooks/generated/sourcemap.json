@@ -688,65 +688,65 @@
         },
         {
           "start": 1651,
-          "end": 2289,
+          "end": 2168,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/sessions.py",
-          "sourceStart": 30,
-          "sourceEnd": 668
+          "sourceStart": 31,
+          "sourceEnd": 548
         },
         {
-          "start": 2290,
-          "end": 2292,
+          "start": 2169,
+          "end": 2171,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2293,
-          "end": 2294,
+          "start": 2172,
+          "end": 2173,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
           "sourceStart": 18,
           "sourceEnd": 19
         },
         {
-          "start": 2295,
-          "end": 2308,
+          "start": 2174,
+          "end": 2187,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
           "sourceStart": 22,
           "sourceEnd": 35
         },
         {
-          "start": 2309,
-          "end": 2310,
+          "start": 2188,
+          "end": 2189,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2311,
-          "end": 2370,
+          "start": 2190,
+          "end": 2249,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/registry.py",
           "sourceStart": 19,
           "sourceEnd": 78
         },
         {
-          "start": 2371,
-          "end": 2373,
+          "start": 2250,
+          "end": 2252,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2374,
-          "end": 2465,
+          "start": 2253,
+          "end": 2344,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/body.py",
           "sourceStart": 19,
           "sourceEnd": 110
         },
         {
-          "start": 2466,
-          "end": 2470,
+          "start": 2345,
+          "end": 2349,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         }
@@ -2966,65 +2966,65 @@
         },
         {
           "start": 1595,
-          "end": 2233,
+          "end": 2112,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/sessions.py",
-          "sourceStart": 30,
-          "sourceEnd": 668
+          "sourceStart": 31,
+          "sourceEnd": 548
         },
         {
-          "start": 2234,
-          "end": 2236,
+          "start": 2113,
+          "end": 2115,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2237,
-          "end": 2238,
+          "start": 2116,
+          "end": 2117,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
           "sourceStart": 18,
           "sourceEnd": 19
         },
         {
-          "start": 2239,
-          "end": 2252,
+          "start": 2118,
+          "end": 2131,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
           "sourceStart": 22,
           "sourceEnd": 35
         },
         {
-          "start": 2253,
-          "end": 2254,
+          "start": 2132,
+          "end": 2133,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2255,
-          "end": 2314,
+          "start": 2134,
+          "end": 2193,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/registry.py",
           "sourceStart": 19,
           "sourceEnd": 78
         },
         {
-          "start": 2315,
-          "end": 2317,
+          "start": 2194,
+          "end": 2196,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2318,
-          "end": 2409,
+          "start": 2197,
+          "end": 2288,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/body.py",
           "sourceStart": 19,
           "sourceEnd": 110
         },
         {
-          "start": 2410,
-          "end": 2414,
+          "start": 2289,
+          "end": 2293,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         }
@@ -8953,65 +8953,65 @@
         },
         {
           "start": 1565,
-          "end": 2203,
+          "end": 2082,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/sessions.py",
-          "sourceStart": 30,
-          "sourceEnd": 668
+          "sourceStart": 31,
+          "sourceEnd": 548
         },
         {
-          "start": 2204,
-          "end": 2206,
+          "start": 2083,
+          "end": 2085,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2207,
-          "end": 2208,
+          "start": 2086,
+          "end": 2087,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
           "sourceStart": 18,
           "sourceEnd": 19
         },
         {
-          "start": 2209,
-          "end": 2222,
+          "start": 2088,
+          "end": 2101,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
           "sourceStart": 22,
           "sourceEnd": 35
         },
         {
-          "start": 2223,
-          "end": 2224,
+          "start": 2102,
+          "end": 2103,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2225,
-          "end": 2284,
+          "start": 2104,
+          "end": 2163,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/registry.py",
           "sourceStart": 19,
           "sourceEnd": 78
         },
         {
-          "start": 2285,
-          "end": 2287,
+          "start": 2164,
+          "end": 2166,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2288,
-          "end": 2379,
+          "start": 2167,
+          "end": 2258,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/body.py",
           "sourceStart": 19,
           "sourceEnd": 110
         },
         {
-          "start": 2380,
-          "end": 2384,
+          "start": 2259,
+          "end": 2263,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         }
@@ -10694,65 +10694,65 @@
         },
         {
           "start": 1605,
-          "end": 2243,
+          "end": 2122,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/sessions.py",
-          "sourceStart": 30,
-          "sourceEnd": 668
+          "sourceStart": 31,
+          "sourceEnd": 548
         },
         {
-          "start": 2244,
-          "end": 2246,
+          "start": 2123,
+          "end": 2125,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2247,
-          "end": 2248,
+          "start": 2126,
+          "end": 2127,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
           "sourceStart": 18,
           "sourceEnd": 19
         },
         {
-          "start": 2249,
-          "end": 2262,
+          "start": 2128,
+          "end": 2141,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
           "sourceStart": 22,
           "sourceEnd": 35
         },
         {
-          "start": 2263,
-          "end": 2264,
+          "start": 2142,
+          "end": 2143,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2265,
-          "end": 2324,
+          "start": 2144,
+          "end": 2203,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/registry.py",
           "sourceStart": 19,
           "sourceEnd": 78
         },
         {
-          "start": 2325,
-          "end": 2327,
+          "start": 2204,
+          "end": 2206,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2328,
-          "end": 2419,
+          "start": 2207,
+          "end": 2298,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/body.py",
           "sourceStart": 19,
           "sourceEnd": 110
         },
         {
-          "start": 2420,
-          "end": 2424,
+          "start": 2299,
+          "end": 2303,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         }
@@ -11783,65 +11783,65 @@
         },
         {
           "start": 1555,
-          "end": 2193,
+          "end": 2072,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/sessions.py",
-          "sourceStart": 30,
-          "sourceEnd": 668
+          "sourceStart": 31,
+          "sourceEnd": 548
         },
         {
-          "start": 2194,
-          "end": 2196,
+          "start": 2073,
+          "end": 2075,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2197,
-          "end": 2198,
+          "start": 2076,
+          "end": 2077,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
           "sourceStart": 18,
           "sourceEnd": 19
         },
         {
-          "start": 2199,
-          "end": 2212,
+          "start": 2078,
+          "end": 2091,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
           "sourceStart": 22,
           "sourceEnd": 35
         },
         {
-          "start": 2213,
-          "end": 2214,
+          "start": 2092,
+          "end": 2093,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2215,
-          "end": 2274,
+          "start": 2094,
+          "end": 2153,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/registry.py",
           "sourceStart": 19,
           "sourceEnd": 78
         },
         {
-          "start": 2275,
-          "end": 2277,
+          "start": 2154,
+          "end": 2156,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2278,
-          "end": 2369,
+          "start": 2157,
+          "end": 2248,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/body.py",
           "sourceStart": 19,
           "sourceEnd": 110
         },
         {
-          "start": 2370,
-          "end": 2374,
+          "start": 2249,
+          "end": 2253,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         }
@@ -13403,65 +13403,65 @@
         },
         {
           "start": 1628,
-          "end": 2266,
+          "end": 2145,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/core/sessions.py",
-          "sourceStart": 30,
-          "sourceEnd": 668
+          "sourceStart": 31,
+          "sourceEnd": 548
         },
         {
-          "start": 2267,
-          "end": 2269,
+          "start": 2146,
+          "end": 2148,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2270,
-          "end": 2271,
+          "start": 2149,
+          "end": 2150,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
           "sourceStart": 18,
           "sourceEnd": 19
         },
         {
-          "start": 2272,
-          "end": 2285,
+          "start": 2151,
+          "end": 2164,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/definition.py",
           "sourceStart": 22,
           "sourceEnd": 35
         },
         {
-          "start": 2286,
-          "end": 2287,
+          "start": 2165,
+          "end": 2166,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2288,
-          "end": 2347,
+          "start": 2167,
+          "end": 2226,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/registry.py",
           "sourceStart": 19,
           "sourceEnd": 78
         },
         {
-          "start": 2348,
-          "end": 2350,
+          "start": 2227,
+          "end": 2229,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2351,
-          "end": 2442,
+          "start": 2230,
+          "end": 2321,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_sessions/body.py",
           "sourceStart": 19,
           "sourceEnd": 110
         },
         {
-          "start": 2443,
-          "end": 2447,
+          "start": 2322,
+          "end": 2326,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         }

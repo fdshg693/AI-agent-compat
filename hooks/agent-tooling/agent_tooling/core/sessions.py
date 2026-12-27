@@ -1,4 +1,4 @@
-"""Tool-independent registry of live AI agent sessions.
+"""Tool-independent registry of running AI agent sessions, written by the hooks.
 
 One session is one JSON file named from ``agent`` + ``session_id`` so that
 ``start`` can create it and ``end`` can delete exactly the same file even when
@@ -7,9 +7,10 @@ the PID or CWD changed in between.  The registry lives in a per-user directory
 best-effort: hooks must never stop the agent, so callers such as
 ``hooks/scenarios/agent_sessions/registry.py`` swallow every exception.
 
-Liveness is a recorded PID plus a real liveness probe.  On Windows,
-``os.kill(pid, 0)`` is never used because it can terminate the process; the
-stdlib ``ctypes`` ``OpenProcess``/``GetExitCodeProcess`` pair is used instead.
+The files are a contract: ``agent-live`` (``sessions/agent-live``, provider
+``registry``) reads them, decides from the recorded PID or from ``last_seen``
+which sessions are still open, and removes the leftovers. Keep the location,
+the file names, the fields and the lock files in step with it.
 """
 
 from __future__ import annotations
@@ -28,9 +29,7 @@ from datetime import datetime, timezone
 from agent_tooling.core.fs_links import is_link_like
 
 SCHEMA_VERSION = 1
-DEFAULT_TTL_SECONDS = 12 * 60 * 60
 DIRECTORY_ENV = "AGENT_SESSIONS_DIR"
-TTL_ENV = "AGENT_SESSIONS_TTL"
 DIRECTORY_NAME = "agent-sessions"
 
 PID_SOURCES = ("agent", "host", "unknown")
@@ -38,26 +37,17 @@ PID_SOURCES = ("agent", "host", "unknown")
 SHELL_NAMES = frozenset({"powershell", "pwsh", "cmd", "sh", "bash", "zsh", "dash", "fish", "py"})
 
 _LABEL_RE = re.compile(r"[^A-Za-z0-9_.-]+")
-_STILL_ACTIVE = 259
-_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 __all__ = [
-    "DEFAULT_TTL_SECONDS",
     "DIRECTORY_ENV",
     "PID_SOURCES",
     "SCHEMA_VERSION",
-    "TTL_ENV",
-    "default_ttl",
     "end_session",
-    "entry_state",
     "find_agent_pid",
-    "is_live",
-    "is_pid_alive",
     "is_shell_name",
     "list_entries",
     "make_entry",
     "normalize_entry",
-    "prune",
     "registry_dir",
     "session_file_name",
     "session_path",
@@ -81,31 +71,6 @@ def _now_dt(now=None):
 
 def _iso(dt):
     return dt.astimezone(timezone.utc).isoformat(timespec="seconds")
-
-
-def _epoch(value):
-    if not isinstance(value, str):
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.timestamp()
-
-
-def default_ttl():
-    """Live-window for ``unknown`` PID sources; env ``AGENT_SESSIONS_TTL``."""
-    raw = os.environ.get(TTL_ENV)
-    if raw:
-        try:
-            value = float(raw)
-        except ValueError:
-            value = None
-        if value is not None and value >= 0:
-            return value
-    return DEFAULT_TTL_SECONDS
 
 
 # --- registry location ------------------------------------------------------
@@ -397,7 +362,7 @@ def end_session(agent, session_id, *, directory=None):
     return bool(_with_lock(path, action))
 
 
-# --- listing, liveness, prune ----------------------------------------------
+# --- listing ----------------------------------------------------------------
 
 
 def is_shell_name(name):
@@ -407,63 +372,6 @@ def is_shell_name(name):
         if base.endswith(suffix):
             base = base[: -len(suffix)]
     return base in SHELL_NAMES
-
-
-def is_pid_alive(pid):
-    try:
-        pid = int(pid)
-    except (TypeError, ValueError):
-        return False
-    if pid <= 0:
-        return False
-    if pid == os.getpid():
-        return True
-    if sys.platform == "win32":
-        return _windows_pid_alive(pid)
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
-
-
-def _windows_pid_alive(pid):
-    import ctypes
-
-    kernel32 = ctypes.windll.kernel32
-    handle = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-    if not handle:
-        return False
-    try:
-        code = ctypes.c_ulong()
-        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-            return False
-        return code.value == _STILL_ACTIVE
-    finally:
-        kernel32.CloseHandle(handle)
-
-
-def entry_state(entry, *, now=None, ttl=None):
-    return "live" if is_live(entry, now=now, ttl=ttl) else "stale"
-
-
-def is_live(entry, *, now=None, ttl=None):
-    """PID-primary liveness, with a ``last_seen`` grace for unknown PIDs."""
-    if not isinstance(entry, dict):
-        return False
-    pid = entry.get("pid")
-    source = entry.get("pid_source")
-    if source in ("agent", "host") and isinstance(pid, int) and pid > 0:
-        return is_pid_alive(pid)
-    window = default_ttl() if ttl is None else ttl
-    last = _epoch(entry.get("last_seen"))
-    if last is None:
-        return False
-    return (_now_dt(now).timestamp() - last) <= window
 
 
 def list_entries(directory=None):
@@ -482,34 +390,6 @@ def list_entries(directory=None):
             entries.append(entry)
     entries.sort(key=lambda e: (e["agent"], e["cwd"], e["started_at"]))
     return entries
-
-
-def prune(directory=None, *, now=None, ttl=None):
-    """Remove stale and unreadable session files. Live entries are untouched."""
-    target_dir = registry_dir(directory)
-    try:
-        names = sorted(os.listdir(target_dir))
-    except OSError:
-        return 0
-    removed = 0
-    for name in names:
-        if not name.endswith(".json") or name.startswith("."):
-            continue
-        path = os.path.join(target_dir, name)
-        entry = read_entry(path)
-        if entry is not None and is_live(entry, now=now, ttl=ttl):
-            continue
-
-        def action(target=path):
-            try:
-                os.remove(target)
-            except OSError:
-                return False
-            return True
-
-        if _with_lock(path, action):
-            removed += 1
-    return removed
 
 
 # --- PID ancestry -----------------------------------------------------------

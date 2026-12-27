@@ -113,54 +113,11 @@ def test_blank_or_missing_session_id_is_ignored(reg):
     assert json_files(reg) == []
 
 
-def test_live_when_real_pid_is_alive(reg):
-    sessions.start_session("claude", "live", cwd="/a", pid=os.getpid(), pid_source="agent")
-    entry = sessions.list_entries()[0]
-    assert sessions.is_pid_alive(os.getpid()) is True
-    assert sessions.is_live(entry) is True
-    assert sessions.entry_state(entry) == "live"
-
-
-def test_dead_pid_is_stale(reg):
-    sessions.start_session("claude", "dead", cwd="/a", pid=DEAD_PID, pid_source="agent")
-    entry = sessions.list_entries()[0]
-    assert sessions.is_pid_alive(DEAD_PID) is False
-    assert sessions.is_live(entry, now=BASE) is False
-    assert sessions.entry_state(entry, now=BASE) == "stale"
-
-
-def test_unknown_pid_source_uses_ttl(reg):
-    sessions.start_session("kilo", "unknown", cwd="/a", pid=0, pid_source="unknown", now=BASE)
-    entry = sessions.list_entries()[0]
-    assert sessions.is_live(entry, now=BASE + timedelta(seconds=50), ttl=100) is True
-    assert sessions.is_live(entry, now=BASE + timedelta(seconds=200), ttl=100) is False
-    assert sessions.is_live(entry, now=BASE + timedelta(seconds=200), ttl=10_000) is True
-
-
-def test_default_ttl_env_override(monkeypatch):
-    monkeypatch.delenv(sessions.TTL_ENV, raising=False)
-    assert sessions.default_ttl() == sessions.DEFAULT_TTL_SECONDS
-    monkeypatch.setenv(sessions.TTL_ENV, "1.5")
-    assert sessions.default_ttl() == 1.5
-    monkeypatch.setenv(sessions.TTL_ENV, "not-a-number")
-    assert sessions.default_ttl() == sessions.DEFAULT_TTL_SECONDS
-
-
-def test_prune_removes_stale_and_corrupt_but_keeps_live(reg):
-    sessions.start_session("claude", "live", cwd="/a", pid=os.getpid(), pid_source="agent")
-    sessions.start_session("claude", "dead", cwd="/a", pid=DEAD_PID, pid_source="agent", now=BASE)
-    (reg / "broken.json").write_text("{not json", encoding="utf-8")
-
-    removed = sessions.prune()
-    assert removed == 2
-    assert json_files(reg) == [sessions.session_file_name("claude", "live")]
-
-
 def test_pid_can_be_shared_across_sessions(reg):
     sessions.start_session("kilo", "one", cwd="/a", pid=os.getpid(), pid_source="host")
     sessions.start_session("kilo", "two", cwd="/b", pid=os.getpid(), pid_source="host")
     assert len(json_files(reg)) == 2
-    assert all(sessions.is_live(entry) for entry in sessions.list_entries())
+    assert len(sessions.list_entries()) == 2
 
 
 def test_corrupt_and_invalid_entries_are_skipped(reg):
@@ -204,7 +161,6 @@ def test_registry_apply_event_is_fail_open(reg):
 def test_list_entries_on_missing_directory_returns_empty(tmp_path):
     missing = tmp_path / "does-not-exist"
     assert sessions.list_entries(str(missing)) == []
-    assert sessions.prune(str(missing)) == 0
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX mode bits only")

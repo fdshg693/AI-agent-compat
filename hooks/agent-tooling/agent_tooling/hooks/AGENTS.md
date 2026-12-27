@@ -149,7 +149,7 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 - 届いた件名・本文は `<mailbox-text>` で囲み、囲みに似た文字列と見えない文字を除く。囲みの外に出すのは、1 行にした送信元・宛先（依頼と返信のそれぞれ）と受信可能時刻だけ。人間宛と受信待ちのものは、件数も出さない（何を知らせるかはサーバーが決める）。文面は 4,000 文字・5 件までで、入らない依頼は途中で切らずに丸ごと省く
 - 設定・場所の判定・文字の除去・宛先と受信可能時刻の出し方は CLI と同じ規則を持つ（[フックとそろえている規則](../../../../../tools/agent-mailbox/README.md#フックとそろえている規則)）。片方を変えたら、もう片方と両方のテストを変える
 
-レジストリの場所（`AGENT_SESSIONS_DIR`）と一覧コマンド `agent-sessions`（永続表示 `--watch` を含む）は [agent-compat/hooks/agent-tooling/README.md](../../README.md) の「Agent Sessions」を参照。
+レジストリの場所（`AGENT_SESSIONS_DIR`）と形式は [agent-compat/hooks/agent-tooling/README.md](../../README.md#agent-sessions) を参照。一覧は [agent-live](../../../../sessions/agent-live/README.md)。
 
 ### テスト
 

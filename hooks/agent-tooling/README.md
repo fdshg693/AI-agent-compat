@@ -52,70 +52,31 @@ are not hand-edited.
 
 ## Commands
 
-| Command               | Purpose                                                                             | Entry module                    |
-| --------------------- | ----------------------------------------------------------------------------------- | ------------------------------- |
-| `agent-context-check` | Advisory list of context sources for staged changes or one explicitly selected file | `agent_tooling/cli.py`          |
-| `agent-sessions`      | List the per-user registry of live AI agent sessions (or watch it)                  | `agent_tooling/sessions_cli.py` |
+| Command               | Purpose                                                                             | Entry module           |
+| --------------------- | ----------------------------------------------------------------------------------- | ---------------------- |
+| `agent-context-check` | Advisory list of context sources for staged changes or one explicitly selected file | `agent_tooling/cli.py` |
 
 ## Agent Sessions
 
 The `agent_sessions` hook scenario registers AI agent sessions in a per-user
-registry, and `agent-sessions` lists them.
+registry. To list them, use [agent-live](../../sessions/agent-live/README.md),
+which also reads the records that the tools keep themselves
+(`agent-live --prune` removes leftovers of crashed sessions).
 
-```text
-uv run --project agent-compat/hooks/agent-tooling agent-sessions
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --all
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --prune
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --json
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --agent claude
-```
+The registry is a contract that `agent-live` reads; change both sides together
+(`agent_tooling/core/sessions.py` and `agent_live/providers/registry.py`):
 
-After installing the package, the equivalent command is `agent-sessions`. The
-default view lists live sessions only; stale (crashed) entries appear with
-`--all` and are removed only when `--prune` is given. `--json` emits a stable
-structure, and `--prune --json` wraps it as
-`{ "sessions": [...], "pruned": N }`. Without `--watch`, the command prints one
-snapshot and exits.
+- One JSON file per session, `<agent>-<session id>-<16 hex digits>.json`, with
+  `schema`, `agent`, `session_id`, `pid`, `pid_source`, `cwd`, `started_at`,
+  `last_seen` and `hook_event`. A start creates it and an end deletes it.
+- `pid_source` is `agent` (an ancestor of the hook), `host` (a server that runs
+  every session) or `unknown` (`pid` is `0`).
+- Writers hold an exclusive lock on `<file>.lock`. Lock files are never deleted.
 
-Every run also collapses PID-reuse duplicates: when a session's `end` never
-arrives (interrupt, crash) and its process is replaced or its PID reused, older
-entries keep the same PID and still look live. Entries that share a positive
-PID are reduced to the one with the newest `last_seen`; snapshot runs report the
-removed count on stderr. This applies to every PID source, including the shared
-Kilo `host` PID. The cleanup lives in the CLI only; the hooks never perform it.
-
-### Persistent view (`--watch`)
-
-`--watch` (or `-w`) keeps the process alive and refreshes the view every
-`--interval` seconds (default `3`) until interrupted with `Ctrl-C`:
-
-```text
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --watch
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --watch --interval 1
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --watch --json
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --watch --all --prune
-```
-
-The output depends on where it is written:
-
-- On a terminal (TTY), the same screen is redrawn in place with ANSI escapes.
-- In a pipe or redirect, frames are appended without control characters, so
-  logs stay readable.
-- With `--json`, each refresh is one compact JSON record per line (NDJSON).
-- `--prune` runs once per refresh and the removed count appears in the frame
-  (or the NDJSON record), not on stderr.
-- If the downstream consumer stops early (`--watch --json | head`), the command
-  exits without a traceback.
-
-### Environment variables
-
-| Variable             | Purpose                                                        | Default                                                                                                                                        |
-| -------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENT_SESSIONS_DIR` | Registry directory                                             | `%TEMP%\agent-sessions` on Windows; `$XDG_RUNTIME_DIR/agent-sessions`, `$XDG_CACHE_HOME/agent-sessions`, or `~/.cache/agent-sessions` on POSIX |
-| `AGENT_SESSIONS_TTL` | Live window in seconds for entries whose PID source is unknown | `43200` (12 hours)                                                                                                                             |
-
-Liveness is PID-based; entries whose PID source is unknown fall back to the
-`last_seen` window set by `AGENT_SESSIONS_TTL`.
+| Variable             | Used by            | Purpose                                                           | Default                                                                                                                                        |
+| -------------------- | ------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENT_SESSIONS_DIR` | hook, `agent-live` | Registry directory                                                | `%TEMP%\agent-sessions` on Windows; `$XDG_RUNTIME_DIR/agent-sessions`, `$XDG_CACHE_HOME/agent-sessions`, or `~/.cache/agent-sessions` on POSIX |
+| `AGENT_SESSIONS_TTL` | `agent-live`       | Seconds after which an entry with an unknown PID counts as closed | `43200` (12 hours)                                                                                                                             |
 
 ## Development
 

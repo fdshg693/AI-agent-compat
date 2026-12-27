@@ -21,7 +21,6 @@ agent-hook-kit = { path = "../agent-hook-kit", editable = true }
 
 [project.scripts]
 agent-context-check = "agent_tooling.cli:main"
-agent-sessions = "agent_tooling.sessions_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
