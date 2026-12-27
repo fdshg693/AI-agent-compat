@@ -5,7 +5,7 @@ steps: # 上から実行順
   01-research-contracts: done
   02-activity-and-claude: done
   06-research-remaining-clis: done
-  03-other-tools: todo
+  03-other-tools: in-progress
   04-stats: todo
   05-docs-and-skill: todo
   99-wrap-up: todo

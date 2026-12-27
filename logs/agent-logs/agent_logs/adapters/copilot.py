@@ -19,6 +19,11 @@ Spec: skills/plugins/ai-tools-knowledge/skills/copilot-logs/SKILL.md
   (the recorded ``cost`` is not USD).
 - Never emitted (prompt / instruction bodies): ``system.message``, ``instruction.update``,
   ``hook.*``. ``session.start`` / ``session.context_changed`` are metadata only.
+- Activities: ``skill.invoked[_ref]`` (not the paired ``skill`` tool call), ``subagent.*`` (the
+  child stays in the same file, so there is no ``child_id``) and ``hook.start`` + ``hook.end``.
+  No record names the hook script, so ``name`` is ``None``. ``success: true`` does not mean
+  "allowed": a denial is read from ``output``. A crashed hook also stops the tool, but counts
+  as ``error``. Of the hook input only the tool names and call ids are looked at.
 - A broken last line is dropped silently (the session may be in use); a broken line in the
   middle is warned about.
 - Never opened: ``config.json`` (account, trusted folders), ``mcp-config.json``, ``ide/``,
@@ -34,9 +39,9 @@ from pathlib import Path
 from typing import Any
 
 from agent_logs.adapters.base import Adapter, tally_records
-from agent_logs.model import Event, Filters, Session, SourceInfo
+from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import home, list_dir, mtime, normalize_path
-from agent_logs.readers import dumps_compact
+from agent_logs.readers import dumps_compact, iter_jsonl
 from agent_logs.timeutil import parse_ts
 
 _TOKEN_KEYS = ("tokens_in", "tokens_out", "tokens_cache_read", "tokens_cache_write")
@@ -45,11 +50,15 @@ _HIDDEN = {"system.message", "instruction.update", "hook.start", "hook.end"}
 # metadata-only event types
 _META = {"session.start", "session.context_changed", "session.resume"}
 _HOSTS = {"github/cli": "cli"}
+_ACTIVITY_LINES = ('"skill.invoked', '"subagent.', '"hook.')
+_SKILL_TRIGGERS = {"agent-invoked": "model", "user-invoked": "user"}
+_HOOK_DENIAL = "Denied by preToolUse hook"
 
 
 class CopilotAdapter(Adapter):
     name = "copilot"
     env_var = "AGENT_LOGS_COPILOT_DIR"
+    activity_kinds = ("skill", "subagent", "hook")
 
     def root(self) -> Path:
         env = os.environ.get(self.env_var)
@@ -320,6 +329,78 @@ class CopilotAdapter(Adapter):
             else:
                 yield rec, None
 
+    # ------------------------------------------------------------ activities
+
+    def iter_activities(self, session: Session) -> Iterator[Activity]:
+        path = session.ref if isinstance(session.ref, Path) else Path(session.path or "")
+        subagents: dict[Any, Activity] = {}
+        hooks: dict[Any, tuple[Activity, dict[str, str | None]]] = {}
+        out: list[Activity] = []
+
+        def new(kind: str, rec: dict, key: Any, **values) -> Activity:
+            act = Activity(
+                session_id=session.id,
+                tool=self.name,
+                kind=kind,
+                ts=parse_ts(rec.get("timestamp")),
+                key=(key,) if key else None,
+                **values,
+            )
+            out.append(act)
+            return act
+
+        for rec in iter_jsonl(path, only_if_contains=_ACTIVITY_LINES):
+            t = rec.get("type")
+            data = rec.get("data") if isinstance(rec.get("data"), dict) else {}
+            if t in ("skill.invoked", "skill.invoked_ref"):
+                trigger = _SKILL_TRIGGERS.get(data.get("trigger"))
+                name = _str(data.get("name"))
+                new("skill", rec, rec.get("id"), name=name, trigger=trigger, status="ok")
+            elif t == "subagent.started":
+                cid = _str(data.get("toolCallId"))
+                name = _str(data.get("agentName"))
+                subagents[cid] = new("subagent", rec, cid, name=name, trigger="model", call_id=cid)
+            elif t in ("subagent.completed", "subagent.failed"):
+                act = subagents.get(_str(data.get("toolCallId")))
+                if act:
+                    act.status = "ok" if t == "subagent.completed" else "error"
+                    act.duration_ms = _int(data.get("durationMs"))
+                    act.tokens_total = _int(data.get("totalTokens"))
+            elif t == "hook.start":
+                hid = _str(data.get("hookInvocationId"))
+                event = _str(data.get("hookType"))
+                calls = _hook_calls(data.get("input"))
+                act = new("hook", rec, hid, trigger=_hook_trigger(event, calls))
+                act.call_id = next(iter(calls)) if len(calls) == 1 else None
+                if hid:
+                    hooks[hid] = (act, calls)
+            elif t == "hook.end":
+                act, calls = hooks.pop(_str(data.get("hookInvocationId")), (None, {}))
+                if act is None:
+                    continue
+                end = parse_ts(rec.get("timestamp"))
+                if act.ts and end and end >= act.ts:
+                    act.duration_ms = round((end - act.ts).total_seconds() * 1000)
+                output = data.get("output") if isinstance(data.get("output"), dict) else {}
+                denied = [
+                    k
+                    for k, v in output.items()
+                    if isinstance(v, str) and v.startswith(_HOOK_DENIAL)
+                ]
+                if data.get("success") is False:
+                    act.status = "error"
+                elif denied or output.get("decision") == "block":
+                    act.status = "blocked"
+                elif data.get("success") is True:
+                    act.status = "ok"
+                if len(denied) == 1 and denied[0] in calls:
+                    # One run covers every call of the turn; point at the one it stopped.
+                    act.call_id = denied[0]
+                    act.trigger = _hook_trigger(
+                        _str(data.get("hookType")), {denied[0]: calls[denied[0]]}
+                    )
+        yield from out
+
 
 class _State:
     """Per-file state shared between ``_walk`` and ``_summarize``."""
@@ -405,6 +486,23 @@ def _yaml_scalar(v: str) -> str | None:
     if " #" in v:
         v = v.split(" #", 1)[0].rstrip()
     return v or None
+
+
+def _hook_calls(value: Any) -> dict[str | None, str | None]:
+    """``call id -> tool name`` of the calls a hook ran for; nothing else is kept."""
+    if not isinstance(value, dict):
+        return {}
+    calls = value.get("toolCalls")
+    if isinstance(calls, list):
+        return {_str(c.get("id")): _str(c.get("name")) for c in calls if isinstance(c, dict)}
+    name = _str(value.get("toolName"))
+    return {_str(value.get("toolCallId")): name} if name else {}
+
+
+def _hook_trigger(event: str | None, calls: dict[str | None, str | None]) -> str | None:
+    names = set(calls.values())
+    tool = names.pop() if len(names) == 1 else None
+    return f"{event}:{tool}" if event and tool else event
 
 
 def _str(v: Any) -> str | None:

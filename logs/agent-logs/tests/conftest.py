@@ -8,6 +8,7 @@ is executed into ``<name>.db`` at the same relative place in the temp copy.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sqlite3
@@ -15,8 +16,30 @@ from pathlib import Path
 
 import pytest
 
+from agent_logs import cli
+
 FIXTURES = Path(__file__).parent / "fixtures"
 _CLEARED = ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLINE_DATA_DIR", "CLINE_DIR", "COPILOT_HOME")
+
+
+@pytest.fixture
+def activities(fixture_home, capsys):
+    """``activities("codex", "--kind", "skill")`` -> JSON rows of ``agent-logs activity`` for
+    ``fixtures/<tool>-activity/``, or sorted tuples of ``keys``. Checks that there is no
+    warning and no secret in the output."""
+    homes = {}
+
+    def run(tool: str, *argv: str, keys: tuple[str, ...] = ()) -> list:
+        if tool not in homes:
+            homes[tool] = fixture_home(f"{tool}-activity")
+        assert cli.main(["activity", "--json", "--limit", "0", "--tool", tool, *argv]) == 0
+        captured = capsys.readouterr()
+        assert "FAKE-SECRET" not in captured.out + captured.err
+        assert "warning" not in captured.err.lower()
+        rows = [json.loads(x) for x in captured.out.splitlines()]
+        return sorted((tuple(r[k] for k in keys) for r in rows), key=str) if keys else rows
+
+    return run
 
 
 @pytest.fixture
