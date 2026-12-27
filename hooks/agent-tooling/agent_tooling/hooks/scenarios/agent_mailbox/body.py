@@ -1,6 +1,6 @@
 """When a session starts, tell which work requests and replies arrived for this place.
 
-A place is this device, the repository and the branch. Nothing is said when nothing arrived
+A place is this device, the repository, the branch and the folder. Nothing is said when nothing arrived
 or when this device is not set up. A run where nobody can be asked is skipped, and
 ``AGENT_MAILBOX_DISABLE=1`` turns the hook off, which is the only way for ``agy -p``.
 """

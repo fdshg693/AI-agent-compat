@@ -175,23 +175,49 @@ def repo(tmp_path):
 
 
 def test_outside_git(tmp_path):
-    assert place.locate(str(tmp_path)) == place.Place()
+    assert place.locate(str(tmp_path)) == place.Place(cwd=os.path.realpath(tmp_path))
 
 
 def test_subfolder(repo):
     (repo / "a").mkdir()
-    assert place.locate(str(repo / "a")) == place.Place(origin=AI, branch="main")
+    root = os.path.realpath(repo)
+    expected = place.Place(os.path.join(root, "a"), root, origin=AI, branch="main")
+    assert place.locate(str(repo / "a")) == expected
 
 
 def test_worktree_has_its_own_branch(repo, tmp_path):
     git(repo, "worktree", "add", "-b", "feature/x", str(tmp_path / "other"))
     found = place.locate(str(tmp_path / "other"))
     assert (found.origin, found.branch) == (AI, "feature/x")
+    assert found.root == os.path.realpath(tmp_path / "other")
+
+
+def test_real_paths(repo, tmp_path):
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(repo, target_is_directory=True)
+    except OSError:
+        pytest.skip("no right to make symbolic links")
+    found = place.locate(str(link))
+    assert found.cwd == found.root == os.path.realpath(repo)
+
+
+def test_git_without_a_worktree(repo, tmp_path):
+    git(tmp_path, "clone", "--bare", str(repo), "bare.git")
+    for folder in (tmp_path / "bare.git", repo / ".git"):
+        found = place.locate(str(folder))
+        assert (found.cwd, found.root) == (os.path.realpath(folder), None)
+        assert (found.branch, found.problem) == ("main", None)
+
+
+def test_a_path_that_the_server_refuses_is_unknown():
+    assert place._real_path("/" + "a" * place.MAX_PATH_CHARS) is None
 
 
 def test_without_origin(repo):
     git(repo, "remote", "remove", "origin")
-    assert place.locate(str(repo)) == place.Place(branch="main")
+    root = os.path.realpath(repo)
+    assert place.locate(str(repo)) == place.Place(root, root, branch="main")
 
 
 def test_detached_and_unborn(repo, tmp_path):
@@ -249,7 +275,8 @@ def test_without_credentials(url, expected):
 def test_git_is_missing(repo, monkeypatch):
     monkeypatch.setenv("PATH", "")
     found = place.locate(str(repo))
-    assert found.origin is None and found.problem
+    assert found.origin is None and found.root is None and found.problem
+    assert found.cwd == os.path.realpath(repo)
 
 
 # ---------------------------------------------------------------------------
@@ -299,6 +326,11 @@ def test_party_and_target():
         ({"audience": "ai"}, "AI宛・どの環境でも"),
         ({"audience": "ai", "device": "mac"}, "AI宛・端末 mac"),
         ({"audience": "human", "branch": "a\nb"}, "人間宛・ブランチ a b"),
+        ({"folder": "a\nb"}, "フォルダ a b"),
+        (
+            {"device": "mac", "path": "/w/a\n## b", "folder": "a"},
+            "端末 mac・フォルダ a・パス /w/a ## b",
+        ),
     ],
 )
 def test_target_with_an_audience(value, expected):
@@ -400,6 +432,26 @@ def test_claimed_in_another_worktree_is_marked():
         assert "別のブランチ" in text.context(inbox(claimed=[claimed_request()]), branch)
 
 
+def test_requests_whose_snooze_is_over():
+    at = "2027-01-01T03:00:00.000000Z"
+    back = "## 後回しにした依頼（期限が来ました）\nID: "
+    mine = claimed_request(snoozed_until=at)
+    mine["claimer"]["agent"] = "claude-dispatch"
+    result = text.context(inbox(claimed=[mine]), "main")
+    assert back in result and "（着手中）" in result and "着手中の依頼" not in result
+    assert "着手: mac / github.com/a/b @ main（claude-dispatch）" in result
+    assert "別のブランチ" in text.context(inbox(claimed=[mine]), "other")
+    result = text.context(inbox([request(snoozed_until=at)]), "main")
+    assert back in result and "（未着手）" in result
+    never = text.context(inbox([request(snoozed_until=None)], [claimed_request(2)]), "main")
+    assert "後回しにした" not in never
+
+
+def test_context_tells_how_to_stop_the_notices():
+    result = text.context(inbox([request()]), "main")
+    assert "`agent-mailbox dismiss <ID>`" in result and "`agent-mailbox snooze <ID>" in result
+
+
 def test_replies_come_before_piled_up_requests():
     result = text.context(
         inbox([request(i) for i in range(9)], replies=[reply(50, "1", "2", "3")], open_total=70),
@@ -414,7 +466,7 @@ def test_replies_come_before_piled_up_requests():
 def test_long_texts_stay_in_the_limit_with_whole_markers():
     long = "あ" * 10_000
     party = {"kind": "device", "device": long, "repo": long, "branch": long, "agent": long}
-    target = {"repo": long, "device": long, "branch": long}
+    target = {"repo": long, "device": long, "branch": long, "folder": long, "path": long}
     fields = {"title": long, "preview": long, "sender": party, "target": target}
     for data in (
         inbox([request(i, **fields) for i in range(50)]),
@@ -432,14 +484,16 @@ def test_the_longest_reply_the_server_accepts_is_shown():
     # The limits of infra/agent-mailbox/lambda/validate.py
     place = {"device": "d" * 40, "repo": "r" * 512, "branch": "b" * 255}
     party = {"kind": "device", "agent": "a" * 32} | place
-    told = {"target": {"audience": "human"} | place, "not_before": "2027-01-01T03:00:00.000000Z"}
-    answer = reply(1, "あ" * 500, "い" * 500, title="う" * 200, sender=party, **told)
+    to = {"audience": "human", "folder": "f" * 255, "path": "/" + "p" * 4095} | place
+    told = {"target": to, "not_before": "2027-01-01T03:00:00.000000Z"}
+    # It sends one message for each request, the newest.
+    answer = reply(1, "あ" * 500, title="う" * 200, sender=party, **told)
     answer["request"]["claimer"] = party
     for message in answer["messages"]:
         message |= {"author": party} | told
     result = text.context(inbox(replies=[answer], replies_total=50), "main")
     assert len(result) <= text.MAX_CONTEXT_CHARS
-    assert result.count("ID: ") == 1 and result.count("返信の宛先: ") == 2
+    assert result.count("ID: ") == 1 and result.count("返信の宛先: ") == 1
 
 
 def test_text_that_imitates_the_hook_stays_inside_the_markers():
@@ -546,10 +600,30 @@ def test_arrived(connected, server, repo):
     [(path, body, headers)] = server.calls
     assert path == "/api/device/inbox"
     assert body == {
-        "session": {"origin": AI, "submodules": [], "branch": "main", "agent": connected.agent}
+        "session": {
+            "origin": AI,
+            "submodules": [],
+            "branch": "main",
+            "agent": connected.agent,
+            "cwd": os.path.realpath(repo),
+            "root": os.path.realpath(repo),
+        }
     }
     assert headers["Authorization"] == f"Bearer {TOKEN}"
     assert headers["X-Agent-Mailbox-Device"] == "mac"
+
+
+def test_outside_git_the_root_is_sent_as_unknown(connected, server, tmp_path):
+    connected.run({"cwd": str(tmp_path)})
+    session = server.calls[0][1]["session"]
+    assert (session["cwd"], session["root"]) == (os.path.realpath(tmp_path), None)
+
+
+def test_the_folder_of_the_process_is_not_sent(connected, server, repo, monkeypatch):
+    monkeypatch.chdir(repo)
+    assert check.check_inbox(connected.agent, None)
+    session = server.calls[0][1]["session"]
+    assert session["origin"] == AI and not {"cwd", "root"} & session.keys()
 
 
 def test_nothing_arrived(connected, server, tmp_path):
@@ -681,7 +755,8 @@ def test_antigravity_subagent_and_workspace(make_hook, server, monkeypatch, repo
     assert server.calls == []
     ids["conversationId"] = "root"
     assert hook.run({"workspacePaths": [str(repo)], "cwd": "/", **ids})[1]
-    assert server.calls[0][1]["session"]["origin"] == AI
+    session = server.calls[0][1]["session"]
+    assert (session["origin"], session["cwd"]) == (AI, os.path.realpath(repo))
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")

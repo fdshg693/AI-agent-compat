@@ -311,71 +311,71 @@
         },
         {
           "start": 1950,
-          "end": 2014,
+          "end": 2036,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/place.py",
           "sourceStart": 15,
-          "sourceEnd": 79
+          "sourceEnd": 101
         },
         {
-          "start": 2015,
-          "end": 2017,
+          "start": 2037,
+          "end": 2039,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2018,
-          "end": 2123,
+          "start": 2040,
+          "end": 2145,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/settings.py",
           "sourceStart": 18,
           "sourceEnd": 123
         },
         {
-          "start": 2124,
-          "end": 2126,
+          "start": 2146,
+          "end": 2148,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2127,
-          "end": 2316,
+          "start": 2149,
+          "end": 2351,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/text.py",
           "sourceStart": 14,
-          "sourceEnd": 203
+          "sourceEnd": 216
         },
         {
-          "start": 2317,
-          "end": 2319,
+          "start": 2352,
+          "end": 2354,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2320,
-          "end": 2457,
+          "start": 2355,
+          "end": 2495,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/check.py",
           "sourceStart": 22,
-          "sourceEnd": 159
+          "sourceEnd": 162
         },
         {
-          "start": 2458,
-          "end": 2460,
+          "start": 2496,
+          "end": 2498,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2461,
-          "end": 2505,
+          "start": 2499,
+          "end": 2543,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/body.py",
           "sourceStart": 18,
           "sourceEnd": 62
         },
         {
-          "start": 2506,
-          "end": 2510,
+          "start": 2544,
+          "end": 2548,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         }
@@ -2655,71 +2655,71 @@
         },
         {
           "start": 1813,
-          "end": 1877,
+          "end": 1899,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/place.py",
           "sourceStart": 15,
-          "sourceEnd": 79
+          "sourceEnd": 101
         },
         {
-          "start": 1878,
-          "end": 1880,
+          "start": 1900,
+          "end": 1902,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 1881,
-          "end": 1986,
+          "start": 1903,
+          "end": 2008,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/settings.py",
           "sourceStart": 18,
           "sourceEnd": 123
         },
         {
-          "start": 1987,
-          "end": 1989,
+          "start": 2009,
+          "end": 2011,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 1990,
-          "end": 2179,
+          "start": 2012,
+          "end": 2214,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/text.py",
           "sourceStart": 14,
-          "sourceEnd": 203
+          "sourceEnd": 216
         },
         {
-          "start": 2180,
-          "end": 2182,
+          "start": 2215,
+          "end": 2217,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2183,
-          "end": 2320,
+          "start": 2218,
+          "end": 2358,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/check.py",
           "sourceStart": 22,
-          "sourceEnd": 159
+          "sourceEnd": 162
         },
         {
-          "start": 2321,
-          "end": 2323,
+          "start": 2359,
+          "end": 2361,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2324,
-          "end": 2368,
+          "start": 2362,
+          "end": 2406,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/body.py",
           "sourceStart": 18,
           "sourceEnd": 62
         },
         {
-          "start": 2369,
-          "end": 2373,
+          "start": 2407,
+          "end": 2411,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         }
@@ -8670,71 +8670,71 @@
         },
         {
           "start": 1777,
-          "end": 1841,
+          "end": 1863,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/place.py",
           "sourceStart": 15,
-          "sourceEnd": 79
+          "sourceEnd": 101
         },
         {
-          "start": 1842,
-          "end": 1844,
+          "start": 1864,
+          "end": 1866,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 1845,
-          "end": 1950,
+          "start": 1867,
+          "end": 1972,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/settings.py",
           "sourceStart": 18,
           "sourceEnd": 123
         },
         {
-          "start": 1951,
-          "end": 1953,
+          "start": 1973,
+          "end": 1975,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 1954,
-          "end": 2143,
+          "start": 1976,
+          "end": 2178,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/text.py",
           "sourceStart": 14,
-          "sourceEnd": 203
+          "sourceEnd": 216
         },
         {
-          "start": 2144,
-          "end": 2146,
+          "start": 2179,
+          "end": 2181,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2147,
-          "end": 2284,
+          "start": 2182,
+          "end": 2322,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/check.py",
           "sourceStart": 22,
-          "sourceEnd": 159
+          "sourceEnd": 162
         },
         {
-          "start": 2285,
-          "end": 2287,
+          "start": 2323,
+          "end": 2325,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2288,
-          "end": 2332,
+          "start": 2326,
+          "end": 2370,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/body.py",
           "sourceStart": 18,
           "sourceEnd": 62
         },
         {
-          "start": 2333,
-          "end": 2337,
+          "start": 2371,
+          "end": 2375,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         }
@@ -13073,71 +13073,71 @@
         },
         {
           "start": 1779,
-          "end": 1843,
+          "end": 1865,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/place.py",
           "sourceStart": 15,
-          "sourceEnd": 79
+          "sourceEnd": 101
         },
         {
-          "start": 1844,
-          "end": 1846,
+          "start": 1866,
+          "end": 1868,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 1847,
-          "end": 1952,
+          "start": 1869,
+          "end": 1974,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/settings.py",
           "sourceStart": 18,
           "sourceEnd": 123
         },
         {
-          "start": 1953,
-          "end": 1955,
+          "start": 1975,
+          "end": 1977,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 1956,
-          "end": 2145,
+          "start": 1978,
+          "end": 2180,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/text.py",
           "sourceStart": 14,
-          "sourceEnd": 203
+          "sourceEnd": 216
         },
         {
-          "start": 2146,
-          "end": 2148,
+          "start": 2181,
+          "end": 2183,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2149,
-          "end": 2286,
+          "start": 2184,
+          "end": 2324,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/check.py",
           "sourceStart": 22,
-          "sourceEnd": 159
+          "sourceEnd": 162
         },
         {
-          "start": 2287,
-          "end": 2289,
+          "start": 2325,
+          "end": 2327,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         },
         {
-          "start": 2290,
-          "end": 2334,
+          "start": 2328,
+          "end": 2372,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/agent_mailbox/body.py",
           "sourceStart": 18,
           "sourceEnd": 62
         },
         {
-          "start": 2335,
-          "end": 2339,
+          "start": 2373,
+          "end": 2377,
           "kind": "build",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py"
         }

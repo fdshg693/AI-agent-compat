@@ -1,10 +1,10 @@
 ---
 type: Plan
-status: ready
+status: implementing-in-progress
 steps: # 上から実行順
-  send-place: todo # 作業フォルダと git のルートを送り、新しい宛先を表示する
-  hiding-texts: todo # 後回しの期限の表示と、案内文
-  wrap-up: todo
+  send-place: done # 作業フォルダと git のルートを送り、新しい宛先を表示する
+  hiding-texts: done # 後回しの期限の表示と、案内文
+  wrap-up: in-progress
 ---
 
 # agent_mailbox フックのフォルダ・後回しへの対応 実装プラン

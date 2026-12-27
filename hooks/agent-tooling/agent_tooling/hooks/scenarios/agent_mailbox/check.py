@@ -129,18 +129,21 @@ def check_inbox(agent: str, cwd: object) -> Notice | None:
         settings = load_settings()
         if settings is None:
             return None
-        place: Place = locate(cwd if isinstance(cwd, str) and cwd else os.getcwd())
+        folder = cwd if isinstance(cwd, str) and cwd else None
+        place: Place = locate(folder or os.getcwd())
         if place.problem:
             log_problem(agent, place.problem)
-        data = _fetch_in_time(
-            settings,
-            {
-                "origin": place.origin,
-                "submodules": list(place.submodules),
-                "branch": place.branch,
-                "agent": agent,
-            },
-        )
+        session = {
+            "origin": place.origin,
+            "submodules": list(place.submodules),
+            "branch": place.branch,
+            "agent": agent,
+        }
+        if folder:
+            # Without these the server ignores the folder of a target. The folder of this
+            # process is only a guess, and a wrong one would hide requests.
+            session |= {"cwd": place.cwd, "root": place.root}
+        data = _fetch_in_time(settings, session)
         counts = summary(data)
         if not counts:
             return None
