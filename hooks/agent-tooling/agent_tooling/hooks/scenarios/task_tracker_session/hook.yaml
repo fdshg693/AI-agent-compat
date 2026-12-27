@@ -7,6 +7,6 @@ module: agent_tooling.hooks.scenarios.task_tracker_session.body
 distributable: true
 agents:
   claude:
-    registrations:
-      - event: UserPromptExpansion
+    registration_overrides:
+      UserPromptExpansion:
         matcher: ^task-tracker$

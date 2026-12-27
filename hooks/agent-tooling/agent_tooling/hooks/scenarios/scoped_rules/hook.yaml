@@ -14,13 +14,11 @@ agents:
       - event: SessionStart
         matcher: compact
   codex:
-    registrations:
-      - event: PreToolUse
-        matcher: ^(apply_patch|Bash)$
+    registration_overrides:
+      PreToolUse:
         statusMessage: Checking scoped Claude Rules
         additionalContextLimit: 4000
-      - event: PostCompact
-      - event: SessionStart
+      SessionStart:
         matcher: clear
   cursor:
     registrations:

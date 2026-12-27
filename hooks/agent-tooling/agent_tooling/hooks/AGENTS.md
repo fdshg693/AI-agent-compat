@@ -18,8 +18,10 @@
 [agent-hook-kit](../../../agent-hook-kit/README.md) で書く。書き方はこの 1 通りで、標準入力や生の JSON を自分で扱うと `tests/test_hook_rules.py` が失敗する（[agent-tooling の「守ること」](../../AGENTS.md#守ること)）。
 
 1. `scenarios/<id>/body.py` に `hook = Hook("<id>")` と関数を書く。ツールごとの違いは、`nested_agents_md` の `SETTINGS` のように `event.agent` で引く設定にする
-2. `scenarios/<id>/hook.yaml` に `module: agent_tooling.hooks.scenarios.<id>.body` と `agents` を書く。`registrations` は、導かれる登録に無いもの（`statusMessage` など）が要るときだけ書く
-3. テストは `agent_hook_kit.testing.HookTester` で書き、ビルドする
+2. `scenarios/<id>/hook.yaml` に `module: agent_tooling.hooks.scenarios.<id>.body` と `agents` を書く。登録は関数から導かれる。`timeout`・`statusMessage` などの値や matcher を変えるだけなら `registration_defaults`・`registration_overrides` を、対象のツールやイベントを自分で決めるときだけ `registrations` を書く
+3. 「1 回だけ」の記録は、自分で書かずに `agent_hook_kit.state` の `Once` を使う。文脈を渡すなら `scope="agent"` にし、`@hook.compacted` で `reset()` する。実際に渡すものだけを `claim` する（長さの上限があるなら `core/new_texts.py`）。付け外しする印や数は対象外（`notify` の `marks.py`、`common/long_run_state.py`）
+4. 触ったファイルだけを見るなら `event.files`、検索したフォルダも見るなら `event.paths` を使う
+5. テストは `agent_hook_kit.testing.HookTester` で書き、ビルドする
 
 エージェントを足すときは、`hook.yaml` の `agents` に足し、`body.py` の設定にそのツールの値を足す。
 
@@ -56,9 +58,17 @@ agents:
       - event: PreToolUse
         matcher: Read|Edit|Write|Bash # 任意（CwdChanged のように非対応なら省略）
         timeout: 10 # ツール別に許可されたキーのみ
+      - event: SessionStart
+        matcher: compact
     seed_files: # 任意。初回だけ置く設定テンプレート
       - source: config.example.yaml # scenario ディレクトリ相対
         path: config/nested_agents_md.yaml # インストール先ディレクトリ相対
+  codex:
+    registration_defaults: # 任意。導いた登録のすべてに足す値（registrations とは一緒に書けない）
+      timeout: 10
+    registration_overrides: # 任意。イベントごとの値。matcher も書ける
+      PreToolUse:
+        additionalContextLimit: 4000
   kilo: {}
 ```
 

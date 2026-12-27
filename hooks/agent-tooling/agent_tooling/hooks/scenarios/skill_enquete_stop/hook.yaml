@@ -7,6 +7,5 @@ module: agent_tooling.hooks.scenarios.skill_enquete_stop.body
 distributable: false
 agents:
   claude:
-    registrations:
-      - event: Stop
-        timeout: 30
+    registration_defaults:
+      timeout: 30

@@ -8,6 +8,5 @@ distributable: true
 requires_tools: [aim]
 agents:
   claude:
-    registrations:
-      - event: UserPromptSubmit
-        timeout: 60
+    registration_defaults:
+      timeout: 60

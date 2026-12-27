@@ -15,15 +15,12 @@ agents:
       - event: SessionEnd
         matcher: "*"
   codex:
-    registrations:
-      - event: SessionStart
+    registration_overrides:
+      SessionStart:
         statusMessage: Registering agent session
-      - event: SessionEnd
+      SessionEnd:
         statusMessage: Removing agent session
-  cursor:
-    registrations:
-      - event: sessionStart
-      - event: sessionEnd
+  cursor: {}
   antigravity:
     registrations:
       - event: PreToolUse
@@ -31,8 +28,5 @@ agents:
       - event: PreInvocation
       - event: Stop
   # camelCase 名で登録する（PascalCase 名は Claude 互換のペイロードになる）。サブエージェントのイベントは無視
-  copilot:
-    registrations:
-      - event: sessionStart
-      - event: sessionEnd
+  copilot: {}
   kilo: {}

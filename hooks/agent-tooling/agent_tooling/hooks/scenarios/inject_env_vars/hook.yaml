@@ -7,9 +7,6 @@ module: agent_tooling.hooks.scenarios.inject_env_vars.body
 distributable: true
 agents:
   claude:
-    registrations:
-      - event: PreToolUse
-        matcher: ^(Bash|PowerShell)$
     seed_files:
       - source: inject_env_vars.yaml
         path: config/inject_env_vars.yaml

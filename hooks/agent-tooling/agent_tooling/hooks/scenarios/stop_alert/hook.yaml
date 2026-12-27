@@ -8,7 +8,6 @@ module: agent_tooling.hooks.scenarios.stop_alert.body
 distributable: true
 agents:
   claude:
-    registrations:
-      - event: Stop
-        timeout: 15
+    registration_defaults:
+      timeout: 15
   kilo: {}

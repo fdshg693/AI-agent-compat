@@ -7,8 +7,8 @@ module: agent_tooling.hooks.scenarios.long_run_collector.body
 distributable: true
 agents:
   claude:
-    registrations:
-      - event: PostToolUse
+    registration_overrides:
+      PostToolUse:
         matcher: "*"
-      - event: PostToolUseFailure
+      PostToolUseFailure:
         matcher: "*"

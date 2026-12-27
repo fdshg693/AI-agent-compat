@@ -55,11 +55,19 @@ type: Plan Step
 
 - `TOOLING/agent_tooling/hooks/AGENTS.md`: 「1 回だけ」は `Once`、ファイルだけを見るなら `event.files`、`hook.yaml` の新しいキー
 
+## 実行中に判明した変更
+
+- 上限で切る処理を 2 本で共用する `core/new_texts.py` にまとめ、`core/{scoped,nested_context}.py` と `common/scoped.py` を消した。切られた分は次の呼び出しで渡る。1 つで上限を超えるものは、「省いた」という断り書きを 1 回だけ出し、後ろのものを止めない。
+- `nested_agents_md` は、調べたフォルダでなく渡したファイルを記録する。毎回調べ直しても 100 フォルダで約 7 ms、普段は 0.1 ms。後からできた `AGENTS.md` も渡るようになった。
+- Codex の `/clear` で `session_id` が変わるかは未確認なので、Codex だけ `SessionStart`（`clear`）でも記録を消す。
+- 新旧の成果物に同じ入力を流した違いは、`scoped_rules` の上限で切られた規則が次に渡る点だけ。
+- `registration_*` に書き換えたのは 11 フックの 14 件（`catalog.json` は同じ）。残りは、導くと対象のツール・並びが変わるので手書きのまま。
+
 ## 作業単位
 
 - [x] `scoped_rules` を移す
 - [x] `nested_agents_md` を移し、`cache.py` を消す
-- [ ] `hook.yaml` の見直し
+- [x] `hook.yaml` の見直し
 - [ ] アンブレラと各サブモジュールのフックを更新する。グローバルは、ユーザーの了承を得てから更新する
 - [ ] 実機での確認: 規則が 1 回だけ渡ること、圧縮の後にもう一度渡ること、フックのファイルを消してもツールが止まらないこと（Claude Code・Codex）
 - [ ] 前のプランから残った Codex の確認: アンブレラで `protect_generated` を信頼してもらい、`repo-hooks.yaml` などの編集が拒否されること。対話の画面で `notify` の完了通知が出ることと、`agent_mailbox` の受信箱が表示されること

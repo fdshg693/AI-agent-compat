@@ -6,6 +6,4 @@ description: ターン終了時にトランスクリプトから新しいアシ�
 module: agent_tooling.hooks.scenarios.long_run_statement_collector.body
 distributable: true
 agents:
-  claude:
-    registrations:
-      - event: Stop
+  claude: {}
