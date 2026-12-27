@@ -30,8 +30,9 @@ combined with AND semantics. Invalid expressions fail validation.
 
 The scoped-rules discovery reads only concrete touched paths supplied by an
 agent target, so a matching Rule can apply to a not-yet-existing Add File path.
-Its session cache is independent from nested AGENTS discovery and keys emitted
-content by scenario, Rule path, and body fingerprint.
+Each Rule is given once per agent, recorded with the kit's `Once` under its path
+and body fingerprint, and again after a compaction. Only what fits into the
+message is recorded (`agent_tooling/core/new_texts.py`).
 
 The `agent_sessions/` scenario declares `SCENARIO_ID = "agent_sessions"`, the
 normalized actions `start`/`end`/`cwd`/`heartbeat`, and the entry fields

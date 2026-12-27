@@ -9,7 +9,7 @@ steps: # 上から実行順
   05-events: done
   06-once: done
   07-snippet-and-check: done
-  08-migrate-agent-tooling: todo
+  08-migrate-agent-tooling: in-progress
   09-docs-and-release: todo
   99-wrap-up: todo
 ---

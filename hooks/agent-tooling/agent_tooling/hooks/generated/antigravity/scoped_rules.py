@@ -60,6 +60,8 @@ import fnmatch
 import itertools
 import sys
 import traceback
+import contextlib
+from collections.abc import Callable, Iterable
 from pathlib import Path
 import ast
 from dataclasses import dataclass
@@ -1878,6 +1880,113 @@ def run_hook(hook: Hook, agent: Agent, *, late: typing.AbstractSet[int] = frozen
     return 0
 
 
+# --- inlined from agent_hook_kit/state.py ---
+_ahk_STATE_VARIABLE = "AGENT_HOOK_KIT_STATE"
+# A conversation that is resumed later than this gets everything once more.
+_ahk_STATE_DAYS = 14
+
+
+class Once:
+    """Remembers keys between runs of a hook. Hooks may run at the same time.
+
+    ``scope="session"`` keeps one record per ``session_id``, which Claude Code and Codex share
+    with their subagents. ``scope="agent"`` keeps the main agent and every subagent apart; use
+    it for context, because a subagent does not see what was added to its parent.
+    """
+
+    def __init__(
+        self, hook_id: str, event: Event, *, scope: typing.Literal["session", "agent"]
+    ) -> None:
+        self._owner = _ahk_record_owner(hook_id, event, scope)
+
+    def claim(self, key: str) -> bool:
+        """True the first time for ``key``, and whenever it cannot be recorded.
+
+        Claim only what is really delivered: a claimed text that is then cut off is lost.
+        """
+        if self._owner is None:
+            return True
+        try:
+            folder = _ahk_record_folder(self._owner)
+            path = os.path.join(folder, _ahk_digest(key))
+        except OSError:
+            return True
+        try:
+            # Of several processes, only one can create the file.
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        except FileExistsError:
+            return False
+        except OSError:
+            return True
+        return True
+
+    def reset(self) -> None:
+        """Forget the keys of this scope, such as after a compaction."""
+        if self._owner is not None:
+            with contextlib.suppress(OSError):
+                _ahk_empty_folder(os.path.join(_ahk_records_root(), self._owner))
+
+
+def _ahk_digest(text: str) -> str:
+    # A path may hold bytes that are not valid text.
+    return hashlib.sha256(text.encode("utf-8", errors="surrogatepass")).hexdigest()
+
+
+def _ahk_record_owner(hook_id: str, event: Event, scope: str) -> str | None:
+    """The folder name of a record. None when the payload does not tell whose it is."""
+    session = event.session_id
+    if session is None:
+        return None
+    if scope == "session":
+        return _ahk_digest(json.dumps([hook_id, event.agent, scope, session]))
+    if event.subagent == "yes":
+        if event.subagent_id is None:
+            return None
+        # Copilot reports the parent's session at the start and the end of a subagent, and the
+        # subagent's own in between.
+        session = event.parent_session_id or session
+    return _ahk_digest(json.dumps([hook_id, event.agent, scope, session, event.subagent_id]))
+
+
+def _ahk_records_root() -> str:
+    chosen = os.environ.get(_ahk_STATE_VARIABLE)
+    if not chosen:
+        return _ahk_private_folder("once")
+    # A folder of its own, because old folders in it are deleted.
+    root = os.path.join(chosen, "once")
+    os.makedirs(root, exist_ok=True)
+    return root
+
+
+def _ahk_record_folder(owner: str) -> str:
+    root = _ahk_records_root()
+    folder = os.path.join(root, owner)
+    try:
+        os.mkdir(folder, 0o700)
+    except FileExistsError:
+        return folder
+    _ahk_delete_old_records(root)
+    return folder
+
+
+def _ahk_delete_old_records(root: str) -> None:
+    oldest = time.time() - _ahk_STATE_DAYS * 24 * 60 * 60
+    for name in os.listdir(root):
+        folder = os.path.join(root, name)
+        # Another process may be deleting the same folder.
+        with contextlib.suppress(OSError):
+            if re.fullmatch("[0-9a-f]{64}", name) and os.stat(folder).st_mtime < oldest:
+                _ahk_empty_folder(folder)
+                os.rmdir(folder)
+
+
+def _ahk_empty_folder(folder: str) -> None:
+    for name in os.listdir(folder):
+        # Already deleted by another process, or still open in one on Windows.
+        with contextlib.suppress(OSError):
+            os.unlink(os.path.join(folder, name))
+
+
 # --- inlined from core/discovery.py ---
 def find_repo_root(start_dir: str) -> str:
     current = os.path.abspath(start_dir)
@@ -1911,55 +2020,33 @@ def ancestor_chain(root: str, target_dir: str) -> list[str]:
     return chain
 
 
-# --- inlined from core/paths.py ---
-def normalize_repo_relative_path(root, raw_path):
-    """Return a repository-relative POSIX path, or raise for outside paths."""
-    if not isinstance(raw_path, str) or not raw_path.strip():
-        raise ValueError("path must be a non-empty string")
-    # Agents on Windows send backslash-separated paths; treat them the same on
-    # every OS (a literal backslash in a POSIX file name is not supported).
-    raw_path = raw_path.replace("\\", "/")
-    root_abs = os.path.abspath(root)
-    candidate = raw_path if os.path.isabs(raw_path) else os.path.join(root_abs, raw_path)
-    candidate = os.path.abspath(os.path.normpath(candidate))
-    try:
-        relative = os.path.relpath(candidate, root_abs)
-    except ValueError as exc:
-        raise ValueError(f"path is outside repository: {raw_path}") from exc
-    if relative == os.pardir or relative.startswith(os.pardir + os.sep):
-        raise ValueError(f"path is outside repository: {raw_path}")
-    return relative.replace(os.sep, "/")
+# --- inlined from core/new_texts.py ---
+def render_new_texts(
+    texts: Iterable[tuple[str, str]],
+    heading: str,
+    limit: int,
+    note: str,
+    claim: Callable[[str], bool],
+) -> str | None:
+    """Join the new ones of ``texts`` (key and text) under ``heading``. None: nothing is new.
 
-
-# --- inlined from core/scoped.py ---
-def normalize_touched_paths(root, raw_paths):
-    """Normalize concrete file paths and ignore directory-only events."""
-    result = set()
-    for raw_path in raw_paths or ():
-        if not isinstance(raw_path, str) or not raw_path:
-            continue
-        absolute = raw_path if os.path.isabs(raw_path) else os.path.join(root, raw_path)
-        if os.path.isdir(absolute):
-            continue
-        try:
-            result.add(normalize_repo_relative_path(root, raw_path))
-        except ValueError:
-            continue
-    return sorted(result)
-
-
-def render_rule_context(found, heading, max_chars):
-    """Render selected Rule bodies deterministically within an agent limit."""
-    parts = []
+    ``claim(key)`` is True the first time. Only what is returned is claimed: at the first text
+    over the limit, ``note`` ends the message, and the texts left out come with the next one.
+    A text that is over the limit alone never fits; the note about it is claimed instead, so
+    that it is given once and does not hold back the texts after it.
+    """
+    parts: list[str] = []
     total = 0
-    for rule in found:
-        block = f"{rule.rule_path} (matched {rule.file_path}):\n{rule.content}\n"
-        if total + len(block) > max_chars:
-            parts.append(f"(truncated: remaining Rules omitted, over {max_chars} chars)")
+    for key, text in texts:
+        if total + len(text) > limit:
+            if len(text) > limit and not claim(f"too long\0{key}"):
+                continue
+            parts.append(note)
             break
-        parts.append(block)
-        total += len(block)
-    return heading + "\n\n" + "\n".join(parts)
+        if claim(key):
+            parts.append(text)
+            total += len(text)
+    return heading + "\n\n" + "\n".join(parts) if parts else None
 
 
 # --- inlined from core/fs_links.py ---
@@ -2031,51 +2118,30 @@ def match_path(pattern: str, path: str) -> bool:
     return glob_regex(pattern).fullmatch(path.replace("\\", "/")) is not None
 
 
-# --- inlined from hooks/common/cache.py ---
-def cache_path_for(session_id, cache_name):
-    raw = str(session_id or "unknown")
-    label = re.sub(r"[^A-Za-z0-9_.-]+", "_", raw).strip("._") or "unknown"
-    digest = hashlib.sha256(raw.encode("utf-8", errors="replace")).hexdigest()[:16]
-    return os.path.join(tempfile.gettempdir(), cache_name, f"{label[:80]}-{digest}.json")
-
-
-def load_cache(session_id, cache_name):
-    cache_path = cache_path_for(session_id, cache_name)
+# --- inlined from core/paths.py ---
+def normalize_repo_relative_path(root, raw_path):
+    """Return a repository-relative POSIX path, or raise for outside paths."""
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        raise ValueError("path must be a non-empty string")
+    # Agents on Windows send backslash-separated paths; treat them the same on
+    # every OS (a literal backslash in a POSIX file name is not supported).
+    raw_path = raw_path.replace("\\", "/")
+    root_abs = os.path.abspath(root)
+    candidate = raw_path if os.path.isabs(raw_path) else os.path.join(root_abs, raw_path)
+    candidate = os.path.abspath(os.path.normpath(candidate))
     try:
-        with open(cache_path, "r", encoding="utf-8") as f:
-            return cache_path, set(json.load(f))
-    except Exception:
-        return cache_path, set()
-
-
-def save_cache(cache_path, seen):
-    try:
-        os.makedirs(os.path.dirname(cache_path), exist_ok=True)
-        with open(cache_path, "w", encoding="utf-8") as f:
-            json.dump(sorted(seen), f)
-    except Exception:
-        pass
+        relative = os.path.relpath(candidate, root_abs)
+    except ValueError as exc:
+        raise ValueError(f"path is outside repository: {raw_path}") from exc
+    if relative == os.pardir or relative.startswith(os.pardir + os.sep):
+        raise ValueError(f"path is outside repository: {raw_path}")
+    return relative.replace(os.sep, "/")
 
 
 # --- inlined from hooks/scenarios/scoped_rules/definition.py ---
 SCENARIO_ID: str = "scoped-rules"
 RULES_DIRECTORY: str = ".claude/rules"
 FILE_REGEXES: tuple[str, ...] = ()
-
-# --- inlined from hooks/scenarios/scoped_rules/cache.py ---
-CACHE_NAME = "scoped-rules"
-
-
-def cache_key(rule_path: str, content_fingerprint: str) -> str:
-    return f"{SCENARIO_ID}\x00{rule_path}\x00{content_fingerprint}"
-
-
-def load_emitted(session_id: str, cache_name: str = CACHE_NAME):
-    return load_cache(session_id, cache_name)
-
-
-def save_emitted(cache_path, emitted: set[str]) -> None:
-    save_cache(cache_path, emitted)
 
 
 # --- inlined from hooks/common/rules.py ---
@@ -2286,16 +2352,13 @@ def discover_scoped_rules(
     root: Path,
     touched_paths,
     *,
-    session_id: str,
     file_regexes: tuple[str, ...] | None = None,
-    cache_name: str = CACHE_NAME,
 ) -> list[MatchedRule]:
-    """Return each newly applicable Rule once, in deterministic order.
+    """Return each applicable Rule once, in deterministic order.
 
     Rule globs are evaluated directly against the supplied paths, including
     paths that do not exist yet (for example an Add File patch).
     """
-    root = Path(root).resolve()
     expressions = FILE_REGEXES if file_regexes is None else file_regexes
     regexes = _compile_regexes(tuple(expressions))
     touched = set()
@@ -2307,7 +2370,8 @@ def discover_scoped_rules(
     if not touched:
         return []
 
-    cache_path, emitted = load_emitted(session_id, cache_name)
+    # Only now: the touched paths may go through the same symlink as the given root.
+    root = Path(root).resolve()
     found: list[MatchedRule] = []
     for path in rule_paths(root):
         rule = parse_rule(path, root)
@@ -2321,10 +2385,6 @@ def discover_scoped_rules(
                     origins.append(RuleOrigin(rule.relative_path, pattern, touched_path))
         if not origins:
             continue
-        key = cache_key(rule.relative_path, rule.content_fingerprint)
-        if key in emitted:
-            continue
-        emitted.add(key)
         origins.sort(key=lambda origin: (origin.matched_path, origin.pattern))
         found.append(
             MatchedRule(
@@ -2337,7 +2397,6 @@ def discover_scoped_rules(
                 origins=tuple(origins),
             )
         )
-    save_emitted(cache_path, emitted)
     return found
 
 
@@ -2387,14 +2446,34 @@ def add_scoped_rules(event: BeforeTool) -> AddContext | None:
     settings = SETTINGS[event.agent]
     use_folder = settings.folder_is_root and event.folders
     root = event.folders[0] if use_folder else find_repo_root(event.cwd)
-    found = discover_scoped_rules(
-        Path(root),
-        normalize_touched_paths(root, [touched.path for touched in event.paths]),
-        session_id=event.session_id or "unknown",
+    found = discover_scoped_rules(Path(root), [touched.path for touched in event.files])
+    text = render_new_texts(
+        (
+            (
+                f"{rule.rule_path}\0{rule.content_fingerprint}",
+                f"{rule.rule_path} (matched {rule.file_path}):\n{rule.content}\n",
+            )
+            for rule in found
+        ),
+        settings.heading,
+        settings.max_chars,
+        f"(truncated: remaining Rules omitted, over {settings.max_chars} chars)",
+        Once(hook.id, event, scope="agent").claim,
     )
-    if not found:
-        return None
-    return AddContext(render_rule_context(found, settings.heading, settings.max_chars))
+    return AddContext(text) if text else None
+
+
+# The other agents have no event after a compaction.
+@hook.compacted(agents=("claude", "codex", "kilo"))
+def forget_rules(event: Compacted) -> None:
+    Once(hook.id, event, scope="agent").reset()
+
+
+# Codex is not known to change the session ID at /clear.
+@hook.session_start(agents=("codex",))
+def forget_rules_at_clear(event: SessionStart) -> None:
+    if event.source == "clear":
+        Once(hook.id, event, scope="agent").reset()
 
 
 # --- entry ---

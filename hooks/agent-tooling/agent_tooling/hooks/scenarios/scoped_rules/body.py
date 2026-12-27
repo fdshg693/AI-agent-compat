@@ -1,6 +1,7 @@
 """Add the Claude Rules (``.claude/rules/**/*.md``) whose ``paths`` match a touched file.
 
-Each Rule is added once per session, and again when its text changes.
+Each Rule is added once per agent (the main one and every subagent), and again when its text
+changes or the conversation was compacted.
 """
 
 from __future__ import annotations
@@ -8,10 +9,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from agent_hook_kit import AddContext, BeforeTool, Hook
+from agent_hook_kit import AddContext, BeforeTool, Compacted, Hook, SessionStart
+from agent_hook_kit.state import Once
 
 from agent_tooling.core.discovery import find_repo_root
-from agent_tooling.core.scoped import normalize_touched_paths, render_rule_context
+from agent_tooling.core.new_texts import render_new_texts
 
 from .discovery import discover_scoped_rules
 
@@ -45,11 +47,31 @@ def add_scoped_rules(event: BeforeTool) -> AddContext | None:
     settings = SETTINGS[event.agent]
     use_folder = settings.folder_is_root and event.folders
     root = event.folders[0] if use_folder else find_repo_root(event.cwd)
-    found = discover_scoped_rules(
-        Path(root),
-        normalize_touched_paths(root, [touched.path for touched in event.paths]),
-        session_id=event.session_id or "unknown",
+    found = discover_scoped_rules(Path(root), [touched.path for touched in event.files])
+    text = render_new_texts(
+        (
+            (
+                f"{rule.rule_path}\0{rule.content_fingerprint}",
+                f"{rule.rule_path} (matched {rule.file_path}):\n{rule.content}\n",
+            )
+            for rule in found
+        ),
+        settings.heading,
+        settings.max_chars,
+        f"(truncated: remaining Rules omitted, over {settings.max_chars} chars)",
+        Once(hook.id, event, scope="agent").claim,
     )
-    if not found:
-        return None
-    return AddContext(render_rule_context(found, settings.heading, settings.max_chars))
+    return AddContext(text) if text else None
+
+
+# The other agents have no event after a compaction.
+@hook.compacted(agents=("claude", "codex", "kilo"))
+def forget_rules(event: Compacted) -> None:
+    Once(hook.id, event, scope="agent").reset()
+
+
+# Codex is not known to change the session ID at /clear.
+@hook.session_start(agents=("codex",))
+def forget_rules_at_clear(event: SessionStart) -> None:
+    if event.source == "clear":
+        Once(hook.id, event, scope="agent").reset()

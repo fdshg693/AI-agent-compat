@@ -57,7 +57,7 @@ type: Plan Step
 
 ## 作業単位
 
-- [ ] `scoped_rules` を移す
+- [x] `scoped_rules` を移す
 - [ ] `nested_agents_md` を移し、`cache.py` を消す
 - [ ] `hook.yaml` の見直し
 - [ ] アンブレラと各サブモジュールのフックを更新する。グローバルは、ユーザーの了承を得てから更新する

@@ -587,6 +587,79 @@ def test_scoped_rules_over_the_limit_are_left_out(agent, scoped):
 
 
 @pytest.mark.parametrize("agent", sorted(RULE_HEADINGS))
+def test_scoped_rules_that_did_not_fit_come_with_the_next_call(agent, scoped):
+    repo, tester_for = scoped
+    front = '---\npaths:\n  - "**/*.py"\n---\n'
+    for name in ("a", "b"):
+        _write(repo / f".claude/rules/{name}.md", front + name * 9_000)
+    tester = tester_for(agent)
+    call = tester.samples.write("new.py", "x")
+    names = [
+        re.findall(r"rules/(\w+)\.md \(matched", tester.before(call).context or "")
+        for _ in range(3)
+    ]
+    assert names == [["a"], ["b", "python"], []]
+
+
+@pytest.mark.parametrize("agent", sorted(RULE_HEADINGS))
+def test_scoped_rules_ignore_folders(agent, scoped):
+    repo, tester_for = scoped
+    (repo / "pkg.py").mkdir()
+    tester = tester_for(agent)
+    assert tester.before(tester.samples.shell("ls pkg.py")).no_opinion
+
+
+COMPACTING = ("claude", "codex", "kilo")
+SUBAGENT = {"agent_id": "sub-1", "agent_type": "test-type"}
+
+
+@pytest.mark.parametrize("agent", COMPACTING)
+def test_scoped_rule_is_added_again_after_a_compaction(agent, scoped):
+    _, tester_for = scoped
+    _check_compaction(tester_for(agent))
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex"])
+def test_scoped_rule_is_added_to_every_subagent(agent, scoped):
+    _, tester_for = scoped
+    _check_subagents(tester_for(agent))
+
+
+def test_scoped_rule_is_added_again_after_clear_on_codex(scoped):
+    _, tester_for = scoped
+    _check_clear(tester_for("codex"))
+
+
+def _check_compaction(tester: HookTester) -> None:
+    call = tester.samples.shell("cat pkg/file.py")
+    assert tester.before(call).context
+    assert tester.before(call).no_opinion
+    assert tester.compacted().no_opinion
+    assert tester.before(call).context
+    assert tester.before(call).no_opinion
+
+
+def _check_subagents(tester: HookTester) -> None:
+    """Each gets it once, and the compaction of one leaves the others alone."""
+    call = tester.samples.shell("cat pkg/file.py")
+    assert tester.before(call).context
+    assert tester.before(call, **SUBAGENT).context
+    assert tester.before(call, **SUBAGENT).no_opinion
+    tester.compacted(**SUBAGENT)
+    assert tester.before(call).no_opinion
+    assert tester.before(call, **SUBAGENT).context
+
+
+def _check_clear(tester: HookTester) -> None:
+    call = tester.samples.shell("cat pkg/file.py")
+    assert tester.before(call).context
+    tester.session_start("resume")
+    assert tester.before(call).no_opinion
+    tester.session_start("clear")
+    assert tester.before(call).context
+
+
+@pytest.mark.parametrize("agent", sorted(RULE_HEADINGS))
 def test_scoped_rules_failure_lets_the_tool_run(agent, scoped):
     repo, tester_for = scoped
     _write(repo / ".claude/rules/python.md", "no frontmatter\n")
