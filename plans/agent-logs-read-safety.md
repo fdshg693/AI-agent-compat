@@ -1,9 +1,9 @@
 ---
 type: Plan
-status: planning-breakdown
+status: implementing-in-progress
 steps: # 上から実行順
-  safe-warnings: todo # 警告に例外の文を出さない
-  sqlite-side-files: todo # 計測してから、DB の開き方を決めて直す
+  safe-warnings: done # 警告に例外の文を出さない
+  sqlite-side-files: in-progress # 計測してから、DB の開き方を決めて直す
   wrap-up: todo
 ---
 
@@ -56,6 +56,12 @@ steps: # 上から実行順
 ## 進め方
 
 - **実行主体**: メインエージェント。直した後、定期実行用の `agent-logs` を入れ直す（`logs/agent-logs/README.md` の「定期実行」）。
+
+## 計画との差分
+
+- プランレビュー（2026-12-28）で、`safe` にツール名が無いこと、コピー中に DB が書き換わる競合、コピーの寿命が決まっていないことが分かった。`safe` にツール名と `hint` を足し、写しの前後で DB と WAL の先頭を比べて変わっていれば写し直し、寿命は 1 回の実行（`readers.snapshots`）にした。触るファイルに `base.py`・`archive.py`・`activity.py`・`stats.py`・`remote/` を足した。
+- 計測: 一時 DB で、閉じた WAL の DB を `ro` で開くと `-wal`・`-shm` が残る。既定の場所の 4 つの DB はすべて WAL。写しでの `sessions` は kilo 0.07→0.08 秒、cursor 0.07→0.09 秒、`search` は差なし。よって全部を一時コピーにした。
+- `-wal` が無いときだけ `immutable` で開く方式（`agent-live`）は採らない。セッションの一覧の途中でツールが起動・終了すると、行が欠けるか `-wal` が残る。
 
 ## 報告事項
 

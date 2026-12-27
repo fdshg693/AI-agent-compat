@@ -327,7 +327,11 @@ def unused_skills(adapters: list[Adapter], f: Filters) -> list[Candidate]:
                 key = f"{s.tool}:{name}"
                 found.setdefault(key, Candidate(key)).add({(s.tool, s.id)}, ts)
         except Exception as exc:  # noqa: BLE001
-            adapter.warn(f"{s.id}: reading skill listings failed ({type(exc).__name__}: {exc})")
+            adapter.warn(
+                f"{s.id}: reading skill listings failed ({type(exc).__name__}: {exc})",
+                kind="skill-listings",
+                session=s.id,
+            )
     used = {_activity_key(a) for a in iter_activities(adapters, f, sessions) if a.kind == "skill"}
     rows = [c for key, c in found.items() if key not in used]
     return sorted(rows, key=lambda c: (-len(c.sessions), c.key))

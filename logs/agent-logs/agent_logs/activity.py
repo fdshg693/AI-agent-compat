@@ -68,7 +68,11 @@ def iter_activities(
                     seen.add(key)
                 yield act
         except Exception as exc:  # noqa: BLE001
-            adapter.warn(f"{s.id}: reading activities failed ({type(exc).__name__}: {exc})")
+            adapter.warn(
+                f"{s.id}: reading activities failed ({type(exc).__name__}: {exc})",
+                kind="activities",
+                session=s.id,
+            )
 
 
 # ------------------------------------------------------------ hook script names

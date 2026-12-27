@@ -29,11 +29,11 @@ Python パッケージ `agent-logs`（本体は依存なし、Python 3.11+）、
 - **ログは読み取り専用。** ログのある場所に何も書かない（SQLite は `readers.open_sqlite` で開く。`-wal`/`-shm` が増える疑いがあるツールは `mode="copy"`）。
 - **外部と通信してよいのは `agent_logs/remote/` だけ。** 使うのは `push`・`pull`・`init` だけで、`cli.py` のそのコマンドの関数の中で読み込む。ほかのコマンドが読み込まないことを `tests/test_remote_config.py` で守る。サブコマンドを足したら、そこの一覧にも足す。
 - **保管先の作り方を知らない。** `infra/` のコード・`.env`・Terraform の出力を読まず、接続情報は `agent-logs` の設定ファイルだけから取る。開いているリポジトリの設定は読まない。
+- **例外の文を出さない。** SQLite などの例外は、会話の本文を写すことがある。警告は `ReadWarning.safe` で出し、`note:` や `error:` にも、ログを読んで出た例外の文を入れない。直し方の案内は `self.warn` の `hint=` に渡す。`self.warn` の文そのものは `push` の承認の記録（`signature`）の元なので、変えると承認が無効になる。毎回変わる値（一時コピーのパスなど）も入れない。
 - **秘密を出さない。** 接続情報を、表示・例外・状態ファイルに入れない（`StoreError` の文と `Store.target()` も）。
 - **`push` は、読めなかったことを成功として記録しない。** 決まりは `remote/push.py` の docstring。アダプタは次を守る。
   - セッションのある場所を `places()` で返す。無かった場所が現れると、`push` は最初から読み直す。開けなければ警告になる。
   - `self.warn` に、ファイル（`file=`）かセッション（`session=`）を渡す。多くのセッションが共有する DB・索引は `kind="index"`。`kind` は承認の記録に残るので、名前を変えない。
-  - 例外の文を `push` の出力に出さない（`ReadWarning.safe` を使う）。SQLite の例外は、会話の本文を写すことがある。
 - **保管の形式（`bundle.py`）を変えるときは `bundle.VERSION` を上げ、古い版も読めるままにする。** 端末から消えたセッションは、古い版でしか残っていない。`Session.to_dict`・`Event.to_dict` の項目も形式の一部で、項目を 1 つ足すだけで全セッションが上げ直しになる（端末名 `Session.device` を出さないのはこのため）。毎回変わる値（上げた時刻など）を入れない。中身が同じでも上げ直しになる。
 - **写しで答えられないことは、断る。** 写しには `Event.ok`・`Activity`・`raw` が無い。それを使う集計に `--from archive`・`all` が付いたら、0 件と出さずに終了コード 2 で止める（`cli.py` の `_needs_logs`）。
 - **`pull` は、手元の写しを減らさない側に倒す。** 消すのは、保管先に同じセッションの別の版があり、それを手元に置けたときだけ。決まりは `remote/pull.py` の docstring。キーは `bundle.parse_any_key` で検査してからパスにする。

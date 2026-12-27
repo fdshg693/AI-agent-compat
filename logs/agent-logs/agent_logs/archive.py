@@ -85,7 +85,8 @@ class ArchiveAdapter(Adapter):
                         yield _Copy(path, key)
 
     def _unreadable(self, path: Path, exc: Exception) -> None:
-        self.warn(f"{path}: {exc}; delete the file and pull again", file=path)
+        reason = f"{exc}; " if isinstance(exc, bundle.BadBundle) else ""  # one of our own texts
+        self.warn(f"{path}: {exc}", file=path, hint=f"{reason}delete the file and pull again")
 
 
 def adapters(tools: Iterable[str] | None = None) -> list[Adapter]:

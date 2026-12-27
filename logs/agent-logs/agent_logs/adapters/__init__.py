@@ -8,7 +8,7 @@ import os
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-from agent_logs.adapters.base import Adapter
+from agent_logs.adapters.base import Adapter, error_reason
 
 # name -> "module:Class"
 _REGISTRY = {
@@ -38,7 +38,7 @@ def load_many(names: list[str] | None) -> tuple[list[Adapter], list[str]]:
         try:
             adapters.append(load(name))
         except Exception as exc:  # noqa: BLE001 - isolate one broken adapter
-            errors.append(f"{name}: adapter unavailable ({type(exc).__name__}: {exc})")
+            errors.append(f"{name}: adapter unavailable ({error_reason(exc)})")
     return adapters, errors
 
 

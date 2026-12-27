@@ -404,7 +404,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         code = 0
     except KeyboardInterrupt:
         code = 130
-    warnings = load_errors + [w for a in adapters for w in a.warnings]
+    # Never the text of an error: it can quote a conversation.
+    warnings = load_errors + [w.safe for a in adapters for w in a.warnings]
     for msg in warnings:
         print(f"warning: {msg}", file=sys.stderr)
     # search and the other commands stay 0 when an adapter warns. export does not,
@@ -444,7 +445,7 @@ def cmd_sources(args, adapters: list[Adapter], _f: Filters) -> int:
         try:
             rows.extend([a.detect_extra()] if a.extra_root else a.detect())
         except Exception as exc:  # noqa: BLE001
-            a.warn(f"detect failed ({type(exc).__name__}: {exc})")
+            a.warn(f"detect failed ({type(exc).__name__}: {exc})", kind="detect")
     kinds = {a.name: list(a.activity_kinds) for a in adapters}
     if args.json:
         _ndjson({**r.to_dict(), "activity_kinds": kinds[r.tool]} for r in rows)

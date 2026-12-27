@@ -96,6 +96,18 @@ def derive_origin(session: Session, origin: str | None) -> None:
 EXTRA_NOTE = "root named in tags.jsonl"  # SourceInfo.note of an extra root
 
 
+def error_reason(error: BaseException) -> str:
+    """The kind of an error, without its text."""
+    reason = type(error).__name__
+    if isinstance(error, OSError) and error.strerror:
+        return f"{reason}: {error.strerror}"
+    # The code of a sqlite error, the module of a failed import.
+    name = getattr(error, "sqlite_errorname", None)
+    if isinstance(error, ImportError):
+        name = error.name
+    return f"{reason}: {name}" if name else reason
+
+
 class ReadWarning(str):
     """The text shown to the user, with what ``push`` needs to know about it.
 
@@ -107,27 +119,36 @@ class ReadWarning(str):
     kind: str
     file: str | None
     session: str | None
+    tool: str
+    hint: str  # what to do about it, shown whatever the error is
     error: BaseException | None  # the one being handled when the warning was made
 
-    def __new__(cls, text: str, kind: str, file: object = None, session: str | None = None):
+    def __new__(
+        cls,
+        text: str,
+        kind: str,
+        file: object = None,
+        session: str | None = None,
+        *,
+        tool: str = "",
+        hint: str = "",
+    ):
         self = super().__new__(cls, text)
-        self.kind, self.session = kind, session
+        self.kind, self.session, self.tool, self.hint = kind, session, tool, hint
         self.file = None if file is None else str(file)
         self.error = sys.exc_info()[1]
         return self
 
     @property
     def safe(self) -> str:
-        """Without the text of the error, which can quote the log (sqlite does). For output that
-        a scheduler keeps."""
+        """Without the text of the error, which can quote the log (sqlite does). The only form
+        to show; the full text is for ``signature``."""
+        hint = f"; {self.hint}" if self.hint else ""
         if self.error is None:
-            return str(self)
-        reason = type(self.error).__name__
-        if isinstance(self.error, OSError) and self.error.strerror:
-            reason += f": {self.error.strerror}"
-        elif name := getattr(self.error, "sqlite_errorname", None):
-            reason += f": {name}"
-        return f"{self.kind}: {self.file or self.session or 'all sessions'}: {reason}"
+            return f"{self}{hint}"
+        tool = f"{self.tool}: " if self.tool else ""
+        where = self.file or self.session or "all sessions"
+        return f"{tool}{self.kind}: {where}: {error_reason(self.error)}{hint}"
 
     @property
     def signature(self) -> str:
@@ -179,9 +200,12 @@ class Adapter:
         kind: str = "read",
         file: str | Path | None = None,
         session: str | None = None,
+        hint: str = "",
     ) -> None:
-        where = f" ({self.extra_root})" if self.extra_root else ""
-        self.warnings.append(ReadWarning(f"{self.name}{where}: {message}", kind, file, session))
+        tool = f"{self.name} ({self.extra_root})" if self.extra_root else self.name
+        self.warnings.append(
+            ReadWarning(f"{tool}: {message}", kind, file, session, tool=tool, hint=hint)
+        )
 
     def root(self) -> Path:
         raise NotImplementedError
