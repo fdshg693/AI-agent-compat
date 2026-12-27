@@ -1,0 +1,68 @@
+---
+type: Plan Step
+---
+
+# Step 8: 既存のフックを新しい部品へ移し、入れ直す
+
+## やること
+
+`agent-tooling` のフックが自作している記録とフォルダの判定を、キットの部品に置き換える。登録を見直し、入れ済みのフックを 1 回で更新する。
+
+## 読むべきファイル・実行推奨Grep
+
+**移す対象と、保つ振る舞いを知るため（優先度: 高）**
+
+- 読む: `TOOLING/agent_tooling/hooks/scenarios/{scoped_rules,nested_agents_md,notify}/`、`hooks/common/{cache,scoped}.py`、`core/scoped.py`
+- 読む: `TOOLING/tests/{test_scoped_rules,test_discovery,test_notify_adapters,test_builder,test_hook_rules}.py`
+- Grep: `load_cache|save_cache|cache_path_for|normalize_touched_paths` を `agent-compat/` に
+
+**入れ直しの手順を知るため（優先度: 高）**
+
+- 読む: `maintenance/docs/hook-distribution.md`、`agent-compat/plans/agent-hook-kit/12-remove-legacy.md` の「計画との差分」（この端末では `just` の 2 つのレシピが使えず、`skill-tools hooks update --source local` で行った）
+
+## 触るファイル
+
+### 変更
+
+- `TOOLING/agent_tooling/hooks/scenarios/scoped_rules/`（`body.py`・`discovery.py`・`hook.yaml`）、`nested_agents_md/`（同じ）、`notify/`（`body.py`・`marks.py`。下の決定を参照）
+- `TOOLING/agent_tooling/hooks/scenarios/*/hook.yaml`、`core/scoped.py`、生成物
+- `TOOLING/tests/`、`TOOLING/agent_tooling/hooks/AGENTS.md`
+
+### 削除
+
+- `TOOLING/agent_tooling/hooks/common/cache.py`、`scenarios/{scoped_rules,nested_agents_md}/cache.py`
+
+## 決定事項・注意点／落とし穴
+
+| 決定                                                                                                                     | 理由                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `scoped_rules` と `nested_agents_md` は `Once(scope="agent")` に移す                                                     | 今の記録は 1 つの JSON で、並列の呼び出しで消えうる。Codex では、親に渡した規則がサブエージェントに渡らない  |
+| 2 本に、圧縮の後で記録を消す関数を足す                                                                                   | 圧縮で消えた規則が、今は二度と渡らない。フィードバック `041903` が挙げた注意点に、既存のフックも当たっている |
+| `scoped_rules` のフォルダの除外は `event.files` に任せる。`nested_agents_md` は `event.paths` のまま                     | 後者は、検索したフォルダの `AGENTS.md` も渡すのが正しい                                                      |
+| `notify` の印は移さない                                                                                                  | 印は付け外しを繰り返す合図で、「1 回だけ」ではない。前のプランで、印の場所と名前を変えないと決めている       |
+| `hook.yaml` の `registrations` は、`catalog.json` の登録が変わらないものだけ、導いた登録と `registration_*` に書き換える | 登録の意味を変えずに、2 か所を直す手間だけを無くす。変わるものは理由があって手で書いてあるので残す           |
+
+- 落とし穴: `scoped_rules` は、規則の中身が変わったらもう一度渡す。`Once` のキーに中身のハッシュを入れて保つ。
+- 落とし穴: `nested_agents_md` は、調べたフォルダを記録している（ファイルが無くても記録する）。渡したファイルだけを記録する形に変えると、毎回フォルダを調べ直す。時間を測って決める。
+- 落とし穴: `/clear` で `session_id` が変わらないツールでは、`/clear` でも記録を消す（Step 1 の結果に合わせる）。
+- 落とし穴: 今の `scoped_rules` は、記録した後に文字数の上限で規則を切るので、切られた規則は二度と渡らない。上限に収まるものを決めてから、それだけを `claim` する。
+- 落とし穴: `Compacted` の無いツールでは「呼ばれない関数」の警告が出る。関数に `agents=(...)` を付けて絞り、警告 0 件を保つ。
+- 落とし穴: 圧縮のイベントを足すと、登録が増える。登録のコマンドの変更（Step 2）と合わせて 1 回で入れ直す。Codex では信頼が外れる。
+- 落とし穴: アンブレラの Codex 用の `nested_agents_md`・`scoped_rules`・`agent_sessions` は、ユーザーが意図して外している。戻さない。
+
+## ルール更新ポイント
+
+- `TOOLING/agent_tooling/hooks/AGENTS.md`: 「1 回だけ」は `Once`、ファイルだけを見るなら `event.files`、`hook.yaml` の新しいキー
+
+## 作業単位
+
+- [ ] `scoped_rules` を移す
+- [ ] `nested_agents_md` を移し、`cache.py` を消す
+- [ ] `hook.yaml` の見直し
+- [ ] アンブレラと各サブモジュールのフックを更新する。グローバルは、ユーザーの了承を得てから更新する
+- [ ] 実機での確認: 規則が 1 回だけ渡ること、圧縮の後にもう一度渡ること、フックのファイルを消してもツールが止まらないこと（Claude Code・Codex）
+
+## 進め方
+
+- **実行主体**: メインのエージェント。移す前の成果物を控え、同じ入力を新旧に流して違いを比べる（前のプランの Step 10 と同じ方法）。
+- Codex の `/hooks` での信頼はユーザーに頼む。待つ間も Step 9 の文書は進められる。
