@@ -3,7 +3,7 @@ type: Plan
 status: implementing-in-progress
 steps: # 上から実行順
   01-research-discovery: done
-  02-research-control-claude: in-progress
+  02-research-control-claude: done
   03-research-control-others: todo
   04-design: todo
   05-core-and-claude: todo
@@ -44,7 +44,7 @@ steps: # 上から実行順
 
 | ツール              | 一覧の手がかり                                                                                                                                                                                                 | 停止・送信の手がかり                                                                                                                                                                                                      | プロセスとセッション                                             |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Claude Code         | `claude agents --json`（公式）が VS Code 拡張のセッションも含む 25 件を返した。`status` は `busy`・`waiting`・`idle`。元は `~/.claude/sessions/<pid>.json`。コマンドは死んだ記録を消すので、ファイルを正にする | `claude stop` は background のセッション用。公式文書に、セッションの受信ソケットへスクリプトから投稿する方法がある（本文の形式は記載なし）。`claude --bg --resume <id>` で同じセッションを続けられる                      | 1 対 1                                                           |
+| Claude Code         | `claude agents --json`（公式）が VS Code 拡張のセッションも含む 25 件を返した。`status` は `busy`・`waiting`・`idle`。元は `~/.claude/sessions/<pid>.json`。コマンドは死んだ記録を消すので、ファイルを正にする | `claude stop` は background のセッション用。ほかは `SIGTERM`。受信ソケットへの投稿で動いたまま送れる（形式は文書に無い）。止めた後は `claude --bg --resume <id>` で同じセッションを続けられる（Step 2）                   | 1 対 1                                                           |
 | Codex               | `state_5.sqlite` の `threads` 表（サブエージェントの区別あり）と、rollout の `task_started`・`task_complete`。開いているスレッドは `thread-writer-locks/` をロックしている。プロセスは app-server が 3 つ      | `codex queue --thread --message [--resume]`、app-server の `turn/interrupt`・`turn/steer`・`thread/loaded/list`。常駐サーバーには `codex app-server proxy` でつながる。VS Code 拡張は自分の app-server を標準入出力で使う | **1 対多**                                                       |
 | Copilot             | `session-state/<id>/inuse.<pid>.lock`（CLI で実測。強制終了では残る）                                                                                                                                          | `copilot --resume <id> -p`                                                                                                                                                                                                | CLI は 1 対 1、VS Code の `copilot-runtime` は**1 対多**の見込み |
 | Kilo                | `kilo.db` で動作中だけ分かる。待機中は閉じたものと区別できない。`kilo serve` が 3 つ                                                                                                                           | `kilo run --session <id>`、サーバーの API。3 つとも、認証なしでは 401。`kilo` は PATH に無く、VS Code 拡張の中にだけある                                                                                                  | **1 対多**                                                       |
