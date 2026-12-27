@@ -12,7 +12,7 @@ steps: # 上から実行順
   08-stop: done
   09-send: done
   10-skill-and-docs: done
-  11-dogfood: todo
+  11-dogfood: paused
   99-wrap-up: todo
 ---
 
