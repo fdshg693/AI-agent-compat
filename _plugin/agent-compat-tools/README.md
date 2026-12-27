@@ -4,11 +4,11 @@
 
 ## 収録スキル
 
-| スキル                                                     | 対象                                                                                              | インストール                                                                        |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| [agent-logs-cli](skills/agent-logs-cli/SKILL.md)           | [`agent-logs`](../../logs/agent-logs/README.md)（ログの検索・集計）                               | `uv tool install --editable agent-compat/logs/agent-logs`（アンブレラのルートから） |
-| [agent-live-cli](skills/agent-live-cli/SKILL.md)           | [`agent-live`](../../sessions/agent-live/README.md)（いま開いているセッションの一覧・停止・送信） | `uv tool install --editable agent-compat/sessions/agent-live`（同上）               |
-| [writing-agent-hooks](skills/writing-agent-hooks/SKILL.md) | [`agent-hook-kit`](../../hooks/agent-hook-kit/README.md)（フックを書くための Python ライブラリ）  | 対象プロジェクトの開発用の依存に入れる（スキルの手順 1）                            |
+| スキル                                                     | 対象                                                                                                                | インストール                                                                        |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| [agent-logs-cli](skills/agent-logs-cli/SKILL.md)           | [`agent-logs`](../../logs/agent-logs/README.md)（ログの検索・集計と、スキル・サブエージェント・フックの利用の分析） | `uv tool install --editable agent-compat/logs/agent-logs`（アンブレラのルートから） |
+| [agent-live-cli](skills/agent-live-cli/SKILL.md)           | [`agent-live`](../../sessions/agent-live/README.md)（いま開いているセッションの一覧・停止・送信）                   | `uv tool install --editable agent-compat/sessions/agent-live`（同上）               |
+| [writing-agent-hooks](skills/writing-agent-hooks/SKILL.md) | [`agent-hook-kit`](../../hooks/agent-hook-kit/README.md)（フックを書くための Python ライブラリ）                    | 対象プロジェクトの開発用の依存に入れる（スキルの手順 1）                            |
 
 一覧は生成カタログ [skills/CATALOG.md](skills/CATALOG.md) も見る。各スキルの設計意図は同階層の `README.md`、実行時の手順は `SKILL.md`。
 

@@ -7,7 +7,7 @@ steps: # 上から実行順
   06-research-remaining-clis: done
   03-other-tools: done
   04-stats: done
-  05-docs-and-skill: todo
+  05-docs-and-skill: done
   99-wrap-up: todo
 ---
 
