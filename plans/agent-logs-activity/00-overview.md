@@ -1,6 +1,6 @@
 ---
 type: Plan
-status: implementing-in-progress
+status: implementing-done
 steps: # 上から実行順
   01-research-contracts: done
   02-activity-and-claude: done
@@ -8,7 +8,7 @@ steps: # 上から実行順
   03-other-tools: done
   04-stats: done
   05-docs-and-skill: done
-  99-wrap-up: todo
+  99-wrap-up: done
 ---
 
 # agent-logs でスキル・フック・サブエージェントの利用を分析できるようにする - 概要

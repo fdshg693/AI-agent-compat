@@ -35,7 +35,7 @@ meta:
   requires_skills: claude-logs-investigate, cursor-logs, cline-logs, kilo-logs, antigravity-logs, codex-logs, copilot-logs
   status: experimental
   description: no description
-  version: 1.2.0
+  version: 1.2.1
 ---
 
 - writing-agent-hooks

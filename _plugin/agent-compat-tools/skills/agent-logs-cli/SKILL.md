@@ -13,7 +13,7 @@ meta:
   requires_skills: claude-logs-investigate, cursor-logs, cline-logs, kilo-logs, antigravity-logs, codex-logs, copilot-logs
   status: experimental
   description: no description
-  version: 1.2.0
+  version: 1.2.1
 ---
 
 # agent-logs CLI の使い方
@@ -82,6 +82,7 @@ meta:
 - **フックの件数と時間**: 「一部」のツールでは記録された実行だけの値なので、実行回数・止めた割合・平均的な遅さとして読まない。「どのフックが止めたか・失敗したか」を探すのに使う。
 - **サブエージェントのトークンと時間**: 子の実行全体の値で、再開しても子ごとに 1 回だけ足す。孫は孫の行に入る。時間の記録が無い Codex・Antigravity では子セッションの長さを使うので、待ち時間を含む。
 - **`--unused`**: 候補の一覧が残る Claude Code だけが対象。`disable-model-invocation` のスキルは候補に出ないので載らない。`plugin:name` と `name` は別のスキルとして数える。「記録が無い」だけなので、これだけを根拠に削除を勧めない。`--since` を広げて確かめる。
+- **fork したセッション**: 元の履歴の写しを含む。`activity` と `--by skill|subagent|hook` は写しを除くが、`--by tool-name|mcp-server` とセッション単位の集計（`--by tool|project|model|day` など）は写しも数えるので、多めに出る。
 - スキルごとのトークンは出せない（記録がスキル自体の費用を表さない）。
 
 数え方・欠損の理由・ファイル形式の詳細は各ツールの知識スキル（`claude-logs-investigate`・`cursor-logs`・`cline-logs`・`kilo-logs`・`antigravity-logs`・`codex-logs`・`copilot-logs`）が正本。CLI の結果がおかしいと思ったら、まずそちらで形式を確かめる。

@@ -78,6 +78,7 @@ agent-logs export --since 7d --tool claude      # 選んだセッションの全
 - 取れない値は `null`（0 と区別する）。時刻は UTC の ISO 8601。`project` はパスを正規化したもの（`C:/Users/...`）。
 - `tokens_in` はキャッシュ読み出しを含まない入力（キャッシュ分は `tokens_cache_read`）。入力にキャッシュを含めて記録するツール（Codex・Cline の SDK セッション・Copilot）は差し引いて揃える。Kilo の `tokens_out` は reasoning を含む。
 - トークンは 1 応答につき 1 回だけ数える。セッション合計はツール自身の累計値があればそれを使う（ツールごとの詳細は各アダプタの docstring）。
+- fork したセッションのログは、元のセッションの履歴の写しで始まる。写しを除くのは `activity` と `stats --by skill|subagent|hook` だけ。`sessions`・`export` と、ほかの `stats`（`tool-name`・`mcp-server` を含む）は写しも数えるので、件数やトークンが実際より多くなりうる。
 
 ## 対象の場所と上書き
 
