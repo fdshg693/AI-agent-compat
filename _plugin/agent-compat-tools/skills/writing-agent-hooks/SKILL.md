@@ -13,7 +13,7 @@ meta:
   requires_skills: writing-hooks, skill-tools-cli
   status: experimental
   description: no description
-  version: 2.1.2
+  version: 2.2.0
 ---
 
 # agent_hook_kit でフックを書く
@@ -32,7 +32,7 @@ from agent_hook_kit import BeforeTool, Deny, Hook
 
 ```sh
 uv init --bare --python 3.13   # pyproject.toml が無いリポジトリだけ
-uv add --dev "agent-hook-kit[build] @ git+https://github.com/fdshg693/AI-agent-compat@agent-hook-kit-v0.2.0#subdirectory=hooks/agent-hook-kit" pytest mypy
+uv add --dev "agent-hook-kit[build] @ git+https://github.com/fdshg693/AI-agent-compat@agent-hook-kit-v0.4.0#subdirectory=hooks/agent-hook-kit" pytest mypy
 uv run python -c "import agent_hook_kit"   # 何も出なければ成功
 uv run agent-hook-kit init                 # ひな形を書く。既存のファイルとは重ならない
 ```
@@ -95,15 +95,16 @@ agents: # 使うツールだけ書く。cursor・copilot・antigravity・kilo �
 
 やりたいことから、登録と応答を選ぶ。
 
-| やりたいこと                       | 登録                                             | 返すもの                   | 主に見る項目                                   |
-| ---------------------------------- | ------------------------------------------------ | -------------------------- | ---------------------------------------------- |
-| コマンドの実行を止める             | `@hook.before_tool(tools=("shell",))`            | `Deny(理由)`               | `event.command`                                |
-| ファイルの編集を止める             | `@hook.before_tool(tools=("write",))`            | `Deny(理由)`               | `event.paths`（各要素の `.path`）              |
-| 編集した後に注意や手順を伝える     | `@hook.after_tool(tools=("write",))`             | `AddContext(文)`           | `event.paths`・`event.outcome`                 |
-| セッションの始めに状況を渡す       | `@hook.session_start()`                          | `AddContext(文)`           | `event.cwd`                                    |
-| 発言を止める、発言に文脈を足す     | `@hook.prompt_submit()`                          | `Deny` / `AddContext`      | `event.prompt`                                 |
-| 終わる前に、やり残しを片付けさせる | `@hook.stop()`                                   | `Continue(理由)`           | `event.continued`（`True` なら `None` を返す） |
-| ユーザーの返事待ちを知らせる       | `@hook.question()`・`@hook.permission_request()` | `None`（通知は自分で出す） | `event.text`・`event.target`                   |
+| やりたいこと                       | 登録                                                                             | 返すもの                   | 主に見る項目                                   |
+| ---------------------------------- | -------------------------------------------------------------------------------- | -------------------------- | ---------------------------------------------- |
+| コマンドの実行を止める             | `@hook.before_tool(tools=("shell",))`                                            | `Deny(理由)`               | `event.command`                                |
+| ファイルの編集を止める             | `@hook.before_tool(tools=("write",))`                                            | `Deny(理由)`               | `event.paths`（各要素の `.path`）              |
+| 編集した後に注意や手順を伝える     | `@hook.after_tool(tools=("write",))`                                             | `AddContext(文)`           | `event.paths`・`event.outcome`                 |
+| 触ったファイルに合う文書を渡す     | [recipes.md の例](references/recipes.md#触ったファイルに合う文書を-1-回だけ渡す) | `AddContext(文)`           | `event.files`（フォルダを除いたもの）          |
+| セッションの始めに状況を渡す       | `@hook.session_start()`                                                          | `AddContext(文)`           | `event.cwd`                                    |
+| 発言を止める、発言に文脈を足す     | `@hook.prompt_submit()`                                                          | `Deny` / `AddContext`      | `event.prompt`                                 |
+| 終わる前に、やり残しを片付けさせる | `@hook.stop()`                                                                   | `Continue(理由)`           | `event.continued`（`True` なら `None` を返す） |
+| ユーザーの返事待ちを知らせる       | `@hook.question()`・`@hook.permission_request()`                                 | `None`（通知は自分で出す） | `event.text`・`event.target`                   |
 
 そのまま使える本体の例は [references/recipes.md](references/recipes.md)、全イベントの項目とツールごとの対応は [references/api.md](references/api.md)。Claude Code と Codex 以外も対象にするなら、書く前に api.md の対応表を見る。1 つのツールにしか無いこと（引数や結果の書き換え、作業フォルダの変更など）は、生の JSON を読む前に、api.md の「1 つのツールだけの型」を見る。
 
@@ -162,11 +163,15 @@ uv run agent-hook-kit snippet guard_shell --agent claude     # コピーする�
 1. 出力に出たファイルをコピーする（Claude Code なら `agent_hooks/generated/claude/guard_shell.py` を `.claude/hooks/` へ）。
 2. JSON を設定ファイルに**足す**（Claude Code なら `.claude/settings.json`）。既にある `hooks` は残す。
 
+**自分のリポジトリだけで使うフックは、コピーせずに `generated/` を直接登録してよい。** `snippet` に `--in-place` を付けると、その JSON が出る。1 は要らず、コピーし忘れも起きない。`seed_files` のあるフックと Kilo Code では使えない。
+
 `skill-tools` があるなら、代わりに `skill-tools hooks install --source local --repo . --agent claude,codex guard_shell` で済む。
 
-最後に実機で 1 回、止まることを確かめてもらう。`run` とテストでは、登録の誤りは分からない。Codex は `/hooks` で信頼するまでフックを動かさない。
+登録したら `uv run agent-hook-kit check-registrations` で確かめる。リポジトリの中の登録と今のビルドのずれ、ファイルの無い登録を、直すコマンドと一緒に出す。CI では `build --check` と並べて動かす。ホームの設定は見ない。
 
-`generated/` もコミットし、整形やリンタの対象から外す。直すときは `body.py` を直し、`build` して、コピーし直す。
+最後に実機で 1 回、止まることを確かめてもらう。`run` とテストでは、フックが実際に呼ばれるかは分からない。Codex は `/hooks` で信頼するまでフックを動かさない。
+
+`generated/` もコミットし、整形やリンタの対象から外す。直すときは `body.py` を直して `build` し、コピーしたものはコピーし直す。関数を足したときは登録も見直す（`check-registrations` で分かる）。
 
 ## うまくいかないとき
 
@@ -174,19 +179,22 @@ uv run agent-hook-kit snippet guard_shell --agent claude     # コピーする�
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
 | `cannot return ... on <ツール>` でビルドが失敗         | そのツールに無い応答。メッセージの代案に従うか、`hook.yaml` からそのツールを外す                 |
 | ツールの呼び出しが全部止まる（`can't open file` など） | 登録したフックのファイルが無い。下の「全部のツールが止まったとき」                               |
-| `run` では動くが、実機では何も起きない                 | コピー忘れ、設定の JSON、Codex の信頼。`snippet` の出力と設定ファイルを比べる                    |
+| `run` では動くが、実機では何も起きない                 | コピー忘れと設定の JSON（`check-registrations` で分かる）、Codex の信頼                          |
 | 止まるはずのものが `(empty: no opinion)` になる        | `run` の `stderr`。理由があれば、判断したのではなくフックが失敗している                          |
 | 実機でだけ結果がおかしい                               | 環境変数 `AGENT_HOOK_KIT_LOG` にフォルダを指定して記録を取る。例外の文面が入るので、外へ貼らない |
 
 ### 全部のツールが止まったとき
 
-登録したフックのファイルが無いと、`python3` が終了コード 2 で終わる。Claude Code と Codex はこれを拒否とみなし、`on_error` に関係なく、登録の対象のツールをすべて止める（GitHub Copilot のツール実行前のフックは、0 以外の終了をすべて拒否する）。ファイルの移動や削除、コピーする前の登録、フックをコミットしていないブランチや worktree への切り替えで起きる。
+登録したフックのファイルが無いと、`python3` が終了コード 2 で終わり、ツールはこれを拒否とみなす。ファイルの移動や削除、コピーする前の登録、フックをコミットしていないブランチや worktree への切り替えで起きる。
+
+- `on_error="deny"` のフックでは、登録の対象のツールがすべて止まる。
+- 既定の `"pass"` では止まらず、フックが動かないだけになる。ただし、0.4.0 より前の `snippet` や 0.36.0 より前の `skill-tools` で登録したものは止まる。登録し直すと直る。
 
 AI 自身もシェルや編集を使えなくなるので、直すのはユーザーに頼む。別の端末で、次のどちらかをしてもらう。
 
 - 設定に書いた場所へファイルを戻す（`generated/<ツール>/` からコピーする）
 - 設定ファイルから、そのフックの登録を消す（Claude Code なら `.claude/settings.json`）
 
-防ぐには、先にファイルをコピーしてから登録し、消すときは登録から消す。設定ファイルをコミットするなら、フックのファイルも一緒にコミットする。
+戻ったら `check-registrations` で残りを確かめる。防ぐには、先にファイルをコピーしてから登録し、消すときは登録から消す。設定ファイルをコミットするなら、フックのファイルも一緒にコミットする。
 
 **`"deny"` でも必ず止まるわけではない。** 時間切れや `python3` が無いときは素通しになり、`tools=("write",)` ではシェルからの書き込みを拾えない。必ず守るものは、ツールの権限設定や CI でも守り、残る抜け道をユーザーに伝える。

@@ -1,6 +1,6 @@
 # API と、ツールごとの対応
 
-agent-hook-kit 0.2.0 の内容。細かい違いと設定のキーの正本は [キットの README](https://github.com/fdshg693/AI-agent-compat/blob/agent-hook-kit-v0.2.0/hooks/agent-hook-kit/README.md)。
+agent-hook-kit 0.4.0 の内容。細かい違いと設定のキーの正本は [キットの README](https://github.com/fdshg693/AI-agent-compat/blob/main/hooks/agent-hook-kit/README.md)。
 
 ## イベント
 
@@ -115,17 +115,55 @@ agent-hook-kit 0.2.0 の内容。細かい違いと設定のキーの正本は [
 - 読む関数は、別のツールの呼び出しなら `None` を返す。
 - Kilo Code で `kilo_root_session` と `Stop.last_message` を使う関数には、`@kilo_needs("root_session", "last_message")` を付ける。付けずに読むと例外になる。
 
+## 1 回だけ渡す
+
+```python
+from agent_hook_kit.state import Once
+
+once = Once(hook.id, event, scope="agent")
+```
+
+- `once.claim(キー)` は、そのキーで初めてのときだけ `True`。フックが同時に動いても、`True` は 1 つだけ。本当に渡すものだけを `claim` する。
+- `once.reset()` は、同じ `scope` の記録を消す。`@hook.compacted()` の関数で呼ぶと、圧縮の後にもう一度渡る。
+- `scope="agent"` はメインとサブエージェントを別に数える（文脈を渡すならこちら）。`scope="session"` は `session_id` ごと。
+- 記録できないときは毎回 `True` になる。拒否や回数の制限の根拠にしない。
+- `HookTester` は、テスターごとに別の記録を使う。
+
+使う例は [recipes.md](recipes.md#触ったファイルに合う文書を-1-回だけ渡す)。
+
+## 登録に値を足す
+
+登録するイベントと matcher は、デコレータと `tools` から決まる。`timeout` などを足すときは、`hook.yaml` のツールの欄に書く。
+
+```yaml
+agents:
+  codex:
+    registration_defaults: # すべての登録に足す
+      timeout: 10
+    registration_overrides: # イベントごと。こちらが優先。matcher も置き換えられる
+      PreToolUse:
+        additionalContextLimit: 10000
+```
+
+イベント名は `snippet` の出力に出るもの。Kilo Code では使えない。
+
 ## 引数付きで起動するコマンド
 
 `@hook.command("--name")` を付けた関数（`Command` を受け、終了コードか `None` を返す）は、`python3 <できたファイル> --name a b` で動く。`command.args` は `("a", "b")`。
 
 ## 外部ライブラリ
 
-`hook.yaml` のツールの欄に `runner: uv-script` と `dependencies: ["pyyaml>=6"]` を書く。フックを動かす端末に `uv` が要り、Kilo Code では使えない。登録は `skill-tools` で行う（`snippet` は対応しない）。
+`hook.yaml` のツールの欄に `runner: uv-script` と `dependencies: ["pyyaml>=6"]` を書く。フックを動かす端末に `uv` が要り、Kilo Code では使えない。登録は `snippet` でも `skill-tools` でもできる。
+
+## 0.2.0 から上げるとき
+
+- できたフックが動く Python の下限が 3.11 になった。`agent-hook-kit.toml` に `min_python = "3.9"` などがあれば、`3.11` に変えるか行を消す。`python3` が 3.11 より古い端末では、フックは何もしない（`on_error="deny"` なら拒否する）。
+- 上げたら `build` し、`check-registrations` が示すとおりに登録し直す。前の登録のままだと、フックのファイルが無いときにツールが全部止まる。Codex は `/hooks` での信頼もやり直しになる。
+- `skill-tools` で配るなら、入れる側の `skill-tools` を 0.36.0 以降にする。古いものは新しい `catalog.json` を読めない。
 
 ## 0.1.0 から上げるとき
 
-`hook.yaml` の `module` が必須になり、設定の `adapters` は廃止された（残っているとエラー）。`init` で作ったフックはそのまま動く。
+上に加えて、`hook.yaml` の `module` が必須になり、設定の `adapters` は廃止された（残っているとエラー）。`init` で作ったフックはそのまま動く。
 
 ## テスト補助
 

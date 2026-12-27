@@ -54,5 +54,5 @@ meta:
   requires_skills: writing-hooks, skill-tools-cli
   status: experimental
   description: no description
-  version: 2.1.2
+  version: 2.2.0
 ---

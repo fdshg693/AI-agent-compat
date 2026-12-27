@@ -2,6 +2,31 @@
 
 agent-hook-kit の利用者から見た変更の記録。新しい版を上に書く。見出しは `## <版> - <YYYY-MM-DD>` で、版は `pyproject.toml` の `version` と同じ値にする。
 
+## 0.4.0 - 2026-12-27
+
+0.3.0 はタグを打っていない。0.2.0 から上げるときは、下の 0.3.0 の変更（Python の下限が 3.11）も含まれる。
+
+上げたら `build` し、`check-registrations` が示すとおりに登録し直す。登録が変わるので、Codex では `/hooks` での信頼もやり直しになる。
+
+### Added
+
+- 共通のイベント `SubagentStart`・`SubagentStop`・`Compacted`（圧縮が終わった）と、デコレータ `subagent_start`・`subagent_stop`・`compacted`。`HookTester` と `run` でも送れる。
+- `agent_hook_kit.state` の `Once`。同じことを、セッションかエージェントごとに 1 回だけ行うための記録。
+- `event.files`（`paths` からフォルダを除いたもの）と、`paths` の要素の `is_folder`。
+- `before_tool`・`after_tool` の `searches=False`。検索ツールでは関数を呼ばない。
+- `hook.yaml` の `registration_defaults`・`registration_overrides`。関数から導いた登録に `timeout` などを足す。
+- コマンド `check-registrations`。リポジトリの中の登録を今のビルドと比べ、ずれとファイルの無い登録を、直すコマンドと一緒に出す。
+- `snippet --in-place`。コピー先でなく `generated/` を直接指す登録を出す。
+- `snippet` が `runner: uv-script`・`uv-project` に対応した。
+- `hook.yaml` の `registrations` に書き忘れて一度も呼ばれない関数を、ビルドが警告する。
+
+### Changed
+
+- **互換性を壊す変更。** `catalog.json` の `schemaVersion` が 2 になり、`onError` が入った。`skill-tools` で入れるには 0.36.0 以降が要る。
+- `on_error="pass"` のフックを `snippet` で登録すると、フックのファイルが無くてもツールを止めない。前の登録には効かないので、登録し直す。`on_error="deny"` では今までどおり止まる。
+- Claude Code 用の登録が、GitHub Copilot CLI でツールを拒否しなくなった。
+- シェルのコマンドから拾うパスが増えた。`nl`・`wc`・`awk`・`bat`、ワイルドカード、空白のエスケープ、`( )` の中、`bash -c` など。
+
 ## 0.3.0 - 2026-12-27
 
 ### Changed

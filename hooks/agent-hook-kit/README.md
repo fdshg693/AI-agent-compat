@@ -13,7 +13,7 @@ AI コーディングツールのフックを、型付きの Python で 1 回書
 **Python のプロジェクトでなければ、`uvx` で動かす。** 環境は汚れない。
 
 ```sh
-KIT="git+https://github.com/fdshg693/AI-agent-compat@agent-hook-kit-v0.2.0#subdirectory=hooks/agent-hook-kit"
+KIT="git+https://github.com/fdshg693/AI-agent-compat@agent-hook-kit-v0.4.0#subdirectory=hooks/agent-hook-kit"
 uvx --from "agent-hook-kit[build] @ $KIT" agent-hook-kit --version
 uv run --no-project --with "agent-hook-kit @ $KIT" --with pytest python -m pytest tests   # フックのテスト
 ```
