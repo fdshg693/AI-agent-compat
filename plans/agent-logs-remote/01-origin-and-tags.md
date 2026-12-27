@@ -69,6 +69,7 @@ type: Plan Step
 - antigravity のルート `antigravity` は IDE・CLI・エージェントマネージャの共用なので `null`。`antigravity-cli`→`terminal`、`antigravity-ide`→`ide`。
 - codex の古い形式（`session_meta` が無い 19 件）には `originator` が無く、`null` になる。
 - 場所から決めた値（cursor・antigravity・Cline の旧形式）は、ログにあった値ではないので `origin_raw` を `null` にする。
+- `--origin`・`--tag` は `activity` にも付けた。`stats --by skill` などで絞った行を、同じ条件で 1 回ずつに分けるため。
 - テストは、フィクスチャを増やさず、一時コピーの値を書き換えて確かめる。
 
 ## ルール更新ポイント
@@ -79,7 +80,7 @@ type: Plan Step
 
 - [x] `origin`・`origin_raw` と `--origin`・`stats --by origin`
 - [x] タグのファイルと `tag` コマンド、`--tag`・`stats --by tag:<key>`
-- [ ] README・AGENTS.md・使い方スキル
+- [x] README・AGENTS.md・使い方スキル
 
 ## 進め方
 

@@ -22,7 +22,7 @@ meta:
 - agent-logs-cli
 ---
 name: agent-logs-cli
-description: AI コーディングツール（Claude Code・Cursor・Cline・Kilo Code・Antigravity・Codex・GitHub Copilot）がこの PC に残すローカルログを、ツールをまたいで一覧・検索・集計する `agent-logs` CLI の使い方を説明する。「前にどのツールで何をしたか探したい」「過去のセッションで特定のコマンドやファイル名が出た箇所を横断検索したい」「ツール別・モデル別・日別のセッション数やトークンを集計したい」「どのスキル・サブエージェント・フックがどれだけ使われ、失敗し、時間やトークンを使っているか分析したい」「使われていないスキルを探したい」「よく失敗するツールや MCP サーバーを知りたい」「どのツールのログがどこにあるか確かめたい」ときに使う。個々のツールのログ形式そのものを知りたいときは各ツールの `*-logs` 知識スキル（Claude Code は claude-logs-investigate）、いま開いているセッションの一覧・停止・送信は agent-live-cli を使う。
+description: AI コーディングツール（Claude Code・Cursor・Cline・Kilo Code・Antigravity・Codex・GitHub Copilot）がこの PC に残すローカルログを、ツールをまたいで一覧・検索・集計する `agent-logs` CLI の使い方を説明する。「前にどのツールで何をしたか探したい」「過去のセッションで特定のコマンドやファイル名が出た箇所を横断検索したい」「ツール別・モデル別・日別のセッション数やトークンを集計したい」「どのスキル・サブエージェント・フックがどれだけ使われ、失敗し、時間やトークンを使っているか分析したい」「使われていないスキルを探したい」「よく失敗するツールや MCP サーバーを知りたい」「端末・VS Code・`claude -p` のどこから起動したセッションか知りたい」「セッションにタグを付けて絞り込み・集計したい」「どのツールのログがどこにあるか確かめたい」ときに使う。個々のツールのログ形式そのものを知りたいときは各ツールの `*-logs` 知識スキル（Claude Code は claude-logs-investigate）、いま開いているセッションの一覧・停止・送信は agent-live-cli を使う。
 # 前提条件: `agent-logs` コマンドが PATH 上にあること（アンブレラのルートで `uv tool install --editable agent-compat/logs/agent-logs`）。このスキルはインストール・セットアップは一切行わない
 # このスキルの設計意図は同階層の README.md 参照（人間のメンテナ向け）
 meta:
@@ -35,7 +35,7 @@ meta:
   requires_skills: claude-logs-investigate, cursor-logs, cline-logs, kilo-logs, antigravity-logs, codex-logs, copilot-logs
   status: experimental
   description: no description
-  version: 1.2.1
+  version: 1.3.0
 ---
 
 - writing-agent-hooks

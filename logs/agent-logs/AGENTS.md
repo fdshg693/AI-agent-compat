@@ -15,6 +15,7 @@ Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマン
 | `agent_logs/readers.py`           | JSONL のストリーム読み、JSON、読み取り専用の SQLite                                                                                                                                      |
 | `agent_logs/timeutil.py`          | 時刻の正規化（ISO・epoch・protobuf・Cursor の `<timestamp>` タグ）                                                                                                                       |
 | `agent_logs/query.py`・`stats.py` | フィルタ・検索・集計（アダプタを横断）                                                                                                                                                   |
+| `agent_logs/tags.py`              | タグのファイル（場所・読み書き・検証）。セッションへの付与と継承は `query.py` の `with_inherited`                                                                                        |
 | `agent_logs/activity.py`          | スキル・サブエージェント・フックの利用（`Activity`）の横断と、写しの除去。フックのコマンドからスクリプト名だけを取り出す `script_name`、`SKILL.md` の読み取りを見分ける `skills_read_by` |
 | `agent_logs/cli.py`               | サブコマンドと出力                                                                                                                                                                       |
 | `tests/fixtures/<tool>/`          | 架空のログ。`home/` が `~`、`appdata/` が `%APPDATA%` に当たる。SQLite は `<name>.db.sql` で置く                                                                                         |
@@ -24,6 +25,10 @@ Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマン
 - **読み取り専用・外部送信なし。** ログのある場所に何も書かない（SQLite は `readers.open_sqlite` で開く。`-wal`/`-shm` が増える疑いがあるツールは `mode="copy"`）。ネットワークを使わない。
 - **`export` も同じ。** ネットワークを使わず、ログのある場所へ書き込まない。正規化結果は標準出力の NDJSON だけで、アップロードしない。
 - **認証情報を開かない。** 各アダプタの docstring に読まないファイル・表・フィールドを書き、テストで確かめる。
+- **書くのは `tag` だけ。** 書く先は `agent-logs` の状態フォルダの `tags.jsonl` で、追記だけをする。
+- **タグの書式は公開している。** `agent-logs` を import しないプログラム（agentflow）も書く。変えるときは `tags.VERSION` を上げ、README と書く側も直す。壊れた行は `note:` で知らせ、警告にしない（追記専用で残り続けるので、`export` の終了コードが 2 のままになる）。
+- **起動元（`origin`）は、確かめた値だけを対応させる。** `set_origin` に、ログの値と、意味を確かめた値の対応表を渡す。確かめていない値は別の値に寄せず、ログのまま出す。値が無ければ `null`。場所から決まるツールは `derive_origin` を使う。値の意味の正本は知識スキル。
+- **サブエージェントは、`parent_id` の有無ではなく `Session.is_subagent` で見分ける。** codex の `parent_id` には fork 元も入る。`source` で分からないツールは `Session.child` を立てる。親が一覧に出ない・後に出ることがあるツールは `parent_session` を書く（タグと起動元の継承に使う）。
 - **`iter_activities` は、1 回の利用を 1 件の `Activity` に組み立てて返す。** 複数の記録に分かれた利用を、集計する側に組み立て直させない。`Event` と `export` の出力は変えない。
   - 読める種類を `activity_kinds` で宣言する。宣言しない種類は「対応していない」と表示され、0 件とは区別される。形を確かめていない種類は宣言しない。
   - 一部しか記録に残らない種類は、宣言したうえで `activity_gaps` に足りない範囲を書く（`activity` が標準エラーに出す）。Cursor と Antigravity のフックは、止めた・文脈を足した実行だけが残るので、件数は実行回数ではない。Cursor の IDE のセッションでは、フックは対応していない。
@@ -47,7 +52,7 @@ Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマン
 ### アダプタを足す・直す手順
 
 1. 知識スキル（`skills/plugins/ai-tools-knowledge/skills/<tool>-logs/`、Claude Code は `cc-knowledge/skills/claude-logs-investigate/`）に所在・形式・秘密情報・トークンの数え方と、スキル・サブエージェント・フックがどう記録されるか（されないか）を書く（`skills` サブモジュールでコミット）。
-2. `agent_logs/adapters/<tool>.py`（保存形式が複数あるなら `adapters/<tool>/` のパッケージ）を書き、`adapters/__init__.py` に登録する。確かめた種類の利用を `iter_activities` で返し、`activity_kinds` に宣言する。成否が分かるなら `Event.ok` に入れる。
+2. `agent_logs/adapters/<tool>.py`（保存形式が複数あるなら `adapters/<tool>/` のパッケージ）を書き、`adapters/__init__.py` に登録する。確かめた種類の利用を `iter_activities` で返し、`activity_kinds` に宣言する。成否が分かるなら `Event.ok` に入れる。起動元（`origin`）を決める。
 3. `tests/fixtures/<tool>/` に架空のフィクスチャを作る（秘密情報が出ないことを確かめるための偽の値も入れる）。利用の記録は `tests/fixtures/<tool>-activity/` に分け、`activities` フィクスチャで読む。
 4. `tests/test_<tool>.py` を書き、`just --justfile agent-compat/logs/agent-logs/justfile test`。
 5. 実機で `agent-logs sources --tool <tool>`・`sessions`・`stats`・`activity` を流し、件数・警告・所要時間を確かめる（本文を記録・共有しない）。

@@ -1,6 +1,6 @@
 # agent-logs
 
-AI コーディングツールがローカルに残すログを、ツールをまたいで一覧・検索・集計する CLI。スキル・サブエージェント・フックの利用も分析できる。読み取り専用で、ログを書き換えず、外部へ送らない。
+AI コーディングツールがローカルに残すログを、ツールをまたいで一覧・検索・集計する CLI。スキル・サブエージェント・フックの利用も分析できる。読み取り専用で、ログを書き換えず、外部へ送らない。書くのは `tag` だけで、書く先は `agent-logs` 自身の状態フォルダ。
 
 対象: Claude Code・Cursor・Cline・Kilo Code・Antigravity・Codex・GitHub Copilot（Codex は、スキル・サブエージェントの記録だけを実データで確かめた。トークンの数え方などは公式文書とソースからの実装で、実データでは未検証。Copilot は Copilot CLI と VS Code の Copilot ハーネスのセッションで、VS Code の旧チャット `chatSessions` は未対応）。
 
@@ -27,8 +27,11 @@ agent-logs show claude:1a2b3c --kind tool_call --json --raw
 agent-logs search "uv sync"                     # 本文とツール呼び出しの横断検索（大文字小文字を区別しない）
 agent-logs search "Edit|Write" -e --kind tool_call --since 3d
 agent-logs activity --kind skill --since 7d     # スキル・サブエージェント・フックの利用を 1 回 1 行で（新しい順、既定 50 件）
-agent-logs stats --by model --since 30d         # 集計（tool / project / model / day / month / source）
+agent-logs stats --by model --since 30d         # 集計（tool / project / model / day / month / source / origin / tag:<key>）
 agent-logs stats --by skill --since 30d         # 利用の集計（skill / subagent / hook / tool-name / mcp-server）
+agent-logs stats --by origin --since 30d        # 起動元ごとの集計（端末・VS Code・claude -p など）
+agent-logs tag 1a2b3c task=refactor             # セッションにタグを付ける（ログには書かない）
+agent-logs sessions --tag task=refactor         # タグで絞る。集計は stats --by tag:task
 agent-logs export --since 7d --tool claude      # 選んだセッションの全文を NDJSON で標準出力へ（外部へは送らない）
 ```
 
@@ -39,6 +42,8 @@ agent-logs export --since 7d --tool claude      # 選んだセッションの全
 | `--tool a,b`                 | 対象ツール（`claude`・`cursor`・`cline`・`kilo`・`antigravity`・`codex`・`copilot`）         |
 | `--since` / `--until`        | ISO 日付・日時（タイムゾーン無しはローカル時刻）か相対指定（`30m`・`12h`・`7d`・`2w`）       |
 | `--project`                  | プロジェクトのパスの部分一致。大文字小文字・`\`/`/`・ドライブレターの違いを無視する          |
+| `--origin a,b`               | 起動元（[下記](#起動元とタグ)）。複数の起動元があるセッションは、どれか 1 つに合えば当たり   |
+| `--tag key[=value]`          | タグ。繰り返すと、すべてを満たすセッションだけ                                               |
 | `--role`（`search`・`show`） | `user`・`assistant`・`system`・`tool`                                                        |
 | `--json`                     | 一覧系（`sources`・`sessions`・`show`・`search`・`activity`）は NDJSON、`stats` は JSON 1 個 |
 
@@ -47,6 +52,53 @@ agent-logs export --since 7d --tool claude      # 選んだセッションの全
 `export` は選んだセッションを、セッション行のあとにそのイベント行が続く NDJSON で標準出力へ流す。外部へは送らない。`--since` / `--until` はセッションの開始・終了での選別だけで、選ばれたセッションのイベントは先頭からすべて出す。警告が 1 件でも出ると終了コード 2（他のサブコマンドは警告でも 0 のまま）。出力先が閉じたときは 0。
 
 各ツールの読み取りに失敗しても、警告を stderr に出して他のツールは続ける。
+
+### 起動元とタグ
+
+**起動元（`origin`）**は、ログの値からの推定。
+
+| `origin`   | 意味               | 元の値                                                                                                              |
+| ---------- | ------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `terminal` | 端末の対話 CLI     | claude `cli`、codex `codex-tui`・`codex_cli_rs`、copilot `github/cli`、cline `cli`、Cursor と Antigravity の CLI    |
+| `vscode`   | VS Code            | claude `claude-vscode`、codex `codex_vscode`、copilot `vscode-agent-host`（古い版は `sdk`）、cline `vscode`・旧拡張 |
+| `ide`      | VS Code 以外の IDE | Cursor、旧 Antigravity IDE、VS Code の派生エディタに入れた Cline の旧拡張                                           |
+| `desktop`  | デスクトップアプリ | codex `Codex Desktop`                                                                                               |
+| `print`    | 非対話の 1 回実行  | claude `sdk-cli`（`claude -p`）、codex `codex_exec`                                                                 |
+| `sdk`      | SDK                | claude `sdk-py`・`sdk-ts`                                                                                           |
+
+- 表に無い値は、ログの値のまま `origin` に出る。値が無い、または決められないもの（Kilo、`~/.gemini/antigravity` の会話など）は `null`。
+- ログにあった値は `origin_raw` に、出た順で全部入る。別の場所で再開したセッションには複数あり、`origin` と `stats --by origin` は最初の値を使う。
+- サブエージェントに値が無ければ、親の値を使う。
+- **値は親プロセスから引き継がれることがある。** Claude Code の中から起動した `claude -p` が `vscode` になる、など。VS Code の統合ターミナルで動かした CLI は `terminal` になる。自動実行かどうかは、起動元ではなくタグで見る。
+
+**タグ**は、`agent-logs tag <セッション> key=value` か、下の書式でファイルに書くプログラムが付ける。`--remove key` で外す。サブエージェントは、孫も含めて親のタグを引き継ぎ、同じキーは自分のタグが勝つ。fork したセッションは引き継がない。
+
+#### タグのファイルの書式
+
+`agent-logs` を使わずに、ほかのプログラムが書いてよい。
+
+- 場所: `AGENT_LOGS_STATE_DIR` → `$XDG_STATE_HOME/agent-logs` → `~/.local/state/agent-logs` の下の `tags.jsonl`。全 OS で同じ。`AGENT_LOGS_HOME` があるときは `XDG_STATE_HOME` を見ず、その下の `.local/state/agent-logs` を使う。
+- UTF-8 の JSON を 1 行に 1 つ。追記専用で、書き換えない。複数のプロセスが同時に書くので、改行まで含めた 1 行を、追記モードで開いて 1 回の書き込みで書く。
+
+```json
+{
+  "v": 1,
+  "ts": "2026-01-01T00:00:00Z",
+  "tool": "codex",
+  "session_id": "00000000-0000-7000-8000-000000000001",
+  "tags": { "via": "example", "run": "3" }
+}
+```
+
+| 項目                 | 意味                                                                                                                    |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `v`                  | 書式の版。今は `1`                                                                                                      |
+| `ts`                 | 書いた時刻（UTC の ISO 8601）                                                                                           |
+| `tool`・`session_id` | `sessions --json` の `tool` と `id`                                                                                     |
+| `tags`               | キーは小文字の英数字と `._-` で 40 文字まで。値は 200 文字までの文字列（改行と制御文字は不可）か、そのキーを消す `null` |
+
+- 同じキーは後の行が勝つ。使えない行は飛ばし、件数を標準エラーに `note:` で出す（終了コードは変えない）。知らない項目は無視する。
+- **会話の本文・プロンプト・秘密情報を入れない。** タグは `sessions`・`stats`・`export` に出る。
 
 ### スキル・サブエージェント・フックの分析
 
@@ -69,7 +121,7 @@ agent-logs export --since 7d --tool claude      # 選んだセッションの全
 
 ## 正規化スキーマ
 
-- **Session**: `id, tool, source, project, cwd, started_at, ended_at, model, title, parent_id, message_count, tool_call_count, tokens_in, tokens_out, tokens_cache_read, tokens_cache_write, cost, path`
+- **Session**: `id, tool, source, project, cwd, started_at, ended_at, model, title, parent_id, message_count, tool_call_count, tokens_in, tokens_out, tokens_cache_read, tokens_cache_write, cost, path, origin, origin_raw, tags`
 - **Event**: `session_id, tool, ts, role, kind, tool_name, call_id, text, model, tokens_*, cost`（`--raw` で `raw`）
   - `kind`: `message`・`reasoning`・`tool_call`・`tool_result`・`system`・`summary`・`usage`・`turn_end`・`raw`（未知のレコード）
 - **Activity**（`activity` の 1 行 = 1 回の利用）: `session_id, tool, kind, ts, name, trigger, status, duration_ms, call_id, child_id, tokens_total, evidence`
