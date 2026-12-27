@@ -32,6 +32,21 @@ type: Plan Step
 - `TOOLING/agent_tooling/hooks/generated/`（`catalog.json` とその `README.md`）、`TOOLING/tests/test_builder.py`、`TOOLING/agent_tooling/hooks/AGENTS.md`（GitHub Copilot の項にある、登録の形の説明）
 - `KIT/README.md` の「起動前の失敗は防げない」、`KIT/AGENTS.md`、`SKILL/SKILL.md` の「うまくいかないとき」、`maintenance/docs/{skill-tools-contract,hook-distribution}.md`
 
+## 登録コマンドの形
+
+`onError: pass` のときの形。ガードの本文と実測は [progress/01-contracts.md](progress/01-contracts.md)。
+
+| ツール      | macOS・Linux                                                 | Windows                                 |
+| ----------- | ------------------------------------------------------------ | --------------------------------------- |
+| Claude Code | `command: python3`、`args: [-c, ガード, パス]`（無ければ 1） | 同じ形で `python`                       |
+| Codex       | 末尾に `\|\| exit 1`                                         | 変えない（`-Command` が 2 を 1 にする） |
+| Cursor      | 末尾に `\|\| exit 1`                                         | `python -c "ガード" パス`（1）          |
+| Copilot     | 末尾に `\|\| exit 0`                                         | `python -c "ガード" パス`（0）          |
+| Antigravity | 変えない（非 0 はすべて通る）                                | 変えない                                |
+
+- `uv-script`・`uv-project` は、Claude Code では uv 用のガード（ファイルを確かめてから uv を起動し、非 0 を 1 にする）を使う。ほかのツールは表と同じ。
+- Claude Code 用の登録には、`onError` に関係なく `"bash": "exit 0"`・`"powershell": "exit 0"` を足す。Claude Code は無視し、Copilot だけが使う。版 1 のカタログでは足さない。
+
 ## 決定事項・注意点／落とし穴
 
 | 決定                                                                                         | 理由                                                                                                     |
@@ -47,7 +62,9 @@ type: Plan Step
 - 落とし穴: `skill-tools` は GitHub の source では `main` のカタログを読む。版 2 を push すると、古い `skill-tools` を入れた端末では `hooks` のコマンドが止まる。push の前に、ほかの端末も上げるようユーザーに伝える。
 - 落とし穴: `skill-tools` は入れた登録をハッシュで見分ける。コマンドの形が変わっても、`hooks update` で古い登録が残らず置き換わることをテストで確かめる。
 - 落とし穴: キットのフックは終了コード 2 を使わないので、2 を置き換えても意味は変わらない。
-- 落とし穴: Copilot は `.claude/settings.json` のフックも読む。Claude Code 用の登録を文字列の `command` に変えると Copilot でも走るようになり、ファイルが無いと成果物の中の Copilot の判定も動かない。`args` を保つ形にし、できなければ Copilot でも止まらない終わり方にする。Copilot CLI の実機で、Claude Code 用の登録だけがある状態を確かめる。
+- 落とし穴: Copilot は `.claude/settings.json` のフックも読む。Claude Code 用の登録を文字列の `command` に変えると、ファイルが無いときに Copilot で全ツールが止まる（実機で確認）。`args` を保つ。
+- 落とし穴: `args` を保つだけでは足りない。Copilot は `python3` だけを起動し、引数に真偽値などを含むツールを拒否する。`bash`・`powershell` のキーで避ける（実機で確認）。`TOOLING/agent_tooling/hooks/AGENTS.md` の「失敗がログに残るだけ」は誤りなので直す。
+- 落とし穴: Copilot で 0 にすると、失敗は debug のログにしか残らない。`doctor` などで気づけるかは Step 7 の `check-registrations` で補う。
 - 落とし穴: キットと `skill-tools` は互いに import できない。同じ入力から同じコマンドができることを、両方のテストに同じ期待値を書いて確かめる。
 
 ## ルール更新ポイント
@@ -66,3 +83,7 @@ type: Plan Step
 
 - **実行主体**: メインのエージェント。登録したコマンドを、ファイルを消した状態で実際に起動して終了コードを見るテストを書く。
 - 入れ済みのフックは、ここでは入れ直さない（Step 8）。
+
+## 実行中に判明した変更
+
+- Step 1 の実機確認で、登録コマンドの形を決めた。Copilot が Claude Code 用の登録でツールを拒否する不具合が見つかり、その対策をこのステップに足した。

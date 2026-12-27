@@ -45,12 +45,34 @@ Step 2 の登録コマンドと Step 5 のイベントの型を決めるため�
 
 ## 調査結果
 
-（実行時に書く。生のペイロードは `progress/01-contracts.md` に置く）
+実測の表・生のペイロード・試したコマンドは [progress/01-contracts.md](progress/01-contracts.md)。
+
+**A. 登録コマンド**
+
+- Claude Code・Codex・Copilot CLI では、対策前はツールが止まることを実機で確かめた。ツールごとの形は [Step 2](02-missing-file-guard.md#登録コマンドの形) に書いた。Claude Code は `args` を保ったまま、`python3 -c` の短いガードを挟む。
+- **今の登録にも不具合がある**: Copilot は Claude Code 用の登録の `args` を捨てて `python3` だけを起動し、ペイロードをコードとして読む。`PreToolUse` では、引数に `true`・`false`・`null` を含むツールが拒否される。登録に `bash`・`powershell` のキー（`exit 0`）を足すと避けられる。
+- Codex の `commandWindows` は直さなくてよい。`powershell -Command` が 2 を 1 に変える。
+- 実機は未確認: Cursor・Antigravity、Windows、対話画面での失敗の見え方。
+
+**B. イベント**
+
+| ツール      | サブエージェントの開始・終了                                         | 圧縮の完了                                                                  |
+| ----------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Claude Code | 両方あり。圧縮などの内部処理でも、`agent_type` が空の `SubagentStop` | メインもサブエージェントも、`SessionStart`（`compact`）の次に `PostCompact` |
+| Codex       | 両方あり。`session_id` は親で、`agent_id` が付く                     | `PostCompact` は両方。`SessionStart`（`compact`）はメインだけ               |
+| Copilot     | 両方あり。`agentId` も入る                                           | 無し（直前の `preCompact` だけ）                                            |
+| Cursor      | 両方あり（文書）。終了に ID が無い                                   | 無し（直前だけ）                                                            |
+| Antigravity | 無し                                                                 | 無し                                                                        |
+| Kilo Code   | 専用は無し                                                           | `session.compacted`（ソース）                                               |
+
+- Claude Code の `/clear` では `session_id` が変わる。圧縮では変わらない。Codex の `/clear` は未確認。
+- Codex のサブエージェントの終わりに `SessionEnd` は届かない。`agent_sessions` が親の登録を消す心配は無い。
+- Claude Code は `PostCompact` の `systemMessage` を捨てる。`TellUser` のために、Claude Code の `Compacted` は `SessionStart`（`compact`）から作る。
 
 ## 作業単位
 
-- [ ] A の実機確認と、ツールごとの登録コマンドの形の決定（Step 2 に反映）
-- [ ] B の実機確認と、共通の型にするイベントと応答の決定（Step 5 に反映）
+- [x] A の実機確認と、ツールごとの登録コマンドの形の決定（Step 2 に反映）
+- [x] B の実機確認と、共通の型にするイベントと応答の決定（Step 5 に反映）
 
 ## 進め方
 

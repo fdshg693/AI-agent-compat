@@ -1,8 +1,8 @@
 ---
 type: Plan
-status: ready
+status: implementing-in-progress
 steps: # 上から実行順
-  01-research-contracts: todo
+  01-research-contracts: done
   02-missing-file-guard: todo
   03-registrations: todo
   04-paths: todo

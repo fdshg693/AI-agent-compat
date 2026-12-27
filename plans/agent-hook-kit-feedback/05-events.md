@@ -29,23 +29,37 @@ type: Plan Step
 - `KIT/tests/`: `test_agents.py`・`test_more_agents.py`・`test_shared_hook.py`・`test_typing.py`・`typing/`
 - `KIT/README.md` と `SKILL/references/api.md` の対応表
 
+## 対応するツールと応答
+
+根拠は [Step 1 の調査結果](01-research-contracts.md#調査結果)。
+
+| 共通の型        | Claude Code                                 | Codex                          | Cursor（実機は未確認）           | Copilot      | Kilo Code                          |
+| --------------- | ------------------------------------------- | ------------------------------ | -------------------------------- | ------------ | ---------------------------------- |
+| `SubagentStart` | `AddContext`・`TellUser`                    | 同左                           | 受け取るだけ                     | `AddContext` | 対応なし                           |
+| `SubagentStop`  | `Continue`・`TellUser`                      | 同左                           | `Continue`（`subagent_id` 無し） | `Continue`   | 対応なし                           |
+| `Compacted`     | `SessionStart`（`compact`）から。`TellUser` | `PostCompact` から。`TellUser` | 対応なし                         | 対応なし     | `session.compacted` から。応答なし |
+
+Antigravity はどれも対応なし。
+
 ## 決定事項・注意点／落とし穴
 
-| 決定                                                                                                                                               | 理由                                                                                                                                             |
-| -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SubagentStart` は `agent_type` を持ち、`AddContext`・`TellUser` を返せる                                                                          | フィードバックの要望。Claude Code と Codex の両方が受け取れる                                                                                    |
-| `SubagentStop` は `agent_type`・`continued`・`last_message` を持ち、`TellUser` を返せる。`Continue` も返せるかは Step 1 で決める                   | `Stop` と同じ形にそろえる                                                                                                                        |
-| `Compacted` は `TellUser` だけを返せる                                                                                                             | フィードバックの要望（Codex の `systemMessage` を手で書いていた）。`PostCompact` に文脈を足す欄は、Claude Code の型定義にも Codex の説明にも無い |
-| `Compacted` は「圧縮が終わった」だけを表す。直前のイベントしか無いツールは対応なしにする                                                           | 直前に記録を消すと、圧縮が取りやめになったときに同じ文をもう一度渡してしまう。意味の違うものを共通の型に混ぜない                                 |
-| 圧縮が `SessionStart` でしか分からない経路があれば、キットが `Compacted` としても届ける（`_ahk_Parsed.also`）                                      | 「メインでもサブエージェントでも同じように届く」がフィードバックの要点。ツールの違いを本体に書かせない                                           |
-| 同じ圧縮で 2 つのイベントが届くツールでは、片方だけを `Compacted` にする                                                                           | 関数が 2 回呼ばれないようにする                                                                                                                  |
-| Kilo Code の `Stop` は、サブエージェントの終わりにも動く今の挙動を変えない。`SubagentStop` に対応するなら、`Stop` と両方が動くことを README に書く | `notify` などが今の挙動を前提にしている                                                                                                          |
+| 決定                                                                                                                                         | 理由                                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SubagentStart` は `agent_type` を持ち、`AddContext`・`TellUser` を返せる                                                                    | フィードバックの要望。Claude Code と Codex の両方が受け取れる                                                                                   |
+| `SubagentStop` は `agent_type`・`continued`・`last_message` を持ち、`TellUser` を返せる。`Continue` も返せる                                 | `Stop` と同じ形にそろえる                                                                                                                       |
+| `Compacted` は `TellUser` だけを返せる                                                                                                       | フィードバックの要望（Codex の `systemMessage` を手で書いていた）。`PostCompact` に文脈を足す欄は、どちらのツールにも無い                       |
+| `Compacted` は「圧縮が終わった」だけを表す。直前のイベントしか無いツールは対応なしにする                                                     | 直前に記録を消すと、圧縮が取りやめになったときに同じ文をもう一度渡してしまう。意味の違うものを共通の型に混ぜない                                |
+| 圧縮が `SessionStart` でしか分からない経路があれば、キットが `Compacted` としても届ける（`_ahk_Parsed.also`）                                | 「メインでもサブエージェントでも同じように届く」がフィードバックの要点。ツールの違いを本体に書かせない                                          |
+| 同じ圧縮で 2 つのイベントが届くツールでは、片方だけを `Compacted` にする。Claude Code は `SessionStart`（`compact`）、Codex は `PostCompact` | 関数が 2 回呼ばれないようにする。Claude Code は `PostCompact` の `systemMessage` を捨て、Codex のサブエージェントでは `SessionStart` が届かない |
+| Claude Code の `agent_type` が空の `SubagentStop` は、関数に渡さない                                                                         | 圧縮などの内部処理で、対応する開始なしに届く。数えるフックがずれる                                                                              |
+| Kilo Code の `Stop` は、サブエージェントの終わりにも動く今の挙動を変えない。`SubagentStart`・`SubagentStop` は対応なしにする                 | `notify` などが今の挙動を前提にしている。専用のイベントが無く、文脈も渡せない                                                                   |
 
-- 落とし穴: `Agent.matchers` は、共通のイベント 1 つに matcher を 1 組しか持てない。`Compacted` を `SessionStart`（`compact`）と `PostCompact`（`manual`・`auto`）の両方から作ると、片方の登録が当たらない。ツールのイベント名ごとに持てるように直す。
+- 落とし穴: Claude Code の `Compacted` と `SessionStart` は、同じツールのイベントから作る。1 つのフックが両方を持つときの matcher（`compact` を足す）と、片方だけのときに余計な関数を呼ばないことを確かめる。`Agent.matchers` は共通のイベント 1 つに 1 組で足りる。
 - 落とし穴: Codex は知らないキーが 1 つでもあると出力ごと捨てる。`PostCompact` の許されるキーを `output_keys` に足す。
-- 落とし穴: Codex の `SubagentStop` は、終了コード 0 で JSON が要る。何も返さないときに `silence` が要るかを Step 1 で確かめる。
+- Codex の `SubagentStop` は、無出力の 0 を受け付ける（実機で確認）。`silence` は要らない。
+- 落とし穴: Claude Code の内部のエージェントは、`--agent` で起動したセッションでは `agent_type` が空にならず、見分けられない。README に書く。
 - 落とし穴: Copilot のペイロードにはイベント名が無く、項目の有無で見分けている。新しいイベントが既存の判定に紛れないことをテストする。
-- 落とし穴: Codex のサブエージェントでは `session_id` が親と同じ。`subagent_id` が入ることを確かめる（Step 6 のキーになる）。
+- 落とし穴: Codex のサブエージェントでは `session_id` が親と同じ。`agent_id` が入ることは、開始・終了・圧縮のどれでも確かめた（Step 6 のキーになる）。Copilot の開始・終了も `sessionId` は親で、`agentId` が付く。
 
 ## ルール更新ポイント
 
@@ -59,3 +73,7 @@ type: Plan Step
 ## 進め方
 
 - **実行主体**: メインのエージェント。Step 1 で採った実物のペイロードをテストの見本にする。
+
+## 実行中に判明した変更
+
+- Step 1 の結果で、対応するツールと応答、Claude Code の `Compacted` の作り方、空の `agent_type` の扱いを決めた。
