@@ -2,11 +2,13 @@
 
 ``<state dir>/tags.jsonl``, one JSON object per line. Other programs write it too, without
 importing this package, so the format is public (README). When it changes, raise ``VERSION``
-and update the writers.
+and update the writers; an optional field that a reader may ignore needs no new version.
 
 - State dir: ``AGENT_LOGS_STATE_DIR`` > ``$XDG_STATE_HOME/agent-logs`` (ignored when
   ``AGENT_LOGS_HOME`` is set) > ``~/.local/state/agent-logs``, on every OS.
 - A later line wins per key; a ``null`` value removes the key.
+- ``root`` (optional) is the tool's home the session was run in, when it is not the usual one.
+  Every ``root`` in the file is read, whatever later lines say (``adapters.with_extra_roots``).
 - Several processes append at once: a line is written with one ``write`` and never changed.
   A line that cannot be used therefore stays forever, so it is counted, not warned about: a
   warning would make every later ``export`` exit 2.
@@ -61,9 +63,20 @@ def check_value(value: object) -> str:
     return value
 
 
+def check_root(root: object) -> str:
+    if (
+        not isinstance(root, str)
+        or not Path(root).is_absolute()
+        or any(unicodedata.category(c) in _BAD_CATEGORIES for c in root)
+    ):
+        raise ValueError("bad root: use an absolute path")
+    return root
+
+
 @dataclass
 class Tags:
     by_tool: dict[str, dict[str, dict[str, str]]] = field(default_factory=dict)
+    roots: dict[str, list[str]] = field(default_factory=dict)  # tool -> homes, as first seen
     problem: str | None = None  # what could not be read, for a note
 
     def of(self, tool: str) -> dict[str, dict[str, str]]:
@@ -81,10 +94,12 @@ def load() -> Tags:
                 if not line.strip():
                     continue
                 try:
-                    tool, session_id, tags = _parse(line)
+                    tool, session_id, tags, root = _parse(line)
                 except (ValueError, RecursionError):
                     broken += 1
                     continue
+                if root is not None and root not in out.roots.setdefault(tool, []):
+                    out.roots[tool].append(root)
                 kept = out.by_tool.setdefault(tool, {}).setdefault(session_id, {})
                 for key, value in tags.items():
                     if value is None:
@@ -101,7 +116,7 @@ def load() -> Tags:
     return out
 
 
-def _parse(line: str) -> tuple[str, str, dict[str, str | None]]:
+def _parse(line: str) -> tuple[str, str, dict[str, str | None], str | None]:
     rec: Any = json.loads(line)
     if not isinstance(rec, dict) or rec.get("v") != VERSION:
         raise ValueError("not a tag line of a known version")
@@ -114,7 +129,10 @@ def _parse(line: str) -> tuple[str, str, dict[str, str | None]]:
         check_key(key)
         if value is not None:
             check_value(value)
-    return tool, session_id, tags
+    root = rec.get("root")
+    if root is not None:
+        check_root(root)
+    return tool, session_id, tags, root
 
 
 def append(tool: str, session_id: str, tags: Mapping[str, str | None]) -> None:

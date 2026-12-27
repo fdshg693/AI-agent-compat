@@ -13,7 +13,7 @@ meta:
   requires_skills: claude-logs-investigate, cursor-logs, cline-logs, kilo-logs, antigravity-logs, codex-logs, copilot-logs
   status: experimental
   description: no description
-  version: 1.3.0
+  version: 1.3.1
 ---
 
 # agent-logs CLI の使い方
@@ -112,4 +112,5 @@ meta:
 
 - `agent-logs` が PATH 上にあること。無ければこのスキルでは対処せず、`agent-compat/logs/agent-logs/README.md` のインストール手順を案内する（アンブレラ内なら `uv run agent-logs ...` でも動く）。
 - ログの場所を変えているときは `AGENT_LOGS_<TOOL>_DIR` などの環境変数で上書きできる（一覧は README の「対象の場所と上書き」）。
+- 専用の home（`CODEX_HOME`・`COPILOT_HOME`）で動かした codex と copilot のセッションは、タグのファイルに `root` が書かれていれば一緒に出る（`sources` の `extra` 行）。出ないときは、その home を `AGENT_LOGS_<TOOL>_DIR` に指定して読む。
 - 読めなくなったツールがあれば、形式変更の疑いがある。直し方は `agent-compat/logs/agent-logs/AGENTS.md`。

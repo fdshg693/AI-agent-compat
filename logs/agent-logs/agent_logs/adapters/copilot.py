@@ -40,7 +40,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from agent_logs.adapters.base import Adapter, set_origin, tally_records
+from agent_logs.adapters.base import EXTRA_NOTE, Adapter, set_origin, tally_records
 from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import home, list_dir, mtime, normalize_path
 from agent_logs.readers import dumps_compact, iter_jsonl
@@ -63,8 +63,11 @@ class CopilotAdapter(Adapter):
     env_var = "AGENT_LOGS_COPILOT_DIR"
     activity_kinds = ("skill", "subagent", "hook")
     subagent_totals = True
+    reads_extra_roots = True
 
     def root(self) -> Path:
+        if self.extra_root is not None:
+            return self.extra_root
         env = os.environ.get(self.env_var)
         if env:
             return Path(env)
@@ -90,7 +93,9 @@ class CopilotAdapter(Adapter):
                 state.is_dir(),
                 len(files),
                 last,
-                note="CLI + VS Code harness; root via AGENT_LOGS_COPILOT_DIR / COPILOT_HOME / ~/.copilot",
+                note=EXTRA_NOTE
+                if self.extra_root
+                else "CLI + VS Code harness; root via AGENT_LOGS_COPILOT_DIR / COPILOT_HOME / ~/.copilot",
             )
         ]
         db = self.root() / "session-store.db"

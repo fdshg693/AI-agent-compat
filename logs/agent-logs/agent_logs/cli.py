@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 
 from agent_logs import __version__, tags
 from agent_logs.activity import gap_notes, iter_activities, supporting, unsupported_note
-from agent_logs.adapters import TOOL_NAMES, load_many
+from agent_logs.adapters import TOOL_NAMES, load_many, with_extra_roots
 from agent_logs.adapters.base import Adapter
 from agent_logs.model import ACTIVITY_KINDS, ACTIVITY_STATUSES, KINDS, ROLES, Filters
 from agent_logs.query import (
@@ -274,8 +274,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         origins=getattr(args, "origin", None),
         tags=getattr(args, "tag", None),
     )
-    if args.command in _TAGGED:
-        _load_tags(adapters)
+    adapters = _load_tags(adapters)
     pipe_closed = False
     try:
         code = _COMMANDS[args.command](args, adapters, filters)
@@ -295,12 +294,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     return code
 
 
-def _load_tags(adapters: list[Adapter]) -> None:
+def _load_tags(adapters: list[Adapter]) -> list[Adapter]:
+    """Set the tags, and add the places that only the tags file names."""
     found = tags.load()
+    adapters = with_extra_roots(adapters, found.roots)
     for a in adapters:
         a.tags = found.of(a.name)
     if found.problem:
         print(f"note: {found.problem}", file=sys.stderr)
+    return adapters
 
 
 # ---------------------------------------------------------------- commands
@@ -312,7 +314,7 @@ def cmd_sources(args, adapters: list[Adapter], _f: Filters) -> int:
     rows = []
     for a in adapters:
         try:
-            rows.extend(a.detect())
+            rows.extend([a.detect_extra()] if a.extra_root else a.detect())
         except Exception as exc:  # noqa: BLE001
             a.warn(f"detect failed ({type(exc).__name__}: {exc})")
     kinds = {a.name: list(a.activity_kinds) for a in adapters}
@@ -617,7 +619,7 @@ def _stats_json(head: dict, rows: list) -> None:
 
 def _note_missing(names: list[str], what: str) -> None:
     if names:
-        listed = "; ".join(f"{n} ({what})" for n in names)
+        listed = "; ".join(f"{n} ({what})" for n in dict.fromkeys(names))
         print(f"note: not supported, so not listed: {listed}", file=sys.stderr)
 
 
@@ -655,8 +657,7 @@ def cmd_tag(args, adapters, _f: Filters) -> int:
     except OSError as exc:
         print(f"error: the tags were not saved: {exc}", file=sys.stderr)
         return 1
-    _load_tags([s.adapter])
-    print(f"{s.tool}:{s.id}  {_tags(s.adapter.tags.get(s.id, {})) or '(no tags)'}")
+    print(f"{s.tool}:{s.id}  {_tags(tags.load().of(s.tool).get(s.id, {})) or '(no tags)'}")
     return 0
 
 
@@ -675,7 +676,6 @@ _COMMANDS = {
     "export": cmd_export,
     "tag": cmd_tag,
 }
-_TAGGED = {"sessions", "search", "activity", "stats", "export"}
 
 # ---------------------------------------------------------------- formatting
 

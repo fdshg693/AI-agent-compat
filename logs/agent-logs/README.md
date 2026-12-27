@@ -86,17 +86,20 @@ agent-logs export --since 7d --tool claude      # 選んだセッションの全
   "ts": "2026-01-01T00:00:00Z",
   "tool": "codex",
   "session_id": "00000000-0000-7000-8000-000000000001",
-  "tags": { "via": "example", "run": "3" }
+  "tags": { "via": "example", "run": "3" },
+  "root": "/home/alice/work/logs/codex_home"
 }
 ```
 
-| 項目                 | 意味                                                                                                                    |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `v`                  | 書式の版。今は `1`                                                                                                      |
-| `ts`                 | 書いた時刻（UTC の ISO 8601）                                                                                           |
-| `tool`・`session_id` | `sessions --json` の `tool` と `id`                                                                                     |
-| `tags`               | キーは小文字の英数字と `._-` で 40 文字まで。値は 200 文字までの文字列（改行と制御文字は不可）か、そのキーを消す `null` |
+| 項目                 | 意味                                                                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `v`                  | 書式の版。今は `1`                                                                                                                                           |
+| `ts`                 | 書いた時刻（UTC の ISO 8601）                                                                                                                                |
+| `tool`・`session_id` | `sessions --json` の `tool` と `id`                                                                                                                          |
+| `tags`               | キーは小文字の英数字と `._-` で 40 文字まで。値は 200 文字までの文字列（改行と制御文字は不可）か、そのキーを消す `null`                                      |
+| `root`               | 任意。codex と copilot を専用の home（`CODEX_HOME`・`COPILOT_HOME`）で動かしたときの、その絶対パス。相対パスの行は使えない行になる。ほかのツールでは無視する |
 
+- 専用の home で動かしたセッションは、`root` が無いと `agent-logs` から見えない。`root` は後の行で取り消せない。
 - 同じキーは後の行が勝つ。使えない行は飛ばし、件数を標準エラーに `note:` で出す（終了コードは変えない）。知らない項目は無視する。
 - **会話の本文・プロンプト・秘密情報を入れない。** タグは `sessions`・`stats`・`export` に出る。
 
@@ -143,6 +146,12 @@ agent-logs export --since 7d --tool claude      # 選んだセッションの全
 | antigravity | `~/.gemini/{antigravity,antigravity-cli,antigravity-ide}/`                                                    | `AGENT_LOGS_ANTIGRAVITY_DIR`（`~/.gemini` の代わり） |
 | codex       | `~/.codex/sessions/`・`archived_sessions/`                                                                    | `AGENT_LOGS_CODEX_DIR`・`CODEX_HOME`                 |
 | copilot     | `~/.copilot/session-state/<id>/`（`events.jsonl` の無いディレクトリは読まない）                               | `AGENT_LOGS_COPILOT_DIR`・`COPILOT_HOME`             |
+
+codex と copilot は、[タグのファイル](#タグのファイルの書式)の `root` にある場所も、既定の場所に加えて読む。
+
+- 同じセッションが 2 か所にあれば、既定の場所のものを使う。
+- `AGENT_LOGS_<ツール>_DIR` を指定した実行では、その場所だけを読む。
+- `sources` には、場所ごとに 1 行、`extra` として出る。無くなった場所は `FOUND` が `-` になるだけで、警告にはならない。
 
 `AGENT_LOGS_HOME` はホームディレクトリ全体を、`AGENT_LOGS_APPDATA` は `%APPDATA%`（macOS は `~/Library/Application Support`、Linux は `~/.config`）を置き換える。テストはこの 2 つでフィクスチャを指す。
 

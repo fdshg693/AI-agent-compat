@@ -3,7 +3,7 @@ type: Plan
 status: implementing-in-progress
 steps: # 上から実行順
   01-origin-and-tags: done
-  02-extra-roots: in-progress
+  02-extra-roots: done
   03-push: todo
   04-azure-store: todo
   05-pull-and-archive: todo
@@ -76,6 +76,7 @@ steps: # 上から実行順
 ## ルール更新ポイント
 
 - `logs/agent-logs/AGENTS.md` の「守ること」（Step 3）: 「外部送信なし」を「通信するのは `remote/` だけで、使うのは `push`・`pull`・`init` だけ」に、「実行時の依存を足さない」を「本体には足さない。保管先の SDK は extra」に改める。`export` の「アップロードしない」は残す。
+- 同（Step 2）: ツール名からアダプタを引かないこと、`root` の場所の読み方。
 - 同（Step 1）: 起動元の決め方と、確かめていない値を推測で埋めないこと。
 - `agent-compat/AGENTS.md`（Step 3）: `logs/agent-logs/` の責務に、保管先への送受信を足す。保管先を作るのは `infra/` の担当と書く。
 

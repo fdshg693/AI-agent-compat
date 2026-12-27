@@ -30,6 +30,8 @@ agentflow は codex と copilot_cli を、ログディレクトリの下の専�
 ### 変更
 
 - `agent_logs/adapters/base.py`・`__init__.py`・`codex.py`・`copilot.py` — 場所を渡せるようにする
+- `agent_logs/tags.py` — 行の `root` を読む
+- `agent_logs/model.py` — `Session.adapter`
 - `agent_logs/query.py`・`cli.py`・`stats.py`・`activity.py` — セッションから、それを読んだアダプタを引く
 - `README.md`・`AGENTS.md`
 
@@ -43,6 +45,12 @@ agentflow は codex と copilot_cli を、ログディレクトリの下の専�
 - 追加の場所では、付随するファイルもその場所のものだけを読む。codex の `state_db()` は `CODEX_SQLITE_HOME` を優先するので、そのままだと別の場所の DB と組み合わせてしまう。
 - `root` は絶対パスだけを受け付ける。認証情報のファイルを開かない決まりは、追加の場所でも同じ。専用 home には `auth.json` がある。
 
+## 実行中に判明した変更
+
+- 使われていない専用 home の DB を `mode=ro` で開くと、`-wal`・`-shm` が残った（この Mac の実物で確認）。追加の場所の DB は一時コピーで読む。
+- `sources` は、追加の場所ごとに 1 行（`extra`）にまとめた。実行ごとに増えうるため。
+- `root` が相対パスの行は、タグごと使えない行として飛ばす。`root` は任意の項目なので、書式の版は 1 のまま。
+
 ## ルール更新ポイント
 
 - `logs/agent-logs/AGENTS.md`: ツール名からアダプタを引かないこと。
@@ -50,7 +58,7 @@ agentflow は codex と copilot_cli を、ログディレクトリの下の専�
 ## 作業単位
 
 - [x] セッションからアダプタを引く形に直す（出力は変わらない）
-- [ ] 追加の場所を読む
+- [x] 追加の場所を読む
 
 ## 進め方
 

@@ -4,7 +4,8 @@ Spec: skills/plugins/ai-tools-knowledge/skills/codex-logs/SKILL.md
 
 - Root: ``AGENT_LOGS_CODEX_DIR`` > ``CODEX_HOME`` (ignored when ``AGENT_LOGS_HOME`` is set)
   > ``~/.codex``. ``state_5.sqlite`` lives under ``CODEX_SQLITE_HOME`` when that is set
-  (same rule), else the root. ``config.toml``'s ``sqlite_home`` is not read.
+  (same rule), else the root. An extra root (``tags.jsonl``) uses only its own files.
+  ``config.toml``'s ``sqlite_home`` is not read.
 - Rollouts are the body. ``state_5.sqlite`` (``threads``) and ``session_index.jsonl`` only
   fill title / cwd / model. Title: session_index ``thread_name`` > ``threads.name`` >
   ``threads.title`` > first user message.
@@ -50,7 +51,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_logs.activity import skills_read_by
-from agent_logs.adapters.base import Adapter, set_origin, tally_records
+from agent_logs.adapters.base import EXTRA_NOTE, Adapter, set_origin, tally_records
 from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import home, list_dir, mtime, normalize_path, walk_files
 from agent_logs.readers import dumps_compact, iter_jsonl, open_sqlite, table_names
@@ -106,6 +107,7 @@ class CodexAdapter(Adapter):
     env_var = "AGENT_LOGS_CODEX_DIR"
     activity_kinds = ("skill", "subagent")
     mcp_tool_names = True
+    reads_extra_roots = True
 
     def __init__(self) -> None:
         super().__init__()
@@ -115,6 +117,8 @@ class CodexAdapter(Adapter):
         self._zst_warned = False
 
     def root(self) -> Path:
+        if self.extra_root is not None:
+            return self.extra_root
         env = os.environ.get(self.env_var)
         if env:
             return Path(env)
@@ -124,7 +128,8 @@ class CodexAdapter(Adapter):
 
     def state_db(self) -> Path:
         if (
-            os.environ.get("CODEX_SQLITE_HOME")
+            self.extra_root is None
+            and os.environ.get("CODEX_SQLITE_HOME")
             and not os.environ.get("AGENT_LOGS_HOME")
             and not os.environ.get(self.env_var)
         ):
@@ -158,6 +163,8 @@ class CodexAdapter(Adapter):
             zst = sum(1 for p in files if p.name.endswith(".zst"))
             last = max((m for m in (mtime(f) for f in files) if m), default=None)
             note = "root via AGENT_LOGS_CODEX_DIR / CODEX_HOME / ~/.codex"
+            if self.extra_root:
+                note = EXTRA_NOTE
             if zst and _zstd is None:
                 note += f"; {zst} .jsonl.zst skipped (needs Python 3.14+)"
             elif zst:
@@ -217,7 +224,8 @@ class CodexAdapter(Adapter):
         if not db.is_file():
             return {}
         try:
-            with open_sqlite(db, mode="ro") as conn:
+            # In a home nobody is using, even a read-only open leaves -wal / -shm files behind.
+            with open_sqlite(db, mode="copy" if self.extra_root else "ro") as conn:
                 if "threads" not in table_names(conn):
                     return {}
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(threads)")}

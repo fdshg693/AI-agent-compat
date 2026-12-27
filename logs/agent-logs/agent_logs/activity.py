@@ -30,17 +30,19 @@ def unsupported_note(adapters: list[Adapter], kinds: Collection[str] | None = No
         ]
         if missing:
             parts.append(f"{a.name} ({', '.join(missing)})")
+    parts = list(dict.fromkeys(parts))  # one tool can have several adapters
     return f"not supported, so not listed: {'; '.join(parts)}" if parts else None
 
 
 def gap_notes(adapters: list[Adapter], kinds: Collection[str] | None = None) -> list[str]:
     """What the listed kinds leave out, so a count is not taken for the number of runs."""
-    return [
+    notes = (
         f"{a.name} {kind}: {gap}"
         for a in adapters
         for kind, gap in a.activity_gaps.items()
         if not kinds or kind in kinds
-    ]
+    )
+    return list(dict.fromkeys(notes))
 
 
 def iter_activities(

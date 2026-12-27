@@ -70,9 +70,17 @@ def with_inherited(adapter: Adapter, sessions: Iterable[Session]) -> Iterator[Se
 
 def iter_sessions(adapters: list[Adapter], f: Filters) -> Iterator[Session]:
     """Sessions of every adapter; an adapter crash becomes a warning."""
+    yield from filter_sessions(_listed(adapters, f), f)
+
+
+def _listed(adapters: list[Adapter], f: Filters) -> Iterator[Session]:
+    """Before the exact filters. A session found in two places is read from the first one."""
+    owner: dict[tuple[str, str], Adapter] = {}
     for a in adapters:
         try:
-            yield from filter_sessions(with_inherited(a, a.iter_sessions(f)), f)
+            for s in with_inherited(a, a.iter_sessions(f)):
+                if owner.setdefault((s.tool, s.id), a) is a:
+                    yield s
         except Exception as exc:  # noqa: BLE001
             a.warn(f"listing failed ({type(exc).__name__}: {exc})")
 
@@ -102,17 +110,11 @@ def find_session(adapters: list[Adapter], ref: str) -> Session | None:
         if head in {a.name for a in adapters}:
             tool, ref = head, tail
     prefix_hits: list[Session] = []
-    for a in adapters:
-        if tool and a.name != tool:
-            continue
-        try:
-            for s in with_inherited(a, a.iter_sessions(Filters())):
-                if s.id == ref:
-                    return s
-                if s.id.startswith(ref):
-                    prefix_hits.append(s)
-        except Exception as exc:  # noqa: BLE001
-            a.warn(f"listing failed ({type(exc).__name__}: {exc})")
+    for s in _listed([a for a in adapters if not tool or a.name == tool], Filters()):
+        if s.id == ref:
+            return s
+        if s.id.startswith(ref):
+            prefix_hits.append(s)
     if len(prefix_hits) == 1:
         return prefix_hits[0]
     if len(prefix_hits) > 1:

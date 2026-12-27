@@ -36,6 +36,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
@@ -89,6 +90,9 @@ def derive_origin(session: Session, origin: str | None) -> None:
     session.origins = [origin] if origin else []
 
 
+EXTRA_NOTE = "root named in tags.jsonl"  # SourceInfo.note of an extra root
+
+
 class Adapter:
     name: str = ""
     env_var: str = ""  # AGENT_LOGS_<TOOL>_DIR
@@ -102,15 +106,37 @@ class Adapter:
     subagent_totals: bool = False
     # Session id -> tags, set by the caller (see tags.py). Adapters do not use it.
     tags: Mapping[str, dict[str, str]] = MappingProxyType({})
+    # The adapter can read a home other than the usual one: root() returns ``extra_root`` when
+    # it is set, and every other file is then looked up under it too, whatever the environment.
+    reads_extra_roots: bool = False
+    extra_root: Path | None = None  # set by adapters.with_extra_roots
 
     def __init__(self) -> None:
         self.warnings: list[str] = []
 
     def warn(self, message: str) -> None:
-        self.warnings.append(f"{self.name}: {message}")
+        where = f" ({self.extra_root})" if self.extra_root else ""
+        self.warnings.append(f"{self.name}{where}: {message}")
+
+    def root(self) -> Path:
+        raise NotImplementedError
 
     def detect(self) -> list[SourceInfo]:
         raise NotImplementedError
+
+    def detect_extra(self) -> SourceInfo:
+        """One row for ``extra_root``: there can be many, and one may be gone."""
+        rows = [r for r in self.detect() if r.count is not None]
+        notes = dict.fromkeys(n for r in rows if r.note for n in r.note.split("; "))
+        return SourceInfo(
+            self.name,
+            "extra",
+            str(self.extra_root),
+            self.extra_root.is_dir(),
+            sum(r.count for r in rows),
+            max((r.last_modified for r in rows if r.last_modified), default=None),
+            note="; ".join(notes),
+        )
 
     def iter_sessions(self, filters: Filters) -> Iterator[Session]:
         raise NotImplementedError
