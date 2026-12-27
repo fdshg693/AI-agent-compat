@@ -82,7 +82,7 @@
 - **1 つの名前空間に平らにするので、次はエラーにする。** 黙って壊れる書き方を見つけたら、直すよりも先にここへ足す。
   - 別のモジュールと重なるトップレベルの名前と、束縛の違う import（`import datetime` と `from datetime import datetime`）
   - モジュールそのものの import（`import pkg.mod`・`from pkg import mod`）、`*`、関数やブロックの中のパッケージの import
-  - 宣言していない標準以外の import。`hook.yaml` の `dependencies`（`uv-script`）か `project_imports`（`uv-project`）で宣言する。PEP 723 のブロックは、ビルドが `dependencies` と `min_python` から作る。作者が書いた PEP 723 のブロック
+  - 宣言していない標準以外の import。`hook.yaml` の `dependencies`（`uv-script`）か `project_imports`（`uv-project`）で宣言する。PEP 723 のブロックは、ビルドが `dependencies` と `min_python` から作る（uv が Python を選ぶので、下限は 3.11 以上）。作者が書いた PEP 723 のブロック
   - 未定義の名前と、`min_python` より新しい構文（`ruff check` で見る）
   - キットの `__init__.py` からの import は、その名前を定義したモジュールだけをたどる。作者のパッケージは書いたとおりにたどる
   - `from .a import f as g` は、`g = f` に展開する。入口以外の `if __name__ == "__main__":` は落とす

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # /// script
-# requires-python = ">=3.9"
+# requires-python = ">=3.11"
 # dependencies = ["pyyaml"]
 # ///
 """auto-enquete: true なスキルの使用（Skill 呼び出し・SKILL.md の Read）をセッション単位で記録する"""

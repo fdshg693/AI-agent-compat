@@ -511,7 +511,7 @@ def test_declared_dependencies(tmp_path: Path) -> None:
     assert (record["runner"], record["dependencies"]) == ("uv-script", ["PyYAML>=6"])
     script = place(result, "claude/demo.py", tmp_path)
     assert script.read_text(encoding="utf-8").startswith(
-        '#!/usr/bin/env python3\n# /// script\n# requires-python = ">=3.9"\n'
+        '#!/usr/bin/env python3\n# /// script\n# requires-python = ">=3.11"\n'
         '# dependencies = ["PyYAML>=6"]\n# ///\n"""demo hook"""\n'
     )
     event = {"hook_event_name": "UserPromptSubmit", "prompt": "[1, 2]", "cwd": str(tmp_path)}

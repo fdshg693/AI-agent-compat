@@ -211,13 +211,17 @@ def registrations(
     return result
 
 
+# uv picks the Python for a script, so it need not be as old as the ``python3`` other hooks get.
+UV_SCRIPT_PYTHON = (3, 11)
+
+
 def script_block(dependencies: tuple[str, ...], min_python: tuple[int, int]) -> str:
     """The PEP 723 block uv reads. Empty when there is nothing to install."""
     if not dependencies:
         return ""
     # A JSON string is also a TOML string.
     names = ", ".join(json.dumps(item) for item in dependencies)
-    version = ".".join(map(str, min_python))
+    version = ".".join(map(str, max(min_python, UV_SCRIPT_PYTHON)))
     return f'# /// script\n# requires-python = ">={version}"\n# dependencies = [{names}]\n# ///\n'
 
 
