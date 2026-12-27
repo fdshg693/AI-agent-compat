@@ -1,6 +1,6 @@
 # agent-logs
 
-AI コーディングツールがローカルに残すログを、ツールをまたいで一覧・検索・集計する CLI。スキル・サブエージェント・フックの利用も分析できる。ログは書き換えない。外部と通信するのは、保管先を決める `init` と、そこへ送る `push` だけで、ほかのコマンドは送らない。書く先は `agent-logs` 自身の設定と状態のフォルダと、保管先だけ。
+AI コーディングツールがローカルに残すログを、ツールをまたいで一覧・検索・集計する CLI。スキル・サブエージェント・フックの利用も分析できる。ログは書き換えない。外部と通信するのは、保管先を決める `init` と、そこへ送る `push`、そこから取る `pull` だけ。書く先は `agent-logs` 自身の設定・状態・写しのフォルダと、保管先だけ。
 
 対象: Claude Code・Cursor・Cline・Kilo Code・Antigravity・Codex・GitHub Copilot（Codex は、スキル・サブエージェントの記録だけを実データで確かめた。トークンの数え方などは公式文書とソースからの実装で、実データでは未検証。Copilot は Copilot CLI と VS Code の Copilot ハーネスのセッションで、VS Code の旧チャット `chatSessions` は未対応）。
 
@@ -35,19 +35,24 @@ agent-logs sessions --tag task=refactor         # タグで絞る。集計は st
 agent-logs export --since 7d --tool claude      # 選んだセッションの全文を NDJSON で標準出力へ（外部へは送らない）
 agent-logs init                                 # 端末名と保管先を決める（対話。自分の端末で実行する）
 agent-logs push                                 # この端末のセッションの全文を保管先へ送る
+agent-logs pull                                 # 全端末のセッションを保管先から手元へ写す
+agent-logs search "uv sync" --from all          # 手元のログと写しの両方から探す
+agent-logs stats --by device --from all         # 端末ごとの集計
 ```
 
 ### 共通フィルタ
 
-| オプション                   | 意味                                                                                         |
-| ---------------------------- | -------------------------------------------------------------------------------------------- |
-| `--tool a,b`                 | 対象ツール（`claude`・`cursor`・`cline`・`kilo`・`antigravity`・`codex`・`copilot`）         |
-| `--since` / `--until`        | ISO 日付・日時（タイムゾーン無しはローカル時刻）か相対指定（`30m`・`12h`・`7d`・`2w`）       |
-| `--project`                  | プロジェクトのパスの部分一致。大文字小文字・`\`/`/`・ドライブレターの違いを無視する          |
-| `--origin a,b`               | 起動元（[下記](#起動元とタグ)）。複数の起動元があるセッションは、どれか 1 つに合えば当たり   |
-| `--tag key[=value]`          | タグ。繰り返すと、すべてを満たすセッションだけ                                               |
-| `--role`（`search`・`show`） | `user`・`assistant`・`system`・`tool`                                                        |
-| `--json`                     | 一覧系（`sources`・`sessions`・`show`・`search`・`activity`）は NDJSON、`stats` は JSON 1 個 |
+| オプション                   | 意味                                                                                                                    |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `--tool a,b`                 | 対象ツール（`claude`・`cursor`・`cline`・`kilo`・`antigravity`・`codex`・`copilot`）                                    |
+| `--since` / `--until`        | ISO 日付・日時（タイムゾーン無しはローカル時刻）か相対指定（`30m`・`12h`・`7d`・`2w`）                                  |
+| `--project`                  | プロジェクトのパスの部分一致。大文字小文字・`\`/`/`・ドライブレターの違いを無視する                                     |
+| `--origin a,b`               | 起動元（[下記](#起動元とタグ)）。複数の起動元があるセッションは、どれか 1 つに合えば当たり                              |
+| `--tag key[=value]`          | タグ。繰り返すと、すべてを満たすセッションだけ                                                                          |
+| `--from`                     | 読むもの。`local`（この端末のログ。既定）・`archive`（`pull` した写し）・`all`（[下記](#ほかの端末のセッションを読む)） |
+| `--device a,b`               | 端末名。`--from` と同じく `sessions`・`show`・`search`・`stats` で使える                                                |
+| `--role`（`search`・`show`） | `user`・`assistant`・`system`・`tool`                                                                                   |
+| `--json`                     | 一覧系（`sources`・`sessions`・`show`・`search`・`activity`）は NDJSON、`stats` は JSON 1 個                            |
 
 `search` はマッチの前後だけを出す（`--width`、既定 120 文字）。全文は `show` で、元のレコードは `show --json --raw` で見る。ヒットが無いと終了コード 1。
 
@@ -139,7 +144,32 @@ agent-logs push                                 # この端末のセッション
 - 次のときは新しい版を送り、前の版も残す: イベントの数は同じで本文が短い、前の版の大きさが分からない（状態ファイルを失ったなど）、タグのファイルに使えない行がある（タグが欠けた版かもしれない）。
 - 消すのは、この端末が前に送った、同じツール・同じセッションの古い版だけ。新しい版が保管先に見えてから消す。
 
-#### 保管先の種類
+### ほかの端末のセッションを読む
+
+`agent-logs pull` は、保管先にある全端末のセッションを手元に写す。写しは `--from archive`（写しだけ）か `--from all`（手元のログも）で読む。読むときは通信しない。
+
+1. `agent-logs init` が済んでいること（`push` と同じ設定を使う）。
+2. `agent-logs pull --dry-run` で、件数とサイズを見る。
+3. `agent-logs pull`。次からは、手元に無いものだけを取る。
+
+| オプション                   | 意味                                                             |
+| ---------------------------- | ---------------------------------------------------------------- |
+| `--remote <名前>`            | 保管先が 2 つ以上あるときに選ぶ                                  |
+| `--tool a,b`・`--device a,b` | そのツール・その端末のものだけ                                   |
+| `--since <時刻>`             | その時刻以降に**保管先へ送られた**ものだけ（会話の時刻ではない） |
+| `--dry-run`                  | 件数とサイズだけを出す。何も変えない                             |
+
+終了コードは、0 が成功、2 が「保管先に壊れたものがあった」（それ以外は写している）、1 が失敗。やり直せば、残りだけを取る。
+
+- 写しは `$XDG_DATA_HOME/agent-logs/archive/<保管先>/`（既定 `~/.local/share/agent-logs/archive/<保管先>/`、全 OS で同じ）に、保管先と同じキーで置く。**会話の全文なので、ログと同じ秘密として扱う。** フォルダは本人だけが読める権限にする。要らなくなったら、フォルダごと消してよい。
+- キーのハッシュと中身が合ったものだけを置く。
+- 保管先で新しい版に置き換わったセッションは、新しい版を写してから古い写しを消す。保管先から消えただけのものは残す。
+- 同じセッションが複数あるとき（手元のログと写し、複数の版、複数の端末）は、終了時刻の新しいものを 1 つだけ出す。同じ時刻なら、手元のログ、写しの順。`--device` を付けたときは、その端末のものの中から選ぶ。
+- 端末名が無い旧形式（`<ツール>/<セッション ID>/<sha256>.jsonl.gz`）も読む。端末は `null`（`stats` では `(unknown)`）で、`--device` のどの値にも当たらない。
+- 写しには、ツールの成否と、スキル・サブエージェント・フックの利用の記録が無い。`activity` と `stats --by skill|subagent|hook|tool-name|mcp-server` は手元のログだけを読み、`--from archive`・`all` を付けると終了コード 2 で断る。`show --raw` の `raw` も `null` になる。
+- 索引は作らず、毎回走査する。目安は、写し 7,377 セッション（556 MB）の `search` が 15〜19 秒、`--from all` が約 45 秒（2026-12-28、Mac）。`--tool`・`--device` で絞ると速い。
+
+### 保管先の種類
 
 **`dir`** — フォルダ。`init` が目印のファイル `.agent-logs-store` を置き、目印が無ければ送らずに止まる（外付けディスクが外れていて、残った空のフォルダに書くのを防ぐため）。
 
@@ -150,7 +180,7 @@ agent-logs push                                 # この端末のセッション
 - **接続文字列を AI の会話に貼らない。** `init` は自分の端末で実行する。
 - extra の `azure` を付けて入れる（[下](#定期実行)）。
 
-#### 定期実行
+### 定期実行
 
 スケジューラーからは、入れた `agent-logs` を絶対パスで直接呼ぶ。開発中のコードが動かないよう、`--editable` を付けずに入れる。Codex の圧縮された記録を読むには Python 3.14 が要り、それ未満では毎回警告になって成功時刻が進まない。
 
@@ -184,7 +214,7 @@ Windows と WSL は、それぞれで登録する。見えるログが違う。[
 - 保管先が 2 つ以上あるなら `--remote <名前>` を付ける。`--accept-warnings` は付けない。
 - 止まっていた日の分は、次の成功で追いつく。同時に 2 つ動くことは無い。
 
-#### 保管の形式
+### 保管の形式
 
 キーは `v2/<端末名>/<ツール>/<セッション ID>/<sha256>.jsonl.gz`。中身は gzip した NDJSON で、`envelope` 行、セッション行、イベント行の順。後の 2 つは `export` と同じ。ハッシュは展開した中身のもの。
 
@@ -229,7 +259,7 @@ Windows と WSL は、それぞれで登録する。見えるログが違う。[
 
 ## 正規化スキーマ
 
-- **Session**: `id, tool, source, project, cwd, started_at, ended_at, model, title, parent_id, message_count, tool_call_count, tokens_in, tokens_out, tokens_cache_read, tokens_cache_write, cost, path, origin, origin_raw, tags`
+- **Session**: `id, tool, source, project, cwd, started_at, ended_at, model, title, parent_id, message_count, tool_call_count, tokens_in, tokens_out, tokens_cache_read, tokens_cache_write, cost, path, origin, origin_raw, tags`（`sessions --json` は `device` も出す）
 - **Event**: `session_id, tool, ts, role, kind, tool_name, call_id, text, model, tokens_*, cost`（`--raw` で `raw`）
   - `kind`: `message`・`reasoning`・`tool_call`・`tool_result`・`system`・`summary`・`usage`・`turn_end`・`raw`（未知のレコード）
 - **Activity**（`activity` の 1 行 = 1 回の利用）: `session_id, tool, kind, ts, name, trigger, status, duration_ms, call_id, child_id, tokens_total, evidence`

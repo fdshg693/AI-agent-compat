@@ -10,6 +10,8 @@ from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from typing import Any
 
+from agent_logs.timeutil import parse_ts
+
 # Event.kind values
 KINDS = (
     "message",
@@ -56,6 +58,9 @@ class Session:
     origin: str | None = None
     origin_raw: list[str] | None = None  # values as recorded, in the order they appear
     tags: dict[str, str] = field(default_factory=dict)  # see tags.py; set by ``query``
+    # Name of the device it ran on, None when not known. Not in ``to_dict``: a bundle has it in
+    # the envelope, and one more field here would change the hash of every stored session.
+    device: str | None = field(default=None, compare=False)
     # ``origin_raw`` in the vocabulary of ``origin`` (never serialized; for --origin).
     origins: list[str] = field(default_factory=list, repr=False, compare=False)
     # Set by adapters whose ``source`` does not tell a subagent (never serialized).
@@ -74,10 +79,25 @@ class Session:
     def to_dict(self) -> dict[str, Any]:
         out = {}
         for f in fields(self):
-            if f.name in ("ref", "adapter", "origins", "child"):
+            if f.name in _NOT_STORED:
                 continue
             out[f.name] = _jsonable(getattr(self, f.name))
         return out
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Session:
+        """The reverse of ``to_dict``. A value of another type is dropped, not guessed."""
+        found = {}
+        for f in fields(cls):
+            if f.name in _NOT_STORED or d.get(f.name) is None:
+                continue
+            value = _typed(d[f.name], str(f.type))
+            if value is not None:
+                found[f.name] = value
+        return cls(**found)
+
+
+_NOT_STORED = ("device", "ref", "adapter", "origins", "child")
 
 
 @dataclass
@@ -106,6 +126,27 @@ class Event:
         if include_raw:
             d["raw"] = self.raw
         return d
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Event:
+        """The reverse of ``to_dict``. Called for every line of a bundle, so it checks little."""
+        text = d.get("text")
+        return cls(
+            d.get("session_id") or "",
+            d.get("tool") or "",
+            parse_ts(d.get("ts")),
+            d.get("role"),
+            d.get("kind") or "raw",
+            d.get("tool_name"),
+            d.get("call_id"),
+            text if isinstance(text, str) else None,
+            d.get("model"),
+            d.get("tokens_in"),
+            d.get("tokens_out"),
+            d.get("tokens_cache_read"),
+            d.get("tokens_cache_write"),
+            d.get("cost"),
+        )
 
 
 @dataclass
@@ -160,6 +201,22 @@ class Filters:
     role: str | None = None
     origins: set[str] | None = None  # any of the session's origins
     tags: list[tuple[str, str | None]] | None = None  # all of them; None = any value
+    devices: set[str] | None = None
+
+
+def _typed(value: Any, annotation: str) -> Any:
+    if annotation.startswith("datetime"):
+        return parse_ts(value)
+    if annotation.startswith("list"):
+        return [v for v in value if isinstance(v, str)] if isinstance(value, list) else None
+    if annotation.startswith("dict"):
+        if not isinstance(value, dict):
+            return None
+        return {k: v for k, v in value.items() if isinstance(v, str)}
+    if isinstance(value, bool):
+        return None
+    wanted = {"str": str, "int": int, "float": (int, float)}[annotation.partition(" ")[0]]
+    return value if isinstance(value, wanted) else None
 
 
 def _jsonable(value: Any) -> Any:

@@ -4,6 +4,7 @@ Subcommands: sources / sessions / show / search / activity / stats / export / ta
 default; ``--json`` emits NDJSON for list-like output (sources, sessions, show,
 search, activity) and one JSON object for ``stats``. ``export`` is always NDJSON and does not
 upload. Adapter problems go to stderr as warnings and never abort the other tools.
+``--from archive`` and ``--from all`` also read the copies that ``pull`` got (archive.py).
 ``export`` exits 2 when any warning was reported. ``tag`` writes only to agent-logs' own state
 directory. ``REMOTE_COMMANDS`` are the only ones that load ``agent_logs.remote``, which may use a
 network.
@@ -18,10 +19,11 @@ import sys
 from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 
-from agent_logs import __version__, tags
+from agent_logs import __version__, archive, tags
 from agent_logs.activity import gap_notes, iter_activities, supporting, unsupported_note
 from agent_logs.adapters import TOOL_NAMES, load_many, with_extra_roots
 from agent_logs.adapters.base import Adapter
+from agent_logs.bundle import valid_device
 from agent_logs.model import ACTIVITY_KINDS, ACTIVITY_STATUSES, KINDS, ROLES, Filters
 from agent_logs.query import (
     Matcher,
@@ -68,6 +70,14 @@ def _choices_arg(allowed: Sequence[str]):
         return names
 
     return parse
+
+
+def _devices_arg(value: str) -> set[str]:
+    names = {v.strip() for v in value.split(",") if v.strip()}
+    bad = sorted(n for n in names if not valid_device(n))
+    if bad or not names:
+        raise argparse.ArgumentTypeError(f"not the name of a device: {', '.join(bad)}")
+    return names
 
 
 def _origins_arg(value: str) -> set[str]:
@@ -128,6 +138,26 @@ def _common(p: argparse.ArgumentParser, *, role: bool = False) -> None:
     p.add_argument("--json", action="store_true", help="machine-readable output (NDJSON)")
 
 
+def _from(p) -> None:
+    p.add_argument(
+        "--from",
+        dest="where",
+        choices=("local", "archive", "all"),
+        default="local",
+        help="local: the logs on this device (default); archive: the copies that pull got, of "
+        "every device; all: both, each session once",
+    )
+
+
+def _device(p) -> None:
+    p.add_argument(
+        "--device",
+        type=_devices_arg,
+        help="comma list of device names, as given to init. Sessions stored before devices "
+        "had names match none",
+    )
+
+
 def _session_filters(g) -> None:
     g.add_argument(
         "--origin",
@@ -162,6 +192,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("sessions", help="list sessions (newest first)")
     _common(p)
     p.add_argument("-n", "--limit", type=int, default=50, help="max rows (0 = all, default 50)")
+    _from(p)
+    _device(p)
     p.add_argument("--wide", action="store_true", help="show project and title columns in full")
 
     p = sub.add_parser("show", help="print one session's normalized events")
@@ -170,6 +202,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--role", choices=ROLES)
     p.add_argument("--kind", help=f"comma list of event kinds ({','.join(KINDS)})")
     p.add_argument("--raw", action="store_true", help="include the original record (--json)")
+    _from(p)
+    _device(p)
     p.add_argument("--full", action="store_true", help="do not truncate text")
     p.add_argument("--json", action="store_true")
 
@@ -180,6 +214,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-s", "--case-sensitive", action="store_true")
     p.add_argument("--kind", help=f"comma list of event kinds ({','.join(KINDS)})")
     p.add_argument("-n", "--limit", type=int, default=100, help="max hits (0 = all)")
+    _from(p)
+    _device(p)
     p.add_argument("--width", type=int, default=120, help="snippet width in characters")
 
     p = sub.add_parser(
@@ -193,6 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--kind", type=_choices_arg(ACTIVITY_KINDS), help=f"comma list: {','.join(ACTIVITY_KINDS)}"
     )
+    _from(p)
     p.add_argument("--name", help="case-insensitive substring of the name")
     p.add_argument(
         "--status",
@@ -215,6 +252,8 @@ def build_parser() -> argparse.ArgumentParser:
         "except on Stop.",
     )
     _common(p)
+    _from(p)
+    _device(p)
     p.add_argument(
         "--by",
         type=_by_arg,
@@ -286,6 +325,21 @@ def build_parser() -> argparse.ArgumentParser:
         "first, and do not use this in a scheduled run",
     )
 
+    p = sub.add_parser(
+        "pull",
+        help="copy the sessions of every device from the store to this device",
+        description="Copy the sessions of every device, with all of their text, from the store "
+        "set by init to this device. Read them with --from archive or --from all. Exits 2 when "
+        "an object in the store is damaged (the rest is copied), 1 when something failed.",
+    )
+    p.add_argument("--remote", metavar="NAME", help="needed only when there are several stores")
+    p.add_argument("--tool", type=_tools_arg, help=f"comma list: {','.join(TOOL_NAMES)}")
+    _device(p)
+    p.add_argument("--since", type=_time_arg, help="only what was uploaded at or after this time")
+    p.add_argument(
+        "--dry-run", action="store_true", help="only show how many and how large; change nothing"
+    )
+
     sub.add_parser(
         "init",
         help="set the name of this device and the store for its sessions (asks questions)",
@@ -305,7 +359,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             return REMOTE_COMMANDS[args.command](args)
         except KeyboardInterrupt:
             return 130
-    adapters, load_errors = load_many(getattr(args, "tool", None))
+    where = getattr(args, "where", "local")
+    if where != "local" and (what := _needs_logs(args)):
+        print(
+            f"error: {what} needs the logs themselves: the copies that pull got do not say which "
+            "skills, subagents and hooks were used or which calls failed. Leave out --from",
+            file=sys.stderr,
+        )
+        return 2
+    adapters, load_errors = [], []
+    if where != "archive":
+        adapters, load_errors = load_many(getattr(args, "tool", None))
     filters = Filters(
         tools=getattr(args, "tool", None),
         since=getattr(args, "since", None),
@@ -314,8 +378,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         role=getattr(args, "role", None),
         origins=getattr(args, "origin", None),
         tags=getattr(args, "tag", None),
+        devices=getattr(args, "device", None),
     )
-    adapters = _load_tags(adapters)
+    adapters = _load_tags(adapters) if adapters else []
+    if hasattr(args, "where"):
+        name = archive.this_device()
+        for a in adapters:
+            a.device = name
+    if where != "local":
+        copies = archive.adapters(getattr(args, "tool", None))
+        if not copies:
+            print("note: no copies here: `agent-logs pull` gets them", file=sys.stderr)
+        adapters += copies
+    elif filters.devices and filters.devices != {name}:
+        print(
+            "note: only the logs on this device are read; for the others add --from all",
+            file=sys.stderr,
+        )
     pipe_closed = False
     try:
         code = _COMMANDS[args.command](args, adapters, filters)
@@ -333,6 +412,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "export" and warnings and not pipe_closed and code == 0:
         return 2
     return code
+
+
+def _needs_logs(args) -> str | None:
+    """What was asked for, when copies cannot answer it."""
+    if args.command == "activity":
+        return "activity"
+    by = getattr(args, "by", None)
+    return f"stats --by {by}" if by in (*ACTIVITY_KEYS, *TOOL_KEYS) else None
 
 
 def _load_tags(adapters: list[Adapter]) -> list[Adapter]:
@@ -390,11 +477,13 @@ def cmd_sessions(args, adapters, f: Filters) -> int:
     if args.limit:
         sessions = sessions[: args.limit]
     if args.json:
-        _ndjson(s.to_dict() for s in sessions)
+        _ndjson({**s.to_dict(), "device": s.device} for s in sessions)
         return 0
+    several = args.where != "local"
     w = None if args.wide else 40
     _table(
         (
+            *(("DEVICE",) if several else ()),
             "TOOL",
             "SOURCE",
             "ORIGIN",
@@ -410,6 +499,7 @@ def cmd_sessions(args, adapters, f: Filters) -> int:
         ),
         (
             (
+                *((s.device or "",) if several else ()),
                 s.tool,
                 s.source or "",
                 s.origin or "",
@@ -431,19 +521,22 @@ def cmd_sessions(args, adapters, f: Filters) -> int:
 
 def cmd_show(args, adapters, f: Filters) -> int:
     try:
-        s = find_session(adapters, args.session)
+        s = find_session(adapters, args.session, f.devices)
     except LookupError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     if not s:
         print(f"error: session not found: {args.session}", file=sys.stderr)
         return 1
+    if args.raw and s.adapter.is_copy:
+        print("note: a copy has no original records, so raw is null", file=sys.stderr)
     kinds = _kinds(args.kind)
     events = [e for e in iter_events(s, Filters(role=args.role)) if not kinds or e.kind in kinds]
     if args.json:
         _ndjson(e.to_dict(include_raw=args.raw) for e in events)
         return 0
-    print(f"# {s.tool}:{s.id}  {s.source or ''}  {s.project or s.cwd or ''}")
+    device = f"{s.device or '(unknown device)'}  " if s.adapter.is_copy else ""
+    print(f"# {device}{s.tool}:{s.id}  {s.source or ''}  {s.project or s.cwd or ''}")
     if s.title:
         print(f"# {s.title}")
     for e in events:
@@ -477,6 +570,7 @@ def cmd_search(args, adapters, f: Filters) -> int:
             d = h.event.to_dict()
             d["text"] = h.snippet
             d["project"] = h.session.project
+            d["device"] = h.session.device
             print(json.dumps(d, ensure_ascii=False), flush=False)
         else:
             rows.append(h)
@@ -488,7 +582,8 @@ def cmd_search(args, adapters, f: Filters) -> int:
             label = e.kind if e.kind != "message" else (e.role or "message")
             if e.tool_name:
                 label += f" {e.tool_name}"
-            print(f"{e.tool}:{e.session_id}  {_fmt_time(e.ts)}  {label}")
+            device = f"{h.session.device or '(unknown device)'}  " if args.where != "local" else ""
+            print(f"{device}{e.tool}:{e.session_id}  {_fmt_time(e.ts)}  {label}")
             print(f"  {h.snippet}")
         if args.limit and n >= args.limit:
             print(f"(stopped at --limit {args.limit})", file=sys.stderr)
@@ -734,8 +829,14 @@ def cmd_push(args) -> int:
     return push.run(args)
 
 
+def cmd_pull(args) -> int:
+    from agent_logs.remote import pull
+
+    return pull.run(args)
+
+
 # Import agent_logs.remote inside these functions, and nowhere else outside that package.
-REMOTE_COMMANDS = {"init": cmd_init, "push": cmd_push}
+REMOTE_COMMANDS = {"init": cmd_init, "pull": cmd_pull, "push": cmd_push}
 
 # ---------------------------------------------------------------- formatting
 

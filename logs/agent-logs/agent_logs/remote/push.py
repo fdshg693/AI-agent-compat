@@ -20,12 +20,10 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
-import signal
 import sys
 import tempfile
 import time
-from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -37,13 +35,13 @@ from agent_logs.adapters.base import Adapter, ReadWarning
 from agent_logs.model import Filters, Session
 from agent_logs.query import iter_events, iter_sessions
 from agent_logs.remote import config, device, state
+from agent_logs.remote.common import clean_exit, short, size
 from agent_logs.remote.init import confirm_device, device_in_use
 from agent_logs.remote.stores import Store, StoreError
 
 OVERLAP = timedelta(hours=24)
 SAVE_EVERY = 30  # seconds
 MAX_FAILURES = 3  # in a row, then the tool is given up: the store is most likely gone
-MAX_TEXT = 300
 _OLDEST = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
@@ -61,30 +59,13 @@ class Result:
 
 def run(args: argparse.Namespace) -> int:
     try:
-        with _clean_exit():
+        with clean_exit():
             return _run(args)
     except (config.ConfigError, state.StateError, state.AlreadyRunning, StoreError) as exc:
         print(f"error: {exc}", file=sys.stderr)
     except OSError as exc:
         print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
     return 1
-
-
-@contextmanager
-def _clean_exit() -> Iterator[None]:
-    """Let a scheduler or a closed terminal stop the push without leaving conversations in
-    temporary files."""
-
-    def stop(number, _frame):
-        raise SystemExit(128 + number)
-
-    names = [n for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)]
-    before = {n: signal.signal(getattr(signal, n), stop) for n in names}
-    try:
-        yield
-    finally:
-        for name, handler in before.items():
-            signal.signal(getattr(signal, name), handler)
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -406,13 +387,13 @@ def _with_subagents(sessions: list[Session], ids: set[str]) -> list[Session]:
 def _report(tool: str, r: Result, args) -> None:
     if args.accept_warnings:
         for w in r.accepted:
-            print(f"accepted: {_short(w.safe)}", file=sys.stderr)
+            print(f"accepted: {short(w.safe)}", file=sys.stderr)
     for w in r.warnings:
-        print(f"warning: {_short(w.safe)}", file=sys.stderr)
+        print(f"warning: {short(w.safe)}", file=sys.stderr)
     for text in r.failures:
-        print(f"error: {tool}: {_short(text)}", file=sys.stderr)
+        print(f"error: {tool}: {short(text)}", file=sys.stderr)
     parts = [
-        f"{'would upload' if args.dry_run else 'uploaded'} {r.uploaded} ({_size(r.size)})",
+        f"{'would upload' if args.dry_run else 'uploaded'} {r.uploaded} ({size(r.size)})",
         f"unchanged {r.unchanged}",
     ]
     if r.held_back:
@@ -428,12 +409,3 @@ def _report(tool: str, r: Result, args) -> None:
             "If nothing can be repaired, --accept-warnings stops these warnings from counting",
             file=sys.stderr,
         )
-
-
-def _short(text: str) -> str:
-    line = " ".join(text.split())
-    return line if len(line) <= MAX_TEXT else line[: MAX_TEXT - 1] + "…"
-
-
-def _size(n: int) -> str:
-    return f"{n / 1e6:.1f} MB" if n >= 1e5 else f"{n / 1e3:.1f} kB"

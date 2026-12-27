@@ -157,6 +157,11 @@ class Adapter:
     # Activity.tokens_total of a subagent covers its whole run, so it can stand in for a
     # child session that does not exist or is not known.
     subagent_totals: bool = False
+    # Recorded value -> origin, for a tool that can record several in one session: a stored
+    # session has only the recorded values of the later ones.
+    origin_names: Mapping[str, str | None] = MappingProxyType({})
+    is_copy: bool = False  # reads what ``pull`` got, not the logs of a tool (archive.py)
+    device: str | None = None  # the one the sessions ran on, set by the caller when it matters
     # Session id -> tags, set by the caller (see tags.py). Adapters do not use it.
     tags: Mapping[str, dict[str, str]] = MappingProxyType({})
     # The adapter can read a home other than the usual one: root() returns ``extra_root`` when
@@ -205,6 +210,10 @@ class Adapter:
 
     def iter_sessions(self, filters: Filters) -> Iterator[Session]:
         raise NotImplementedError
+
+    def preference(self, session: Session) -> tuple:
+        """Which one to use of several sessions with the same id and end: the largest."""
+        return (2,)
 
     def parent_session(self, session: Session) -> Session | None:
         return None

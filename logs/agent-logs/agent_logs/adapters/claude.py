@@ -99,6 +99,7 @@ class ClaudeAdapter(Adapter):
     name = "claude"
     env_var = "AGENT_LOGS_CLAUDE_DIR"
     activity_kinds = ("skill", "subagent", "hook")
+    origin_names = _ORIGINS
     lists_skill_candidates = True
     mcp_tool_names = True
 

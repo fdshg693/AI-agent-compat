@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from agent_logs.bundle import valid_device
-from agent_logs.paths import home
+from agent_logs.paths import config_path
 from agent_logs.remote.stores import TYPE_NAMES, Store, store_type
 
 NAME_RULE = "use up to 40 of a-z 0-9 - (not first)"
@@ -32,15 +32,6 @@ class Config:
     device: str = ""
     # name -> its table, ``type`` included. Not shown by repr: values can be secret.
     remotes: dict[str, dict[str, str]] = field(default_factory=dict, repr=False)
-
-
-def config_path() -> Path:
-    xdg = os.environ.get("XDG_CONFIG_HOME")
-    # Relative values are ignored, as the XDG specification says: they would name a file in
-    # whatever folder is open.
-    if xdg and Path(xdg).is_absolute() and not os.environ.get("AGENT_LOGS_HOME"):
-        return Path(xdg) / "agent-logs" / "config.toml"
-    return home() / ".config" / "agent-logs" / "config.toml"
 
 
 def load() -> Config:

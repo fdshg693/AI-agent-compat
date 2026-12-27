@@ -25,6 +25,7 @@ GROUP_KEYS = (
     "month",
     "source",
     "origin",
+    "device",
     *TOOL_KEYS,
     *ACTIVITY_KEYS,
 )
@@ -76,6 +77,8 @@ def _session_key(s: Session, by: str) -> str:
         return f"{s.tool}/{s.source or '-'}"
     if by == "origin":
         return s.origin or "(unknown)"
+    if by == "device":
+        return s.device or "(unknown)"
     if by.startswith(TAG_PREFIX):
         return s.tags.get(by[len(TAG_PREFIX) :], "(none)")
     if by == "project":

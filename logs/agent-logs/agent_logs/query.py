@@ -5,10 +5,13 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from agent_logs.adapters.base import Adapter
 from agent_logs.model import Event, Filters, Session
 from agent_logs.paths import project_matches
+
+_OLDEST = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 def session_in_range(s: Session, f: Filters) -> bool:
@@ -22,6 +25,8 @@ def session_in_range(s: Session, f: Filters) -> bool:
 def filter_sessions(sessions: Iterable[Session], f: Filters) -> Iterator[Session]:
     for s in sessions:
         if f.tools and s.tool not in f.tools:
+            continue
+        if f.devices and s.device not in f.devices:
             continue
         if not session_in_range(s, f):
             continue
@@ -41,7 +46,7 @@ def with_inherited(adapter: Adapter, sessions: Iterable[Session]) -> Iterator[Se
     known: dict[str, Session | None] = {}
 
     def fill(s: Session) -> Session:
-        s.adapter = adapter
+        s.adapter, s.device = adapter, adapter.device
         known[s.id] = s  # before looking up: a broken log could link in a circle
         s.tags = dict(adapter.tags.get(s.id, {}))
         if s.is_subagent and s.parent_id and (s.origin is None or adapter.tags):
@@ -78,7 +83,11 @@ def iter_sessions(adapters: list[Adapter], f: Filters) -> Iterator[Session]:
 
 
 def _listed(adapters: list[Adapter], f: Filters) -> Iterator[Session]:
-    """Before the exact filters. A session found in two places is read from the first one."""
+    """Before the exact filters. A session found in two places is read from the first one, or
+    with copies among them, from the one that ended last."""
+    if any(a.is_copy for a in adapters):
+        yield from _newest(adapters, f)
+        return
     owner: dict[tuple[str, str], Adapter] = {}
     for a in adapters:
         try:
@@ -87,6 +96,29 @@ def _listed(adapters: list[Adapter], f: Filters) -> Iterator[Session]:
                     yield s
         except Exception as exc:  # noqa: BLE001
             a.warn(f"listing failed ({type(exc).__name__}: {exc})", kind="list")
+
+
+def _newest(adapters: list[Adapter], f: Filters) -> Iterator[Session]:
+    best: dict[tuple[str, str], tuple[tuple, Session]] = {}
+    for a in adapters:
+        try:
+            found = a.iter_sessions(f)
+            # A stored session already has what it inherited.
+            for s in found if a.is_copy else with_inherited(a, found):
+                if a.is_copy:
+                    s.adapter = a
+                # Not one of the exact filters: asked for a device, show what that one has,
+                # even when the session went on elsewhere.
+                if f.devices and s.device not in f.devices:
+                    continue
+                rank = (s.ended_at or s.started_at or _OLDEST, *a.preference(s))
+                key = s.tool, s.id
+                if key not in best or rank > best[key][0]:
+                    best[key] = rank, s
+        except Exception as exc:  # noqa: BLE001
+            a.warn(f"listing failed ({type(exc).__name__}: {exc})", kind="list")
+    for _rank, s in best.values():
+        yield s
 
 
 def iter_events(s: Session, f: Filters | None = None, *, outcomes: bool = False) -> Iterator[Event]:
@@ -110,7 +142,9 @@ def iter_events(s: Session, f: Filters | None = None, *, outcomes: bool = False)
         )
 
 
-def find_session(adapters: list[Adapter], ref: str) -> Session | None:
+def find_session(
+    adapters: list[Adapter], ref: str, devices: set[str] | None = None
+) -> Session | None:
     """Resolve ``<id>``, an id prefix, or ``<tool>:<id>``. Exact match wins over prefix."""
     tool = None
     if ":" in ref:
@@ -118,7 +152,8 @@ def find_session(adapters: list[Adapter], ref: str) -> Session | None:
         if head in {a.name for a in adapters}:
             tool, ref = head, tail
     prefix_hits: list[Session] = []
-    for s in _listed([a for a in adapters if not tool or a.name == tool], Filters()):
+    f = Filters(devices=devices)
+    for s in filter_sessions(_listed([a for a in adapters if not tool or a.name == tool], f), f):
         if s.id == ref:
             return s
         if s.id.startswith(ref):

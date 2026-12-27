@@ -92,9 +92,9 @@ def stamp(when: datetime) -> str:
 
 
 @contextmanager
-def lock(remote: str) -> Iterator[None]:
+def lock(remote: str, command: str = "push") -> Iterator[None]:
     """Held by the OS, so it ends with the process, however that ends. The file stays."""
-    path = state_path(remote).with_suffix(".lock")
+    path = tags.state_dir() / command / f"{remote}.lock"
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
@@ -108,7 +108,7 @@ def lock(remote: str) -> Iterator[None]:
 
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise AlreadyRunning(f"another push to {remote!r} is running") from None
+            raise AlreadyRunning(f"another {command} with {remote!r} is running") from None
         yield
     finally:
         os.close(fd)

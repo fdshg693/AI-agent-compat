@@ -62,6 +62,7 @@ class CopilotAdapter(Adapter):
     name = "copilot"
     env_var = "AGENT_LOGS_COPILOT_DIR"
     activity_kinds = ("skill", "subagent", "hook")
+    origin_names = _ORIGINS
     subagent_totals = True
     reads_extra_roots = True
 

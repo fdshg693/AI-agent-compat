@@ -17,8 +17,9 @@ Python パッケージ `agent-logs`（本体は依存なし、Python 3.11+）、
 | `agent_logs/query.py`・`stats.py` | フィルタ・検索・集計（アダプタを横断）                                                                                                                                                   |
 | `agent_logs/tags.py`              | タグのファイル（場所・読み書き・検証）。セッションへの付与と継承は `query.py` の `with_inherited`                                                                                        |
 | `agent_logs/activity.py`          | スキル・サブエージェント・フックの利用（`Activity`）の横断と、写しの除去。フックのコマンドからスクリプト名だけを取り出す `script_name`、`SKILL.md` の読み取りを見分ける `skills_read_by` |
-| `agent_logs/bundle.py`            | 保管の形式（キー・`envelope`・ハッシュ）。通信しない                                                                                                                                     |
-| `agent_logs/remote/`              | 保管先との送受信。設定 `config.py`、端末の情報 `device.py`、状態とロック `state.py`、`init.py`、`push.py`                                                                                |
+| `agent_logs/archive.py`           | `pull` した写しを読むアダプタ。通信しない。どの版を使うかは `query.py` の `_newest`                                                                                                      |
+| `agent_logs/bundle.py`            | 保管の形式（キー・`envelope`・ハッシュ・読み書き）。通信しない                                                                                                                           |
+| `agent_logs/remote/`              | 保管先との送受信。設定 `config.py`、端末の情報 `device.py`、状態とロック `state.py`、`init.py`、`push.py`、`pull.py`                                                                     |
 | `agent_logs/remote/stores/`       | 保管先の契約（`Store`）と種類の表（`__init__.py`）、種類ごとの実装（`directory.py`・`azure_blob.py`）                                                                                    |
 | `agent_logs/cli.py`               | サブコマンドと出力                                                                                                                                                                       |
 | `tests/fixtures/<tool>/`          | 架空のログ。`home/` が `~`、`appdata/` が `%APPDATA%` に当たる。SQLite は `<name>.db.sql` で置く                                                                                         |
@@ -33,10 +34,12 @@ Python パッケージ `agent-logs`（本体は依存なし、Python 3.11+）、
   - セッションのある場所を `places()` で返す。無かった場所が現れると、`push` は最初から読み直す。開けなければ警告になる。
   - `self.warn` に、ファイル（`file=`）かセッション（`session=`）を渡す。多くのセッションが共有する DB・索引は `kind="index"`。`kind` は承認の記録に残るので、名前を変えない。
   - 例外の文を `push` の出力に出さない（`ReadWarning.safe` を使う）。SQLite の例外は、会話の本文を写すことがある。
-- **保管の形式（`bundle.py`）を変えるときは `bundle.VERSION` を上げ、古い版も読めるままにする。** 毎回変わる値（上げた時刻など）を入れない。中身が同じでも上げ直しになる。
+- **保管の形式（`bundle.py`）を変えるときは `bundle.VERSION` を上げ、古い版も読めるままにする。** 端末から消えたセッションは、古い版でしか残っていない。`Session.to_dict`・`Event.to_dict` の項目も形式の一部で、項目を 1 つ足すだけで全セッションが上げ直しになる（端末名 `Session.device` を出さないのはこのため）。毎回変わる値（上げた時刻など）を入れない。中身が同じでも上げ直しになる。
+- **写しで答えられないことは、断る。** 写しには `Event.ok`・`Activity`・`raw` が無い。それを使う集計に `--from archive`・`all` が付いたら、0 件と出さずに終了コード 2 で止める（`cli.py` の `_needs_logs`）。
+- **`pull` は、手元の写しを減らさない側に倒す。** 消すのは、保管先に同じセッションの別の版があり、それを手元に置けたときだけ。決まりは `remote/pull.py` の docstring。キーは `bundle.parse_any_key` で検査してからパスにする。
 - **`export` も同じ。** ネットワークを使わず、ログのある場所へ書き込まない。正規化結果は標準出力の NDJSON だけで、アップロードしない。
 - **認証情報を開かない。** 各アダプタの docstring に読まないファイル・表・フィールドを書き、テストで確かめる。
-- **手元に書くのは、`agent-logs` 自身の状態と設定だけ。** `tag` は状態フォルダの `tags.jsonl` に追記だけをする。`init` は設定ファイルと `push/<保管先>.json`、`push` は `push/` の下だけに書く（一時ファイルは終わったら消す）。
+- **手元に書くのは、`agent-logs` 自身の状態と設定だけ。** `tag` は状態フォルダの `tags.jsonl` に追記だけをする。`init` は設定ファイルと `push/<保管先>.json`、`push` は `push/` の下だけに書く（一時ファイルは終わったら消す）。`pull` は写しのフォルダ（`paths.archive_dir`）と、ロックの `pull/` だけに書く。
 - **タグの書式は公開している。** `agent-logs` を import しないプログラム（agentflow）も書く。変えるときは `tags.VERSION` を上げ、README と書く側も直す（無視されても困らない任意の項目を足すだけなら、版は上げない）。壊れた行は `note:` で知らせ、警告にしない（追記専用で残り続けるので、`export` の終了コードが 2 のままになる）。
 - **起動元（`origin`）は、確かめた値だけを対応させる。** `set_origin` に、ログの値と、意味を確かめた値の対応表を渡す。確かめていない値は別の値に寄せず、ログのまま出す。値が無ければ `null`。場所から決まるツールは `derive_origin` を使う。値の意味の正本は知識スキル。
 - **ツール名からアダプタを引かない。** セッションの続きを読むときは `Session.adapter`（`query.py` が入れる）を使う。同じツールのアダプタは、場所ごとに複数ありうる。

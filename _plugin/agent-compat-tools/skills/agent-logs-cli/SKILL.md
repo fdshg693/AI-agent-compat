@@ -1,6 +1,6 @@
 ---
 name: agent-logs-cli
-description: AI コーディングツール（Claude Code・Cursor・Cline・Kilo Code・Antigravity・Codex・GitHub Copilot）がこの PC に残すローカルログを、ツールをまたいで一覧・検索・集計する `agent-logs` CLI の使い方を説明する。「前にどのツールで何をしたか探したい」「過去のセッションで特定のコマンドやファイル名が出た箇所を横断検索したい」「ツール別・モデル別・日別のセッション数やトークンを集計したい」「どのスキル・サブエージェント・フックがどれだけ使われ、失敗し、時間やトークンを使っているか分析したい」「使われていないスキルを探したい」「よく失敗するツールや MCP サーバーを知りたい」「端末・VS Code・`claude -p` のどこから起動したセッションか知りたい」「セッションにタグを付けて絞り込み・集計したい」「どのツールのログがどこにあるか確かめたい」「この端末の会話ログを保管先へ送りたい（push）」ときに使う。個々のツールのログ形式そのものを知りたいときは各ツールの `*-logs` 知識スキル（Claude Code は claude-logs-investigate）、いま開いているセッションの一覧・停止・送信は agent-live-cli を使う。
+description: AI コーディングツール（Claude Code・Cursor・Cline・Kilo Code・Antigravity・Codex・GitHub Copilot）がこの PC に残すローカルログを、ツールをまたいで一覧・検索・集計する `agent-logs` CLI の使い方を説明する。「前にどのツールで何をしたか探したい」「過去のセッションで特定のコマンドやファイル名が出た箇所を横断検索したい」「ツール別・モデル別・日別のセッション数やトークンを集計したい」「どのスキル・サブエージェント・フックがどれだけ使われ、失敗し、時間やトークンを使っているか分析したい」「使われていないスキルを探したい」「よく失敗するツールや MCP サーバーを知りたい」「端末・VS Code・`claude -p` のどこから起動したセッションか知りたい」「セッションにタグを付けて絞り込み・集計したい」「どのツールのログがどこにあるか確かめたい」「この端末の会話ログを保管先へ送りたい（push）」「ほかの端末のセッションを取ってきて読みたい・検索したい（pull）」ときに使う。個々のツールのログ形式そのものを知りたいときは各ツールの `*-logs` 知識スキル（Claude Code は claude-logs-investigate）、いま開いているセッションの一覧・停止・送信は agent-live-cli を使う。
 # 前提条件: `agent-logs` コマンドが PATH 上にあること（アンブレラのルートで `uv tool install --editable agent-compat/logs/agent-logs`）。このスキルはインストール・セットアップは一切行わない
 # このスキルの設計意図は同階層の README.md 参照（人間のメンテナ向け）
 meta:
@@ -13,12 +13,12 @@ meta:
   requires_skills: claude-logs-investigate, cursor-logs, cline-logs, kilo-logs, antigravity-logs, codex-logs, copilot-logs
   status: experimental
   description: no description
-  version: 1.4.0
+  version: 1.5.0
 ---
 
 # agent-logs CLI の使い方
 
-`agent-logs` は各 AI コーディングツールのローカルログを共通の形（Session / Event と、スキル・サブエージェント・フックの利用 1 回を表す Activity）に揃えて、一覧・検索・集計する CLI。ログは書き換えない。外部へ送るのは `push` だけで（`init` は保管先への接続を確かめる）、ほかのコマンドは送らない。インデックスを持たず毎回走査する。
+`agent-logs` は各 AI コーディングツールのローカルログを共通の形（Session / Event と、スキル・サブエージェント・フックの利用 1 回を表す Activity）に揃えて、一覧・検索・集計する CLI。ログは書き換えない。外部へ送るのは `push` だけ。ほかに通信するのは、保管先から取る `pull` と、接続を確かめる `init` だけ。インデックスを持たず毎回走査する。
 
 `export` は正規化した Session / Event を手元の NDJSON として標準出力へ流すだけで、外部へは送らない。
 
@@ -43,6 +43,7 @@ meta:
 | 操作を止めた・失敗した・遅いフック               | `agent-logs stats --by hook`                                                        |
 | よく失敗するツール・MCP サーバー                 | `agent-logs stats --by tool-name`・`--by mcp-server`                                |
 | この端末のセッションの全文を保管先へ送る         | `agent-logs push`（先に `--dry-run`。下の「保管先へ送る」）                         |
+| ほかの端末のセッションも探す・集計する           | `agent-logs pull` の後に `--from all`（下の「ほかの端末のセッションを読む」）       |
 | 上の集計の元になった 1 回ずつの利用              | `agent-logs activity --kind skill\|subagent\|hook [--name ..] [--status ..]`        |
 
 進め方の目安:
@@ -111,6 +112,17 @@ meta:
 - 「同じ端末名のセッションが既にある」で止まったら、別の端末の設定を写した疑いがある。ユーザーに確かめる。
 
 決まりの全体は `agent-compat/logs/agent-logs/README.md` の「保管先へ送る」。
+
+## ほかの端末のセッションを読む（`pull`・`--from`）
+
+既定では、この端末のログだけを読む。ほかの端末の分と、この端末からもう消えた分は、`pull` で手元に写してから `--from all`（写しだけなら `--from archive`）で読む。
+
+- **`pull` は、頼まれたときか、ユーザーに確かめてから実行する。** 全端末の会話の全文が手元に写る。先に `agent-logs pull --dry-run` で件数とサイズを見せる。絞るなら `--device`・`--tool`・`--since`（保管先へ送られた時刻）。
+- 写しは、最後に `pull` した時点のもの。「見つからない」と答える前に、その端末が `push` しているか、最近 `pull` したかを確かめる。
+- `sessions`・`show`・`search`・`stats` に使える。`--device <端末名>` で絞り、`stats --by device` で端末ごとに集計する。
+- 端末が空欄（`null`、`stats` では `(unknown)`）なのは、端末名を記録していなかった古い形式。どの端末のものかは分からない。この端末のものと決めつけない。
+- `activity` と `stats --by skill|subagent|hook|tool-name|mcp-server` は、`--from archive`・`all` を断る。写しに記録が無いため。全端末の利用の集計はできないと伝え、手元の分だけを出す。
+- 索引が無いので、全部を探すと数十秒かかる。`--tool`・`--device` で絞ると速い。
 
 ## 秘密情報
 

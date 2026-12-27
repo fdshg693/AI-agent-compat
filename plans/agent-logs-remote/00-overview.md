@@ -6,7 +6,7 @@ steps: # 上から実行順
   02-extra-roots: done
   03-push: done
   04-azure-store: done
-  05-pull-and-archive: todo
+  05-pull-and-archive: done
   99-wrap-up: todo
 ---
 
@@ -62,7 +62,7 @@ steps: # 上から実行順
 ### 新規
 
 - `agent_logs/tags.py`、`agent_logs/archive.py`、`agent_logs/bundle.py`（保管の形式。通信しない）
-- `agent_logs/remote/{__init__,config,device,push,pull}.py`、`agent_logs/remote/stores/{__init__,directory,azure_blob}.py`
+- `agent_logs/remote/{__init__,common,config,device,init,push,pull,state}.py`、`agent_logs/remote/stores/{__init__,directory,azure_blob}.py`
 - `config.example.toml`
 - `tests/test_{origin,tags,extra_roots,remote_config,push,azure_store,pull,archive}.py` とフィクスチャ
 

@@ -172,6 +172,7 @@ READ_ONLY = (
     ["search", "readme"],
     ["activity"],
     ["stats"],
+    ["sessions", "--from", "all"],
     ["export"],
     ["tag", "claude:aaaa", "k=v"],
 )
