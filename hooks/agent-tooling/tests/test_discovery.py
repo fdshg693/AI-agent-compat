@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from agent_tooling.hooks.common.cache import load_cache
 from agent_tooling.core.discovery import ancestor_chain, find_repo_root
 from agent_tooling.hooks.common.discovery import collect_nested_agents_md, path_to_touched_dir
 
@@ -63,50 +62,21 @@ def test_collect_prefers_override_and_skips_covered(tmp_path: Path):
         root,
         {str(repo / "pkg")},
         ancestor_chain(root, root),
-        session_id="sess-override",
-        cache_name="nested-agents-md-test-override",
     )
     assert found == [("pkg/AGENTS.override.md", "pkg-override")]
 
 
-def test_collect_records_cache_even_without_file(tmp_path: Path):
-    repo = make_repo(tmp_path, {"pkg/file.py": "x"})
-    root = str(repo)
-    cache_name = "nested-agents-md-test-empty"
-    session_id = "sess-empty"
-    first = collect_nested_agents_md(
-        root,
-        {str(repo / "pkg")},
-        ancestor_chain(root, root),
-        session_id=session_id,
-        cache_name=cache_name,
+def test_collect_lists_a_directory_once(tmp_path: Path):
+    repo = make_repo(
+        tmp_path, {"a/AGENTS.md": "a", "a/b/AGENTS.md": "b", "a/c/x.py": "x", "e/AGENTS.md": "\n"}
     )
-    assert first == []
-    _path, seen = load_cache(session_id, cache_name)
-    assert os.path.normcase(os.path.normpath(str(repo / "pkg"))) in {
-        os.path.normcase(os.path.normpath(p)) for p in seen
-    }
-    _write(repo / "pkg" / "AGENTS.md", "late")
-    second = collect_nested_agents_md(
-        root,
-        {str(repo / "pkg")},
-        ancestor_chain(root, root),
-        session_id=session_id,
-        cache_name=cache_name,
-    )
-    assert second == []
+    touched = [str(repo / name) for name in ("a/b", "a/c", "a/b", "e")]
+    assert collect_nested_agents_md(str(repo), touched, [str(repo)]) == [
+        ("a/AGENTS.md", "a"),
+        ("a/b/AGENTS.md", "b"),
+    ]
 
 
-def test_collect_empty_touched_dirs_does_not_write_cache(tmp_path: Path):
+def test_collect_without_touched_dirs(tmp_path: Path):
     repo = make_repo(tmp_path, {"AGENTS.md": "root"})
-    found = collect_nested_agents_md(
-        str(repo),
-        set(),
-        set(),
-        session_id="sess-none",
-        cache_name="nested-agents-md-test-none",
-    )
-    assert found == []
-    cache_path, seen = load_cache("sess-none", "nested-agents-md-test-none")
-    assert seen == set()
-    assert not os.path.exists(cache_path)
+    assert collect_nested_agents_md(str(repo), [], []) == []

@@ -60,6 +60,8 @@ import fnmatch
 import itertools
 import sys
 import traceback
+import contextlib
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 # --- inlined from agent_hook_kit/events.py ---
@@ -1876,6 +1878,113 @@ def run_hook(hook: Hook, agent: Agent, *, late: typing.AbstractSet[int] = frozen
     return 0
 
 
+# --- inlined from agent_hook_kit/state.py ---
+_ahk_STATE_VARIABLE = "AGENT_HOOK_KIT_STATE"
+# A conversation that is resumed later than this gets everything once more.
+_ahk_STATE_DAYS = 14
+
+
+class Once:
+    """Remembers keys between runs of a hook. Hooks may run at the same time.
+
+    ``scope="session"`` keeps one record per ``session_id``, which Claude Code and Codex share
+    with their subagents. ``scope="agent"`` keeps the main agent and every subagent apart; use
+    it for context, because a subagent does not see what was added to its parent.
+    """
+
+    def __init__(
+        self, hook_id: str, event: Event, *, scope: typing.Literal["session", "agent"]
+    ) -> None:
+        self._owner = _ahk_record_owner(hook_id, event, scope)
+
+    def claim(self, key: str) -> bool:
+        """True the first time for ``key``, and whenever it cannot be recorded.
+
+        Claim only what is really delivered: a claimed text that is then cut off is lost.
+        """
+        if self._owner is None:
+            return True
+        try:
+            folder = _ahk_record_folder(self._owner)
+            path = os.path.join(folder, _ahk_digest(key))
+        except OSError:
+            return True
+        try:
+            # Of several processes, only one can create the file.
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        except FileExistsError:
+            return False
+        except OSError:
+            return True
+        return True
+
+    def reset(self) -> None:
+        """Forget the keys of this scope, such as after a compaction."""
+        if self._owner is not None:
+            with contextlib.suppress(OSError):
+                _ahk_empty_folder(os.path.join(_ahk_records_root(), self._owner))
+
+
+def _ahk_digest(text: str) -> str:
+    # A path may hold bytes that are not valid text.
+    return hashlib.sha256(text.encode("utf-8", errors="surrogatepass")).hexdigest()
+
+
+def _ahk_record_owner(hook_id: str, event: Event, scope: str) -> str | None:
+    """The folder name of a record. None when the payload does not tell whose it is."""
+    session = event.session_id
+    if session is None:
+        return None
+    if scope == "session":
+        return _ahk_digest(json.dumps([hook_id, event.agent, scope, session]))
+    if event.subagent == "yes":
+        if event.subagent_id is None:
+            return None
+        # Copilot reports the parent's session at the start and the end of a subagent, and the
+        # subagent's own in between.
+        session = event.parent_session_id or session
+    return _ahk_digest(json.dumps([hook_id, event.agent, scope, session, event.subagent_id]))
+
+
+def _ahk_records_root() -> str:
+    chosen = os.environ.get(_ahk_STATE_VARIABLE)
+    if not chosen:
+        return _ahk_private_folder("once")
+    # A folder of its own, because old folders in it are deleted.
+    root = os.path.join(chosen, "once")
+    os.makedirs(root, exist_ok=True)
+    return root
+
+
+def _ahk_record_folder(owner: str) -> str:
+    root = _ahk_records_root()
+    folder = os.path.join(root, owner)
+    try:
+        os.mkdir(folder, 0o700)
+    except FileExistsError:
+        return folder
+    _ahk_delete_old_records(root)
+    return folder
+
+
+def _ahk_delete_old_records(root: str) -> None:
+    oldest = time.time() - _ahk_STATE_DAYS * 24 * 60 * 60
+    for name in os.listdir(root):
+        folder = os.path.join(root, name)
+        # Another process may be deleting the same folder.
+        with contextlib.suppress(OSError):
+            if re.fullmatch("[0-9a-f]{64}", name) and os.stat(folder).st_mtime < oldest:
+                _ahk_empty_folder(folder)
+                os.rmdir(folder)
+
+
+def _ahk_empty_folder(folder: str) -> None:
+    for name in os.listdir(folder):
+        # Already deleted by another process, or still open in one on Windows.
+        with contextlib.suppress(OSError):
+            os.unlink(os.path.join(folder, name))
+
+
 # --- inlined from core/discovery.py ---
 def find_repo_root(start_dir: str) -> str:
     current = os.path.abspath(start_dir)
@@ -1909,49 +2018,34 @@ def ancestor_chain(root: str, target_dir: str) -> list[str]:
     return chain
 
 
-# --- inlined from core/nested_context.py ---
-def render_nested_context(found, heading, limit, unit):
-    """Render nested AGENTS.md bodies in order, stopping at the first over the limit."""
-    parts = []
+# --- inlined from core/new_texts.py ---
+def render_new_texts(
+    texts: Iterable[tuple[str, str]],
+    heading: str,
+    limit: int,
+    note: str,
+    claim: Callable[[str], bool],
+) -> str | None:
+    """Join the new ones of ``texts`` (key and text) under ``heading``. None: nothing is new.
+
+    ``claim(key)`` is True the first time. Only what is returned is claimed: at the first text
+    over the limit, ``note`` ends the message, and the texts left out come with the next one.
+    A text that is over the limit alone never fits; the note about it is claimed instead, so
+    that it is given once and does not hold back the texts after it.
+    """
+    parts: list[str] = []
     total = 0
-    for rel, content in found:
-        block = f"{rel}:\n{content}\n"
-        if total + len(block) > limit:
-            parts.append(f"(truncated: remaining AGENTS.md files omitted, over {limit} {unit})")
+    for key, text in texts:
+        if total + len(text) > limit:
+            if len(text) > limit and not claim(f"too long\0{key}"):
+                continue
+            parts.append(note)
             break
-        parts.append(block)
-        total += len(block)
-    return heading + "\n\n" + "\n".join(parts)
+        if claim(key):
+            parts.append(text)
+            total += len(text)
+    return heading + "\n\n" + "\n".join(parts) if parts else None
 
-
-# --- inlined from hooks/common/cache.py ---
-def cache_path_for(session_id, cache_name):
-    raw = str(session_id or "unknown")
-    label = re.sub(r"[^A-Za-z0-9_.-]+", "_", raw).strip("._") or "unknown"
-    digest = hashlib.sha256(raw.encode("utf-8", errors="replace")).hexdigest()[:16]
-    return os.path.join(tempfile.gettempdir(), cache_name, f"{label[:80]}-{digest}.json")
-
-
-def load_cache(session_id, cache_name):
-    cache_path = cache_path_for(session_id, cache_name)
-    try:
-        with open(cache_path, "r", encoding="utf-8") as f:
-            return cache_path, set(json.load(f))
-    except Exception:
-        return cache_path, set()
-
-
-def save_cache(cache_path, seen):
-    try:
-        os.makedirs(os.path.dirname(cache_path), exist_ok=True)
-        with open(cache_path, "w", encoding="utf-8") as f:
-            json.dump(sorted(seen), f)
-    except Exception:
-        pass
-
-
-# --- inlined from hooks/scenarios/nested_agents_md/cache.py ---
-__all__ = ["load_cache", "save_cache"]
 
 # --- inlined from hooks/scenarios/nested_agents_md/discovery.py ---
 CANDIDATE_NAMES = ("AGENTS.override.md", "AGENTS.md")
@@ -1967,29 +2061,16 @@ def path_to_touched_dir(raw_path, cwd):
     return os.path.dirname(abs_path)
 
 
-def collect_nested_agents_md(
-    root,
-    touched_dirs,
-    skip_dirs,
-    session_id,
-    cache_name,
-    candidate_names=None,
-):
-    """Return (repository-relative path, content) for newly found files."""
-    if candidate_names is None:
-        candidate_names = CANDIDATE_NAMES
-    if not touched_dirs:
-        return []
-    skip = {os.path.normcase(os.path.normpath(d)) for d in skip_dirs}
-    cache_path, seen = load_cache(session_id, cache_name)
+def collect_nested_agents_md(root, touched_dirs, skip_dirs, candidate_names=CANDIDATE_NAMES):
+    """Return (repository-relative path, content) of the files that apply, from the root down."""
+    done = {os.path.normcase(os.path.normpath(d)) for d in skip_dirs}
     found = []
-    newly_seen = set()
     for touched_dir in touched_dirs:
         for directory in ancestor_chain(root, touched_dir):
             normalized = os.path.normcase(os.path.normpath(directory))
-            if normalized in skip or normalized in seen or normalized in newly_seen:
+            if normalized in done:
                 continue
-            newly_seen.add(normalized)
+            done.add(normalized)
             for name in candidate_names:
                 candidate = os.path.join(directory, name)
                 if not os.path.isfile(candidate):
@@ -2003,7 +2084,6 @@ def collect_nested_agents_md(
                     relative = os.path.relpath(candidate, root).replace(os.sep, "/")
                     found.append((relative, content))
                 break
-    save_cache(cache_path, seen | newly_seen)
     return found
 
 
@@ -2070,13 +2150,29 @@ def add_nested_agents_md(event: BeforeTool) -> AddContext | None:
         root,
         touched,
         {root, *event.folders, *_loaded_natively(settings, root, event.cwd, touched)},
-        event.session_id or "unknown",
-        f"nested-agents-md-{event.agent}",
-        candidate_names=settings.candidates,
+        settings.candidates,
     )
-    if not found:
-        return None
-    return AddContext(render_nested_context(found, settings.heading, settings.limit, settings.unit))
+    text = render_new_texts(
+        ((os.path.join(root, name), f"{name}:\n{content}\n") for name, content in found),
+        settings.heading,
+        settings.limit,
+        f"(truncated: remaining AGENTS.md files omitted, over {settings.limit} {settings.unit})",
+        Once(hook.id, event, scope="agent").claim,
+    )
+    return AddContext(text) if text else None
+
+
+# The other agents have no event after a compaction.
+@hook.compacted(agents=("claude", "codex", "kilo"))
+def forget_files(event: Compacted) -> None:
+    Once(hook.id, event, scope="agent").reset()
+
+
+# Codex is not known to change the session ID at /clear.
+@hook.session_start(agents=("codex",))
+def forget_files_at_clear(event: SessionStart) -> None:
+    if event.source == "clear":
+        Once(hook.id, event, scope="agent").reset()
 
 
 def _loaded_natively(

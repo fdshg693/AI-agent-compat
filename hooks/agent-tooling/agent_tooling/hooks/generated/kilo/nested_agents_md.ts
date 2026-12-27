@@ -37,7 +37,8 @@ const CONFIG: {
       "edit",
       "apply_patch",
       "bash"
-    ]
+    ],
+    "session.compacted": null
   },
   "answers": [
     "tool.execute.after"

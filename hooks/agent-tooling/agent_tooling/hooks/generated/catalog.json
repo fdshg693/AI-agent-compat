@@ -368,6 +368,10 @@
             {
               "event": "PreToolUse",
               "matcher": "Read|Edit|Write|Bash"
+            },
+            {
+              "event": "SessionStart",
+              "matcher": "compact"
             }
           ],
           "onError": "pass"
@@ -389,6 +393,13 @@
               "matcher": "^(apply_patch|Bash)$",
               "statusMessage": "Checking nested AGENTS.md",
               "additionalContextLimit": 4000
+            },
+            {
+              "event": "PostCompact"
+            },
+            {
+              "event": "SessionStart",
+              "matcher": "clear"
             }
           ],
           "onError": "pass"

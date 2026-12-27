@@ -135,15 +135,11 @@ def test_complete_discovery_matches_source(tmp_path: Path):
         root,
         {str(pkg)},
         ancestor_chain(root, root),
-        session_id="builder-src",
-        cache_name="nested-agents-md-test-src",
     )
     complete_found = complete.collect_nested_agents_md(
         root,
         {str(pkg)},
         complete.ancestor_chain(root, root),
-        session_id="builder-complete",
-        cache_name="nested-agents-md-test-complete",
     )
     assert src_found == complete_found == [("pkg/AGENTS.md", "nested-body")]
 

@@ -410,6 +410,48 @@ def test_nested_context_is_added_once_per_session(agent, tmp_path: Path, monkeyp
 
 
 @pytest.mark.parametrize("agent", sorted(_NESTED_HEADERS))
+def test_nested_file_that_did_not_fit_comes_with_the_next_call(agent, tmp_path: Path):
+    limit, _unit = _NESTED_LIMITS[agent]
+    repo = make_repo(
+        tmp_path, {"a/AGENTS.md": "x" * limit, "a/b/AGENTS.md": "small", "a/b/file.py": "x"}
+    )
+    tester = HookTester(hook, AGENTS[agent], cwd=repo)
+    call = tester.samples.shell("cat a/b/file.py")
+    assert "small" not in (tester.before(call).context or "")
+    assert (tester.before(call).context or "").endswith("a/b/AGENTS.md:\nsmall\n")
+    assert tester.before(call).no_opinion
+
+
+@pytest.mark.parametrize("agent", sorted(_NESTED_HEADERS))
+def test_nested_file_that_appears_later_is_added(agent, tmp_path: Path):
+    repo = make_repo(tmp_path, {"pkg/file.py": "x"})
+    tester = HookTester(hook, AGENTS[agent], cwd=repo)
+    call = tester.samples.shell("cat pkg/file.py")
+    assert tester.before(call).no_opinion
+    _write(repo / "pkg/AGENTS.md", "late")
+    assert "late" in (tester.before(call).context or "")
+
+
+@pytest.fixture
+def nested_repo(tmp_path: Path) -> Path:
+    return make_repo(tmp_path, {"pkg/AGENTS.md": "text", "pkg/file.py": "x"})
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex", "kilo"])
+def test_nested_file_is_added_again_after_a_compaction(agent, nested_repo: Path):
+    _check_compaction(HookTester(hook, AGENTS[agent], cwd=nested_repo))
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex"])
+def test_nested_file_is_added_to_every_subagent(agent, nested_repo: Path):
+    _check_subagents(HookTester(hook, AGENTS[agent], cwd=nested_repo))
+
+
+def test_nested_file_is_added_again_after_clear_on_codex(nested_repo: Path):
+    _check_clear(HookTester(hook, AGENTS["codex"], cwd=nested_repo))
+
+
+@pytest.mark.parametrize("agent", sorted(_NESTED_HEADERS))
 def test_nested_context_leaves_out_what_the_agent_loads(agent, tmp_path: Path, monkeypatch):
     """The root file never; the ones above the cwd only where the agent stops at the root."""
     repo = _chain_repo(tmp_path, monkeypatch, ["one", "two", "three"])

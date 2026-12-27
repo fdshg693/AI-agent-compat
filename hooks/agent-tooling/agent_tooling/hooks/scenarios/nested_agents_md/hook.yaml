@@ -10,12 +10,18 @@ agents:
     registrations:
       - event: PreToolUse
         matcher: Read|Edit|Write|Bash
+      # 圧縮の後に、もう一度渡せるようにする
+      - event: SessionStart
+        matcher: compact
   codex:
     registrations:
       - event: PreToolUse
         matcher: ^(apply_patch|Bash)$
         statusMessage: Checking nested AGENTS.md
         additionalContextLimit: 4000
+      - event: PostCompact
+      - event: SessionStart
+        matcher: clear
   cursor:
     registrations:
       - event: postToolUse

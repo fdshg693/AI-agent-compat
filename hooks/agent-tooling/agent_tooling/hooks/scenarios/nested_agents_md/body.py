@@ -1,7 +1,8 @@
 """Add the nested AGENTS.md files that an agent does not load by itself.
 
 Each agent loads some of them natively; ``SETTINGS`` says which, so that nothing is injected
-twice. Written with agent-hook-kit, which reads the payloads and writes the output.
+twice. A file is given once per agent (the main one and every subagent), and again when the
+conversation was compacted; a file that appears later is still found. Written with agent-hook-kit, which reads the payloads and writes the output.
 """
 
 from __future__ import annotations
@@ -9,10 +10,11 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from agent_hook_kit import AddContext, BeforeTool, Hook
+from agent_hook_kit import AddContext, BeforeTool, Compacted, Hook, SessionStart
+from agent_hook_kit.state import Once
 
 from agent_tooling.core.discovery import ancestor_chain, find_repo_root
-from agent_tooling.core.nested_context import render_nested_context
+from agent_tooling.core.new_texts import render_new_texts
 
 from .discovery import collect_nested_agents_md, path_to_touched_dir
 
@@ -79,13 +81,29 @@ def add_nested_agents_md(event: BeforeTool) -> AddContext | None:
         root,
         touched,
         {root, *event.folders, *_loaded_natively(settings, root, event.cwd, touched)},
-        event.session_id or "unknown",
-        f"nested-agents-md-{event.agent}",
-        candidate_names=settings.candidates,
+        settings.candidates,
     )
-    if not found:
-        return None
-    return AddContext(render_nested_context(found, settings.heading, settings.limit, settings.unit))
+    text = render_new_texts(
+        ((os.path.join(root, name), f"{name}:\n{content}\n") for name, content in found),
+        settings.heading,
+        settings.limit,
+        f"(truncated: remaining AGENTS.md files omitted, over {settings.limit} {settings.unit})",
+        Once(hook.id, event, scope="agent").claim,
+    )
+    return AddContext(text) if text else None
+
+
+# The other agents have no event after a compaction.
+@hook.compacted(agents=("claude", "codex", "kilo"))
+def forget_files(event: Compacted) -> None:
+    Once(hook.id, event, scope="agent").reset()
+
+
+# Codex is not known to change the session ID at /clear.
+@hook.session_start(agents=("codex",))
+def forget_files_at_clear(event: SessionStart) -> None:
+    if event.source == "clear":
+        Once(hook.id, event, scope="agent").reset()
 
 
 def _loaded_natively(

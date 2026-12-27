@@ -58,7 +58,7 @@ type: Plan Step
 ## 作業単位
 
 - [x] `scoped_rules` を移す
-- [ ] `nested_agents_md` を移し、`cache.py` を消す
+- [x] `nested_agents_md` を移し、`cache.py` を消す
 - [ ] `hook.yaml` の見直し
 - [ ] アンブレラと各サブモジュールのフックを更新する。グローバルは、ユーザーの了承を得てから更新する
 - [ ] 実機での確認: 規則が 1 回だけ渡ること、圧縮の後にもう一度渡ること、フックのファイルを消してもツールが止まらないこと（Claude Code・Codex）
