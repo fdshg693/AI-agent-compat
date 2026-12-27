@@ -167,6 +167,7 @@ def protect(event: BeforeTool) -> Deny | None:
 - **Cursor の `SessionStart` は待たれない。** 最初の応答に文脈が間に合うとは限らない。サブエージェントかどうかも分からない（`unknown`）。
 - **Cursor は `.cursor/hooks.json` を Agents Window で使う場合だけに対応する。** 端末版は同じファイルを読むが、入力の形と失敗時の扱いが違う。
 - **Cursor は `.claude/settings.json` のフックも実行する。** 二重に動かないよう、Claude Code 用の成果物は Cursor から起動されると何もしない（`CURSOR_VERSION` があり `CLAUDECODE` が無いとき）。Cursor でも使うなら Cursor 用を入れる。Copilot CLI も同じ。
+- **端末版の `grok`（Grok Build）では、このキットで作った Claude Code 用のフックは 1 つも動かない。`on_error="deny"` のフックによる保護も効かない。** `grok` も `.claude/settings.json` と `~/.claude/settings.json` のフックを実行するが、入力の形が違って正しく判断できないので、`GROK_HOOK_EVENT` があれば何もせずに終わる。`grok` は Claude Code の Bash から起動すると `CLAUDECODE` を引き継ぐので、Copilot CLI・Cursor と違い `CLAUDECODE` があっても終わる。`grok` 用のフックは作れない。`grok` 2.0.25 の文書に基づき、実機では未確認。
 - **Copilot のペイロードにはイベント名が無い。** キーの形から推定する。登録は camelCase のイベント名だけに対応する。
 - **Copilot の `view`・検索・`apply_patch` と、Cursor の `Grep`・`StrReplace`・`ApplyPatch` の引数名は、公式文書に無い。** パスが読めなければ「判断できない」として `on_error` に従う。検索だけは、読めないと `cwd` 全体とみなす。
 - **Kilo Code の `SessionStart` は、そのセッションの最初の発言で動く。** Kilo を起動し直すと、続きのセッションでも動く。`Stop` は、中断やエラーの後と、サブエージェントの終わりにも動く。
@@ -255,7 +256,7 @@ def sound(command: Command) -> int | None:
 
 `python3 <できたファイル> --sound a b` で動き、`command.args` は `("a", "b")`、`command.agent` はどのツール用のファイルかを表す。例外は終了コード 1 になり、`on_error` は関係しない。登録していない引数で起動すると、フックとして動く。
 
-Claude Code 用のファイルは、Copilot CLI や Cursor の中から起動すると、コマンドでも何もしない（[ツールごとの違い](#ツールごとの違い)）。
+Claude Code 用のファイルは、Copilot CLI や Cursor の中から起動すると、コマンドでも何もしない（[ツールごとの違い](#ツールごとの違い)）。`grok` のシェルから起動したコマンドは動く見込み（シェルには `GROK_HOOK_EVENT` が渡らない。実機では未確認）。
 
 ## ビルド
 

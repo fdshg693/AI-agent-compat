@@ -241,7 +241,8 @@ def test_init_build_install_run(
     )
     assert installed.returncode == 0, installed.stdout + installed.stderr
     capsys.readouterr()
-    clean = {k: v for k, v in os.environ.items() if k not in ("COPILOT_CLI", "PYTHONPATH")}
+    dropped = ("COPILOT_CLI", "GROK_HOOK_EVENT", "PYTHONPATH")
+    clean = {k: v for k, v in os.environ.items() if k not in dropped}
     for agent, file in (("claude", ".claude/settings.json"), ("codex", ".codex/hooks.json")):
         registered = json.loads((target / file).read_text(encoding="utf-8"))["hooks"]
         # What snippet prints is what the installer registers.

@@ -22,6 +22,12 @@ if _cursor_guard_os.environ.get("CURSOR_VERSION") and not _cursor_guard_os.envir
     # Started by Cursor, not Claude Code: do nothing.
     raise SystemExit(0)
 
+import os as _grok_guard_os
+
+if _grok_guard_os.environ.get("GROK_HOOK_EVENT"):
+    # Started by Grok Build, not Claude Code: do nothing.
+    raise SystemExit(0)
+
 import os as _ahk_guard_os
 import sys as _ahk_guard_sys
 

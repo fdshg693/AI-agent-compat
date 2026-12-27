@@ -434,7 +434,7 @@ def test_crash_while_loading_follows_on_error(tmp_path: Path, agent: str, denies
     script = place(build(kit_project(tmp_path, text, ALL)), f"{agent}/demo.py", tmp_path)
     samples = samples_for(load_agent(agent))
     call = {**samples.base("s", str(tmp_path)), **samples.before(samples.shell("ls"))}
-    variables = ("CURSOR_VERSION", "CLAUDECODE", "COPILOT_CLI")
+    variables = ("CURSOR_VERSION", "CLAUDECODE", "COPILOT_CLI", "GROK_HOOK_EVENT")
     clean = {k: v for k, v in os.environ.items() if k not in variables}
     done = subprocess.run(
         [sys.executable, str(script)],
@@ -459,13 +459,19 @@ def test_function_that_only_watches_stays_out_of_copilots_pre_tool_use(tmp_path:
         ({"CURSOR_VERSION": "1"}, False),
         ({"CURSOR_VERSION": "1", "CLAUDECODE": "1"}, True),
         ({"COPILOT_CLI": "1"}, False),
+        ({"GROK_HOOK_EVENT": "pre_tool_use"}, False),
+        # ``grok`` started from a shell of Claude Code inherits ``CLAUDECODE``.
+        ({"GROK_HOOK_EVENT": "pre_tool_use", "CLAUDECODE": "1"}, False),
+        ({"GROK_HOOK_EVENT": ""}, True),
+        # Claude Code started from a shell of ``grok``.
+        ({"GROK_AGENT": "1"}, True),
     ],
 )
 def test_claude_file_is_quiet_under_other_agents(
     tmp_path: Path, env: dict[str, str], runs: bool
 ) -> None:
     script = place(build(kit_project(tmp_path, DENY)), "claude/demo.py", tmp_path)
-    variables = ("CURSOR_VERSION", "CLAUDECODE", "COPILOT_CLI")
+    variables = ("CURSOR_VERSION", "CLAUDECODE", "COPILOT_CLI", "GROK_HOOK_EVENT")
     clean = {k: v for k, v in os.environ.items() if k not in variables}
     result = subprocess.run(
         [sys.executable, str(script)], input=payload("rm"), capture_output=True, env=clean | env

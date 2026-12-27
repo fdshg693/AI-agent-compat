@@ -55,7 +55,7 @@ def script(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def start(script: Path, *arguments: str, stdin: str = "", **env: str) -> tuple[int, str, str]:
-    guards = ("CURSOR_VERSION", "CLAUDECODE", "COPILOT_CLI")
+    guards = ("CURSOR_VERSION", "CLAUDECODE", "COPILOT_CLI", "GROK_HOOK_EVENT")
     clean = {key: value for key, value in os.environ.items() if key not in guards}
     done = subprocess.run(
         [sys.executable, str(script), *arguments],

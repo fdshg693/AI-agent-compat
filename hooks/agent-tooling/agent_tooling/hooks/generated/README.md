@@ -9,7 +9,8 @@ registry, and an `agent_mailbox` artifact that tells which work requests arrived
 `.claude/hooks/*.py`), one self-contained file per hook id. Every file in
 `claude/` carries guards before its imports: when started by GitHub Copilot CLI
 (`COPILOT_CLI=1`) or Cursor (`CURSOR_VERSION` set) and `CLAUDECODE` is unset or
-empty, it exits 0 without output. Do not edit files here by hand. Change the hook's
+empty, or by Grok Build (`GROK_HOOK_EVENT` set, whatever `CLAUDECODE` is), it exits 0
+without output. So under `grok` no hook runs, `protect_generated` included. Do not edit files here by hand. Change the hook's
 source and rebuild instead.
 
 The build manifest is the complete output set. A build removes stale files

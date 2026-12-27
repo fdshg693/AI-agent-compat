@@ -67,6 +67,17 @@ if _cursor_guard_os.environ.get("CURSOR_VERSION") and not _cursor_guard_os.envir
     # Started by Cursor, not Claude Code: do nothing.
     raise SystemExit(0)
 """
+# Put into every Claude Code output. Grok Build (``grok``) also runs the hooks in
+# ``.claude/settings.json`` and sets this variable for every hook process. ``CLAUDECODE`` does
+# not matter here: ``grok`` started from a shell of Claude Code inherits it.
+GROK_GUARD = """
+import os as _grok_guard_os
+
+if _grok_guard_os.environ.get("GROK_HOOK_EVENT"):
+    # Started by Grok Build, not Claude Code: do nothing.
+    raise SystemExit(0)
+"""
+CLAUDE_GUARDS = COPILOT_GUARD + CURSOR_GUARD + GROK_GUARD
 
 
 @dataclass
@@ -106,7 +117,7 @@ def _entry(
         allowed=frozenset([*declared.project_imports, *map(import_name, declared.dependencies)]),
         script_block=script_block(declared.dependencies, project.min_python),
         # Other agents must not read the denial of an old Python either, so theirs are first.
-        before_imports=(COPILOT_GUARD + CURSOR_GUARD if name == "claude" else "") + guard,
+        before_imports=(CLAUDE_GUARDS if name == "claude" else "") + guard,
     )
     if name != "kilo":
         return entry, {"registrations": list(registered), "onError": hook.on_error}, None

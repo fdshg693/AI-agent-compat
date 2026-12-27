@@ -36,7 +36,7 @@
 - `stop_alert` の音・視覚通知の実装は `../notify/`（OS ごとのバックエンド。Windows はポップアップ、macOS は通知センター、それ以外は何もしない）。`stop_alert` の本体（`scenarios/stop_alert/body.py`）は `STOP_ALERT_*`・`.env`・`alert.wav` の場所・通知ヘルパーの場所・Windows の通知状態のディレクトリ（`STOP_ALERT_STATE_DIR` → `%LOCALAPPDATA%\agent-tooling\notify`）を解決して引数で渡すだけ。音・窓を出す前に `notify_suppression()` でポップアップのボタンで選んだスヌーズ（音も窓も止める）・消音（音だけ止める）を判定し、`enabled` に合成してログに `suppressed` を残すのも本体。macOS で同じセッションの通知を置き換えるには `ClaudeNotify.app` のビルドが要る（[../notify/AGENTS.md](../notify/AGENTS.md)）
 - 子プロセスで自分を再実行するもの（`stop_alert` のポップアップ）は `__file__` ではなく `sys.argv[0]` を使い、受ける側はキットの `@hook.command("--popup")` で書く。インライン先の `if __name__ == "__main__":` は消えるため。`--popup` の引数は `text seconds project session_id state_dir`（後ろから省略可、空文字は未指定）
 - リポジトリ構造前提のもの（`recommend_skills` / `skill_usage_tracker` / `skill_enquete_stop`）は `distributable: false`。非stdlib依存は `runner: uv-script` + `dependencies`（`skill_usage_tracker`）か `runner: uv-project` + `project_imports`（`recommend_skills`）で宣言する
-- 生成物には Copilot CLI の判定が入る（「ビルド契約」）。Claude 専用フックだけでなく、共通 5 本（`nested_agents_md`・`scoped_rules`・`agent_sessions`・`notify`・`agent_mailbox`）の Claude 版にも入る。`kilo:stop_alert` は Kilo 用なので入らない
+- 生成物には Copilot CLI・Cursor・`grok` の判定が入る（「ビルド契約」）。Claude 専用フックだけでなく、共通 5 本（`nested_agents_md`・`scoped_rules`・`agent_sessions`・`notify`・`agent_mailbox`）の Claude 版にも入る。`kilo:stop_alert` は Kilo 用なので入らない
 - テストは `../../tests/claude_hooks/`。振る舞いは生成物を一時 `<project>/.claude/hooks/` にコピーして stdin JSON で流す
 - `stop_alert` は Kilo でも動く。本体は Claude Code と同じ `scenarios/stop_alert/body.py`。Kilo の `notify` と重なるので、どちらか一方だけ入れる。`alert.wav`・`.env`・`logs/` は `.kilo/plugin/` に置く
 
@@ -90,7 +90,7 @@ worktree で流しても、`build.py` は隣にある `agent-hook-kit` とフッ
 
 ### ビルド契約
 
-[agent-hook-kit の「ビルドの契約」](../../../agent-hook-kit/AGENTS.md#ビルドの契約)に従う。成果物の形、平坦化で禁止される書き方、Copilot CLI の判定、`generated/` から消えるファイルはそこにある。
+[agent-hook-kit の「ビルドの契約」](../../../agent-hook-kit/AGENTS.md#ビルドの契約)に従う。成果物の形、平坦化で禁止される書き方、Copilot CLI・Cursor・`grok` の判定、`generated/` から消えるファイルはそこにある。
 
 ### 配置は skill-tools
 
@@ -165,7 +165,7 @@ lefthook もこのディレクトリの作業も、各ツールの hooks.json / 
 
 `just --justfile agent-compat/hooks/agent-tooling/justfile test`（実エージェントは起動しない）。
 
-テストでは `COPILOT_CLI`・`CLAUDECODE` を環境から外す（`tests/conftest.py` の autouse fixture と `tests/claude_hooks/conftest.py` の `HOOK_ENV_VARS`）。Copilot CLI の判定のテスト（`tests/claude_hooks/test_copilot_guard.py`・`test_builder.py`）は、この 2 つを明示的に足して流す
+テストでは `COPILOT_CLI`・`CLAUDECODE`・`GROK_HOOK_EVENT` を環境から外す（`tests/conftest.py` の autouse fixture と `tests/claude_hooks/conftest.py` の `HOOK_ENV_VARS`）。Copilot CLI と `grok` の判定のテスト（`tests/claude_hooks/test_copilot_guard.py`・`test_builder.py`）は、これらを明示的に足して流す
 
 - 探索結果がソースと generated で一致すること
 - generated の shebang の次がエントリ docstring であること、`from .` / `from agent_tooling.` / 非 stdlib import が残っていないこと（`test_generated_matches_builder_contract`。lefthook の `generate-check` と二重にしない）

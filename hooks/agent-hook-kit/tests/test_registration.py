@@ -181,7 +181,8 @@ def test_in_place_commands_start_the_built_file(
     entry = entry_of(agent, snippet(capsys, agent, "--in-place"))
     root = project.parent
     words = [w.replace("${CLAUDE_PROJECT_DIR}", str(root)) for w in entry.get("args", [])]
-    clean = {k: v for k, v in os.environ.items() if k not in ("COPILOT_CLI", "CURSOR_VERSION")}
+    guards = ("COPILOT_CLI", "CURSOR_VERSION", "GROK_HOOK_EVENT")
+    clean = {k: v for k, v in os.environ.items() if k not in guards}
 
     def start() -> subprocess.CompletedProcess[str]:
         return subprocess.run(

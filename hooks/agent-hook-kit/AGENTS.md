@@ -82,7 +82,7 @@
 - **フックの一覧は `hook.yaml` の `agents` だけ。** `module`（必須）の `hook` を、ビルドがツールごとの入口につなぐ。ツールごとの入口を自分で書く方法は無い（0.2.0 で廃止。ビルドだけを使う書き方に戻れるため）。Kilo の `.ts` は、`build/kilo_bridge.py` が `kilo/bridge.ts` から作る。カタログの `registrations` は空のままで、イベントと対象のツールは `.ts` に書く。
 - **`catalog.json` と `sourcemap.json` の形は `skill-tools` との契約。** 変えるなら `schemaVersion` を上げる。版を上げると、入れ済みの古い `skill-tools` では読めなくなる。
 - `catalog.json` の `onError` は `Hook` の `on_error`。入れる側は、これで登録コマンドの形を決める。`pass` なら、ファイルが無くて起動できないときにツールを止めない終わり方にする（`registration.py` の `START_FAILURE_EXIT`。Claude Code・Codex・Cursor は 1、Copilot は 0、Antigravity は何もしない）。`deny` なら変えない。`snippet` と `skill-tools` は互いに import できないので、同じ期待値を `tests/test_registration.py` と `skill-tools` の `tests/test_hook_registrars.py` に書いてある。片方だけ変えない。
-- **成果物の先頭**は、shebang、（あれば）PEP 723 のブロック、docstring、生成物の印、`__future__` の順。その次に、Claude Code 用だけに入る Copilot CLI の判定（`COPILOT_CLI=1` で `CLAUDECODE` が無ければ、何もせずに終わる）と Cursor の判定（`CURSOR_VERSION` があり `CLAUDECODE` が無ければ終わる）、どのツールにも入る起動の判定（古い Python と、読み込み中の例外を `on_error` に従って終わらせる。古い Python が構文エラーにするファイルでは、判定も動かない）が入る。
+- **成果物の先頭**は、shebang、（あれば）PEP 723 のブロック、docstring、生成物の印、`__future__` の順。その次に、Claude Code 用だけに入る Copilot CLI の判定（`COPILOT_CLI=1` で `CLAUDECODE` が無ければ、何もせずに終わる）と Cursor の判定（`CURSOR_VERSION` があり `CLAUDECODE` が無ければ終わる）と `grok` の判定（`GROK_HOOK_EVENT` があれば終わる。Claude Code の Bash から起動した `grok` は `CLAUDECODE` を引き継ぐので、これだけは `CLAUDECODE` を見ない）、どのツールにも入る起動の判定（古い Python と、読み込み中の例外を `on_error` に従って終わらせる。古い Python が構文エラーにするファイルでは、判定も動かない）が入る。
 - **1 つの名前空間に平らにするので、次はエラーにする。** 黙って壊れる書き方を見つけたら、直すよりも先にここへ足す。
   - 別のモジュールと重なるトップレベルの名前と、束縛の違う import（`import datetime` と `from datetime import datetime`）
   - モジュールそのものの import（`import pkg.mod`・`from pkg import mod`）、`*`、関数やブロックの中のパッケージの import

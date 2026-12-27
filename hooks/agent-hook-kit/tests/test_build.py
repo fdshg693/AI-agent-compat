@@ -148,9 +148,10 @@ def test_surrounding_ruff_settings_do_not_matter(
     [({"COPILOT_CLI": "1"}, ""), ({"COPILOT_CLI": "1", "CLAUDECODE": "1"}, "ran\n"), ({}, "ran\n")],
 )
 def test_copilot_guard(tmp_path: Path, env: dict[str, str], stdout: str) -> None:
+    guards = ("COPILOT_CLI", "CLAUDECODE", "GROK_HOOK_EVENT")
     project = demo(tmp_path)
     write(project, build(project).files)
-    clean = {k: v for k, v in os.environ.items() if k not in ("COPILOT_CLI", "CLAUDECODE")}
+    clean = {k: v for k, v in os.environ.items() if k not in guards}
     result = subprocess.run(
         [sys.executable, str(project.generated_root / "claude/demo.py")],
         capture_output=True,

@@ -1,9 +1,9 @@
 ---
 type: Plan
-status: ready
+status: implementing-in-progress
 steps: # 上から実行順
-  add-guard: todo # 判定・テスト・説明・生成物を 1 コミットで
-  reinstall: todo # この Mac の 5 か所に入っているフックを新しい成果物にする
+  add-guard: done # 判定・テスト・説明・生成物を 1 コミットで
+  reinstall: in-progress # この Mac の 5 か所に入っているフックを新しい成果物にする
   wrap-up: todo
 ---
 
