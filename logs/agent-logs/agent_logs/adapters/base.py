@@ -14,6 +14,12 @@ Each adapter reads one tool's local logs read-only and yields normalized objects
   means "not supported", which is not the same as no uses. A kind the tool records only in
   part is declared too, with the missing part in ``activity_gaps``. Set ``Activity.key`` to
   something a forked copy shares with its original. Never keep hook output or input.
+- ``iter_tool_events(session)``: like ``iter_events``, with ``Event.ok`` set where the log
+  tells whether a tool call worked: on the ``tool_result``, or on the ``tool_call`` when one
+  record holds both (never on both). A call refused by a person, a rule or a hook did not
+  fail: leave it ``None``. Override it only when finding the outcome needs extra reading.
+- ``iter_skill_candidates(session)``: ``(name, time)`` of every skill offered to the model.
+  Set ``lists_skill_candidates`` when the tool records them.
 
 Rules: never open credential files, never write, never follow links, keep going on
 per-file errors (``self.warn``) instead of raising.
@@ -23,6 +29,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
@@ -67,6 +74,11 @@ class Adapter:
     activity_kinds: tuple[str, ...] = ()  # kinds iter_activities can report
     # kind -> what is missing, for a kind that can be read only in part (shown to the user)
     activity_gaps: dict[str, str] = {}
+    lists_skill_candidates: bool = False  # iter_skill_candidates is supported
+    mcp_tool_names: bool = False  # MCP tools are recorded as mcp__<server>__<tool>
+    # Activity.tokens_total of a subagent covers its whole run, so it can stand in for a
+    # child session that does not exist or is not known.
+    subagent_totals: bool = False
 
     def __init__(self) -> None:
         self.warnings: list[str] = []
@@ -83,5 +95,11 @@ class Adapter:
     def iter_events(self, session: Session) -> Iterator[Event]:
         raise NotImplementedError
 
+    def iter_tool_events(self, session: Session) -> Iterator[Event]:
+        return self.iter_events(session)
+
     def iter_activities(self, session: Session) -> Iterator[Activity]:
+        return iter(())
+
+    def iter_skill_candidates(self, session: Session) -> Iterator[tuple[str, datetime | None]]:
         return iter(())

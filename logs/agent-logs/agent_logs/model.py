@@ -77,10 +77,13 @@ class Event:
     tokens_cache_read: int | None = None
     tokens_cache_write: int | None = None
     cost: float | None = None
+    # Whether the tool call worked, for ``stats``; None when not recorded or when the call was
+    # refused. Never serialized: ``export`` rows must not change. See ``iter_tool_events``.
+    ok: bool | None = field(default=None, repr=False)
     raw: Any = field(default=None, repr=False)  # original record; only emitted with --raw
 
     def to_dict(self, *, include_raw: bool = False) -> dict[str, Any]:
-        d = {k: _jsonable(v) for k, v in asdict(self).items() if k != "raw"}
+        d = {k: _jsonable(v) for k, v in asdict(self).items() if k not in ("raw", "ok")}
         if include_raw:
             d["raw"] = self.raw
         return d

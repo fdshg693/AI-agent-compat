@@ -71,6 +71,7 @@ _WRAPPER = re.compile(r"\AThe following is a <SYSTEM_MESSAGE>.*?\n<SYSTEM_MESSAG
 _INJECTED = re.compile(r"message was injected by an? ([\w-]+) hook:")
 _STOP_BLOCKED = "Stop hook blocked termination:"
 _HOOK_DENIAL = "tool call denied by pre-tool hook"
+_PERMISSION_DENIAL = "permission check failed for"
 _CHILD_ID = re.compile(r'"conversationId":\s*"([^"]+)"')
 _TITLE_RE = re.compile(r'title:\s*"((?:[^"\\]|\\.)*)"')
 
@@ -334,6 +335,7 @@ class AntigravityAdapter(Adapter):
                     tool_name=name or t.lower(),
                     call_id=cid,
                     text=text,
+                    ok=_worked(rec),
                     **base,
                 )
             else:
@@ -438,8 +440,7 @@ class AntigravityAdapter(Adapter):
                     if denied:
                         act.status = "blocked"
                     elif ev.raw.get("status") == "ERROR":
-                        refused = error.startswith("permission check failed for")
-                        act.status = None if refused else "error"
+                        act.status = None if error.startswith(_PERMISSION_DENIAL) else "error"
                     elif len(children) == len(acts):
                         act.child_id = children[i]
             elif ev.kind == "system" and ev.raw.get("type") == "SYSTEM_MESSAGE":
@@ -455,6 +456,16 @@ class AntigravityAdapter(Adapter):
 
 
 # ---------------------------------------------------------------- helpers
+
+
+def _worked(rec: dict[str, Any]) -> bool | None:
+    """A failed command is ``DONE`` with an ``exit_code``; refused calls give ``None``."""
+    if rec.get("status") == "ERROR":
+        error = text_of(rec.get("error")) or ""
+        return None if error.startswith((_HOOK_DENIAL, _PERMISSION_DENIAL)) else False
+    if rec.get("status") != "DONE":
+        return None
+    return not _int(rec.get("exit_code"))
 
 
 def _system_hook(text: str) -> tuple[str, str] | None:

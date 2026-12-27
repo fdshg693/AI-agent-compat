@@ -85,6 +85,7 @@ _ACTIVITY_LINES = (
     "<skill>",
     "SKILL.md",
 )
+_EXIT_CODE = re.compile(r"^Process exited with code (-?\d+)", re.M)
 _CALL_ID = re.compile(r'"call_id":\s*"([^"]+)"')
 _SKILL_NAME = re.compile(r"<name>\s*([^<]+?)\s*</name>")
 _JS_STRING = re.compile(r""""(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`""", re.S)
@@ -95,6 +96,7 @@ class CodexAdapter(Adapter):
     name = "codex"
     env_var = "AGENT_LOGS_CODEX_DIR"
     activity_kinds = ("skill", "subagent")
+    mcp_tool_names = True
 
     def __init__(self) -> None:
         super().__init__()
@@ -460,7 +462,8 @@ class CodexAdapter(Adapter):
                 kind="tool_result",
                 call_id=cid,
                 tool_name=tool_names.get(cid),
-                text=_output_text(p.get("output")),
+                text=(text := _output_text(p.get("output"))),
+                ok=_worked(tool_names.get(cid), text or ""),
                 **base,
             )
         return Event(role=None, kind="raw", text=None, **base)
@@ -793,6 +796,19 @@ def _output_text(output: Any) -> str | None:
     if output is None:
         return None
     return output if isinstance(output, str) else dumps_compact(output)
+
+
+def _worked(tool: str | None, text: str) -> bool | None:
+    """Only the output text tells. For ``exec`` it is the script, not the commands in it."""
+    if tool == "exec":
+        return {"Script completed": True, "Script failed": False}.get(
+            text.partition("\n")[0].strip()
+        )
+    if tool == "exec_command":
+        # The command's own output follows and could hold the same line.
+        m = _EXIT_CODE.search(f"\n{text}".partition("\nOutput:")[0])
+        return m.group(1) == "0" if m else None
+    return None
 
 
 def _json_text(value: Any) -> str | None:

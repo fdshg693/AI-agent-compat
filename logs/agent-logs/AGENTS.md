@@ -29,6 +29,12 @@ Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマン
   - 一部しか記録に残らない種類は、宣言したうえで `activity_gaps` に足りない範囲を書く（`activity` が標準エラーに出す）。Cursor と Antigravity のフックは、止めた・文脈を足した実行だけが残るので、件数は実行回数ではない。Cursor の IDE のセッションでは、フックは対応していない。
   - fork で写された記録と元の記録で、`key` を同じ値にする。
   - 推定で数えたものは `evidence="inferred"` にする。`SKILL.md` を読んだことからの推定は、同じセッションの同じスキルを 1 回とし、名前とコマンドの判定は `activity.py` の `skill_from_path`・`skills_read_by` を使う。
+- **ツールの成否は `Event.ok` に入れる。** `stats` だけが使い、`to_dict` では出さない（`export` の行を変えない）。分からないものと、人・権限ルール・フックが拒否した呼び出しは `None`。失敗とは数えない。
+  - 結果の記録（`tool_result`）に付ける。呼び出しと結果が 1 つの記録に入るツールは `tool_call` に付ける。両方には付けない。
+  - 成否を知るのに別のファイルを読む必要があるツール（Cursor）は、`iter_events` ではなく `iter_tool_events` で付ける。`export` と `search` に、余計な読み取りと警告を増やさないため。
+- **候補のスキルは `iter_skill_candidates` で返す。** 名前と時刻の組を返し、`lists_skill_candidates` を立てる。候補の一覧が記録に残るツールだけが対象で、入れてあるファイルは調べない。
+- 集計の対応も宣言する。MCP のツール名が `mcp__<server>__<tool>` の形なら `mcp_tool_names`、`Activity.tokens_total` がサブエージェントの実行全体の値なら `subagent_totals` を立てる（Claude Code の値は全体ではないので立てない）。
+- **サブエージェントの費用は、子ごとに 1 回だけ足す。** 子セッションの合計を使い、孫は孫の行に入れる。時間は記録された値（再開した分は足す）、無ければ子セッションの長さ。
 - **フックの本文を `Activity` に入れない。** 標準出力・標準エラー・入力・止めた理由・コマンドラインは持たず、`name` には `script_name` の結果だけを入れる（取り出せなければ `None`）。偽の秘密の値を入れたフィクスチャで、出力に出ないことを確かめる。
 - **フィクスチャに実ログを入れない。** 値はすべて架空（ユーザー名は `alice` など）。このサブモジュールは公開リポジトリ。実データで分かったことは構造だけを知識スキルに書く。
 - SQLite のバイナリをコミットしない。`<name>.db.sql` を置けば `tests/conftest.py` がテスト時に `<name>.db` を作る。
@@ -41,7 +47,7 @@ Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマン
 ### アダプタを足す・直す手順
 
 1. 知識スキル（`skills/plugins/ai-tools-knowledge/skills/<tool>-logs/`、Claude Code は `cc-knowledge/skills/claude-logs-investigate/`）に所在・形式・秘密情報・トークンの数え方と、スキル・サブエージェント・フックがどう記録されるか（されないか）を書く（`skills` サブモジュールでコミット）。
-2. `agent_logs/adapters/<tool>.py`（保存形式が複数あるなら `adapters/<tool>/` のパッケージ）を書き、`adapters/__init__.py` に登録する。確かめた種類の利用を `iter_activities` で返し、`activity_kinds` に宣言する。
+2. `agent_logs/adapters/<tool>.py`（保存形式が複数あるなら `adapters/<tool>/` のパッケージ）を書き、`adapters/__init__.py` に登録する。確かめた種類の利用を `iter_activities` で返し、`activity_kinds` に宣言する。成否が分かるなら `Event.ok` に入れる。
 3. `tests/fixtures/<tool>/` に架空のフィクスチャを作る（秘密情報が出ないことを確かめるための偽の値も入れる）。利用の記録は `tests/fixtures/<tool>-activity/` に分け、`activities` フィクスチャで読む。
 4. `tests/test_<tool>.py` を書き、`just --justfile agent-compat/logs/agent-logs/justfile test`。
 5. 実機で `agent-logs sources --tool <tool>`・`sessions`・`stats`・`activity` を流し、件数・警告・所要時間を確かめる（本文を記録・共有しない）。

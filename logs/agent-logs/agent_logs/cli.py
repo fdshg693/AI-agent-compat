@@ -29,7 +29,18 @@ from agent_logs.query import (
     iter_sessions,
     search,
 )
-from agent_logs.stats import GROUP_KEYS, aggregate, totals
+from agent_logs.stats import (
+    ACTIVITY_KEYS,
+    GROUP_KEYS,
+    TOOL_KEYS,
+    ActivityBucket,
+    activity_totals,
+    aggregate,
+    aggregate_activities,
+    candidate_totals,
+    totals,
+    unused_skills,
+)
 from agent_logs.timeutil import parse_cli_time
 
 
@@ -129,9 +140,26 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--session", help="only this session: id, unique id prefix, or <tool>:<id>")
     p.add_argument("-n", "--limit", type=int, default=50, help="max rows (0 = all, default 50)")
 
-    p = sub.add_parser("stats", help="aggregate counts / tokens / cost")
+    p = sub.add_parser(
+        "stats",
+        help="aggregate counts / tokens / cost, and uses of tools, skills, subagents and hooks",
+        description="Aggregate sessions, or with --by tool-name / mcp-server / skill / subagent "
+        "/ hook, uses. Rows are kept apart per tool, because tools record different things. "
+        "Failures count only what the log shows as failed (known = uses whose outcome is "
+        "recorded); a call refused by a person, a rule or a hook is not a failure. Subagent "
+        "tokens, tool calls and time are those of the child's whole run, once per child even "
+        "when it was resumed; a grandchild counts in its own row. Hook counts and times cover "
+        "recorded runs only: Claude Code writes nothing for a hook that succeeds silently, "
+        "except on Stop.",
+    )
     _common(p)
     p.add_argument("--by", choices=GROUP_KEYS, default="tool", help="group key (default tool)")
+    p.add_argument(
+        "--unused",
+        action="store_true",
+        help="with --by skill: skills offered to the model that have no recorded use. Skills "
+        "with disable-model-invocation are never offered, so they are not listed",
+    )
 
     p = sub.add_parser(
         "export",
@@ -403,21 +431,27 @@ def cmd_activity(args, adapters, f: Filters) -> int:
 
 
 def cmd_stats(args, adapters, f: Filters) -> int:
+    if args.unused and args.by != "skill":
+        print("error: --unused needs --by skill", file=sys.stderr)
+        return 2
+    if args.unused:
+        return _stats_unused(args, adapters, f)
+    if args.by in ACTIVITY_KEYS:
+        return _stats_activity(args, adapters, f)
+    if args.by == "mcp-server":
+        _note_missing([a.name for a in adapters if not a.mcp_tool_names], args.by)
     buckets = aggregate(adapters, f, args.by)
-    total = totals(buckets)
+    rows = [*buckets, totals(buckets)]
     if args.json:
-        print(
-            json.dumps(
-                {"by": args.by, "rows": [b.to_dict() for b in buckets], "total": total.to_dict()},
-                ensure_ascii=False,
-            )
-        )
+        _stats_json({"by": args.by}, rows)
         return 0
+    calls = args.by in TOOL_KEYS
     head = (
         args.by.upper(),
         "SESSIONS",
         "MSGS",
         "TOOL CALLS",
+        *(("FAILED", "KNOWN") if calls else ()),
         "IN",
         "OUT",
         "CACHE R",
@@ -430,18 +464,70 @@ def cmd_stats(args, adapters, f: Filters) -> int:
             (
                 _trim(b.key, 60, left=True),
                 _num(b.sessions),
-                _num(b.messages) if args.by != "tool-name" else "",
+                "" if calls else _num(b.messages),
                 _num(b.tool_calls),
+                *((_num(b.failures), _num(b.outcomes)) if calls else ()),
                 _num(b.tokens_in),
                 _num(b.tokens_out),
                 _num(b.tokens_cache_read),
                 _num(b.tokens_cache_write),
                 "" if b.cost is None else f"{b.cost:.2f}",
             )
-            for b in [*buckets, total]
+            for b in rows
         ),
     )
     return 0
+
+
+def _stats_activity(args, adapters, f: Filters) -> int:
+    note = unsupported_note(adapters, {args.by})
+    for line in [*([note] if note else []), *gap_notes(adapters, {args.by})]:
+        print(f"note: {line}", file=sys.stderr)
+    buckets = aggregate_activities(adapters, f, args.by)
+    rows = [*buckets, activity_totals(buckets, args.by)]
+    if args.json:
+        _stats_json({"by": args.by}, rows)
+        return 0
+    columns = _ACTIVITY_COLUMNS[args.by]
+    _table(
+        (args.by.upper(), "SESSIONS", "USES", *(c[0] for c in columns), "LAST USED"),
+        (
+            (
+                _trim(b.key, 60, left=True),
+                _num(len(b.sessions)),
+                _num(b.uses),
+                *(cell(b, d) for _head, cell in columns),
+                _fmt_time(b.last_used),
+            )
+            for b, d in ((b, b.to_dict()) for b in rows)
+        ),
+    )
+    return 0
+
+
+def _stats_unused(args, adapters, f: Filters) -> int:
+    _note_missing([a.name for a in adapters if not a.lists_skill_candidates], "skill --unused")
+    found = unused_skills(adapters, f)
+    rows = [*found, candidate_totals(found)]
+    if args.json:
+        _stats_json({"by": args.by, "unused": True}, rows)
+        return 0
+    _table(
+        ("SKILL WITHOUT A RECORDED USE", "SESSIONS OFFERED", "LAST OFFERED"),
+        ((c.key, _num(len(c.sessions)), _fmt_time(c.last_listed)) for c in rows),
+    )
+    return 0
+
+
+def _stats_json(head: dict, rows: list) -> None:
+    dicts = [r.to_dict() for r in rows]
+    print(json.dumps({**head, "rows": dicts[:-1], "total": dicts[-1]}, ensure_ascii=False))
+
+
+def _note_missing(names: list[str], what: str) -> None:
+    if names:
+        listed = "; ".join(f"{n} ({what})" for n in names)
+        print(f"note: not supported, so not listed: {listed}", file=sys.stderr)
 
 
 def cmd_export(_args, adapters, f: Filters) -> int:
@@ -474,6 +560,38 @@ _COMMANDS = {
 }
 
 # ---------------------------------------------------------------- formatting
+
+
+def _column(name: str):
+    return lambda _b, d: _num(d[name])
+
+
+def _triggers(b: ActivityBucket, _d: dict) -> str:
+    return ", ".join(f"{k} {n}" for k, n in b.triggers.most_common())
+
+
+_FAILED = (("FAILED", _column("failures")), ("KNOWN", _column("outcomes")))
+_ACTIVITY_COLUMNS = {
+    "skill": (("HOW", _triggers), ("INFERRED", _column("inferred")), *_FAILED),
+    "subagent": (
+        *_FAILED,
+        ("CHILDREN", _column("children")),
+        ("TOKENS", _column("tokens_total")),
+        ("IN", _column("tokens_in")),
+        ("OUT", _column("tokens_out")),
+        ("CACHE R", _column("tokens_cache_read")),
+        ("CACHE W", _column("tokens_cache_write")),
+        ("TOOL CALLS", _column("child_tool_calls")),
+        ("MS TOTAL", _column("duration_ms_total")),
+        ("MS MEDIAN", _column("duration_ms_median")),
+    ),
+    "hook": (
+        ("BLOCKED", _column("blocked")),
+        *_FAILED,
+        ("MS MEDIAN", _column("duration_ms_median")),
+        ("MS MAX", _column("duration_ms_max")),
+    ),
+}
 
 
 def _kinds(value: str | None) -> set[str] | None:

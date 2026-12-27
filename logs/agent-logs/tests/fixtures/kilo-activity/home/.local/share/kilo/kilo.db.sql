@@ -34,6 +34,7 @@ INSERT INTO `project` (id, worktree, time_created, time_updated) VALUES ('p1', '
 INSERT INTO `session` (id, project_id, parent_id, slug, directory, title, version, time_created, time_updated) VALUES
   ('ses_0000000000000000000000000p', 'p1', NULL, 'a', '/Users/alice/app', 'Main', '7.11.3', 1772359200000, 1772359300000),
   ('ses_0000000000000000000000000q', 'p1', 'ses_0000000000000000000000000p', 'b', '/Users/alice/app', 'Child', '7.11.3', 1772359210000, 1772359290000);
+UPDATE `session` SET tokens_input = 100, tokens_output = 20 WHERE id = 'ses_0000000000000000000000000q';
 INSERT INTO `message` VALUES ('msg_1', 'ses_0000000000000000000000000p', 1772359200000, 1772359200000, '{"role":"assistant","time":{"created":1772359200000}}');
 INSERT INTO `part` VALUES
   ('prt_0001', 'msg_1', 'ses_0000000000000000000000000p', 1772359201000, 1772359201200,

@@ -19,7 +19,7 @@ type: Plan Step
 ## 読むべきファイル
 
 - 最優先: `LOGS/agent_logs/stats.py`（`Bucket`・`aggregate`・`totals`）、`cli.py` の `cmd_stats`
-- 成否の記録: Claude Code は `tool_result` の `is_error`、Copilot は `tool.execution_complete` の `success`、Kilo は `state.status`。Antigravity は `status: ERROR` か `exit_code` が 0 以外。Cline は `is_error` か、結果の `content[]` の `success: false`（1 つでもあれば失敗。コマンドの失敗に `is_error` は付かない）。Cursor は `store.db` の `highLevelToolCallResult.output` のキー（`failure`・`error` なら失敗。IDE は `None`）。Codex は出力の文字列（`exec_command` の `Process exited with code`、`exec` の `Script failed`）で、`exec` は中のコマンドの失敗を含まない。分からないものは `None`
+- 成否の記録: Claude Code は `tool_result` の `is_error`、Copilot は `tool.execution_complete` の `success`、Kilo は `state.status`（`bash` の失敗は `metadata.exit` が 0 以外）。Antigravity は `status: ERROR` か `exit_code` が 0 以外。Cline は `is_error` か、結果の `content[]` の `success: false`（1 つでもあれば失敗。コマンドの失敗に `is_error` は付かない）。Cursor は `store.db` の `highLevelToolCallResult.output` のキー（`failure`・`error` なら失敗。IDE は `None`）。Codex は出力の文字列（`exec_command` の `Process exited with code`、`exec` の `Script failed`）で、`exec` は中のコマンドの失敗を含まない。分からないものは `None`
 - `stats` の JSON を読んでいる所が無いかの確認: `rg -n "agent-logs.*stats"` をアンブレラで実行する
 
 ## 触るファイル
@@ -44,6 +44,11 @@ type: Plan Step
 
 - Step 1 の結果で、スキルごとのトークンと止めた割合を出さないこと、拒否を失敗に含めないことを決めた。
 - Step 6 の結果で、Antigravity・Cline・Cursor の成否と拒否の見分け方を加えた。
+- Kilo の `bash` は失敗しても `completed` なので、`metadata.exit` も見る。Claude Code には `toolDenialKind` の無い拒否があるので、本文の先頭でも見分ける。
+- Cursor の成否は `store.db` を読まないと分からない。`export` の警告と終了コードを変えないよう、`stats` だけが使う `iter_tool_events` に分けた。
+- サブエージェントの時間は、呼び出しに記録された値（再開した分は足す）を使い、無ければ子セッションの長さにした。Claude Code で両方ある 457 件では、比の中央値が 1.0。再開された子では、長さに待ち時間が入る。
+- 結果の `tokens_total` を代わりに使うのは Copilot と Cline だけにした。Claude Code の値は子の実行全体の合計ではない。
+- CPU 時間は、`--by tool-name` が 13 秒から 17 秒、ほかの集計も 14〜18 秒。30 秒に届かないので、絞り込みは足していない。
 
 ## ルール更新ポイント
 
@@ -51,9 +56,9 @@ type: Plan Step
 
 ## 作業単位
 
-- [ ] `--by skill`・`--by subagent`・`--by hook`
-- [ ] `--unused`
-- [ ] ツールの成否の列と `--by mcp-server`
+- [x] `--by skill`・`--by subagent`・`--by hook`
+- [x] `--unused`
+- [x] ツールの成否の列と `--by mcp-server`
 
 ## 進め方
 

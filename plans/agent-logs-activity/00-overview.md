@@ -6,7 +6,7 @@ steps: # 上から実行順
   02-activity-and-claude: done
   06-research-remaining-clis: done
   03-other-tools: done
-  04-stats: todo
+  04-stats: done
   05-docs-and-skill: todo
   99-wrap-up: todo
 ---

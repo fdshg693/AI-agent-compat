@@ -39,9 +39,12 @@ def iter_sessions(adapters: list[Adapter], f: Filters) -> Iterator[Session]:
             a.warn(f"listing failed ({type(exc).__name__}: {exc})")
 
 
-def iter_events(adapter: Adapter, s: Session, f: Filters | None = None) -> Iterator[Event]:
+def iter_events(
+    adapter: Adapter, s: Session, f: Filters | None = None, *, outcomes: bool = False
+) -> Iterator[Event]:
+    """``outcomes`` also fills ``Event.ok`` where that takes extra reading."""
     try:
-        for e in adapter.iter_events(s):
+        for e in adapter.iter_tool_events(s) if outcomes else adapter.iter_events(s):
             if f is not None:
                 if f.role and e.role != f.role:
                     continue

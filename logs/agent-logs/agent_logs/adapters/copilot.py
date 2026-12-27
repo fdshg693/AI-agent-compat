@@ -59,6 +59,7 @@ class CopilotAdapter(Adapter):
     name = "copilot"
     env_var = "AGENT_LOGS_COPILOT_DIR"
     activity_kinds = ("skill", "subagent", "hook")
+    subagent_totals = True
 
     def root(self) -> Path:
         env = os.environ.get(self.env_var)
@@ -260,6 +261,7 @@ class CopilotAdapter(Adapter):
                         call_id=cid,
                         tool_name=tool_names.get(cid or ""),
                         text=_result_text(data),
+                        ok=_worked(data),
                         raw=rec,
                         **base,
                     ),
@@ -534,6 +536,14 @@ def _add(a: int | None, b: int | None) -> int | None:
     if a is None and b is None:
         return None
     return (a or 0) + (b or 0)
+
+
+def _worked(data: dict[str, Any]) -> bool | None:
+    """``None`` also for calls denied by a hook or a person."""
+    error = data.get("error")
+    if data.get("success") is False:
+        return None if isinstance(error, dict) and error.get("code") == "denied" else False
+    return True if data.get("success") is True else None
 
 
 def _result_text(data: dict[str, Any]) -> str | None:

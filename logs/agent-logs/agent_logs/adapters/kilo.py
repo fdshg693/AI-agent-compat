@@ -378,6 +378,7 @@ class KiloAdapter(Adapter):
                 tool_name=name,
                 call_id=cid,
                 text=dumps_compact(inp) if inp is not None else None,
+                ok=_worked(st),
                 **base,
             )
             out = st.get("output")
@@ -455,9 +456,7 @@ class KiloAdapter(Adapter):
         inp, meta, tm = (_dict(state.get(k)) for k in ("input", "metadata", "time"))
         skill = d["tool"] == "skill"
         start, end = _int(tm.get("start")), _int(tm.get("end"))
-        status = {"completed": "ok", "error": "error"}.get(state.get("status"))
-        if meta.get("interrupted") or str(state.get("error") or "").startswith(_REFUSED):
-            status = None
+        status = {True: "ok", False: "error"}.get(_worked(state))
         background = bool(inp.get("background") or meta.get("background") or meta.get("jobId"))
         if background and status == "ok":
             status = None  # it only says that the child was launched
@@ -482,6 +481,17 @@ class KiloAdapter(Adapter):
 
 def _dict(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
+
+
+def _worked(state: dict[str, Any]) -> bool | None:
+    """``None`` for running, interrupted and refused calls. A command that fails is still
+    ``completed``; only ``metadata.exit`` tells."""
+    meta = _dict(state.get("metadata"))
+    if meta.get("interrupted") or str(state.get("error") or "").startswith(_REFUSED):
+        return None
+    if state.get("status") == "completed":
+        return not _int(meta.get("exit"))
+    return False if state.get("status") == "error" else None
 
 
 def _tables(conn: sqlite3.Connection) -> set[str]:

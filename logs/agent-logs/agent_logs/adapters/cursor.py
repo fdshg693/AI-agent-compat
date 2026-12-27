@@ -453,6 +453,16 @@ class CursorAdapter(Adapter):
                 else:
                     yield Event(ts=ts, role=role, kind="raw", text=None, **base)
 
+    def iter_tool_events(self, session: Session) -> Iterator[Event]:
+        """Transcripts hold no results: outcomes come from ``store.db`` (CLI only)."""
+        results, _ = self._store_results(session.id)
+        for ev in self.iter_events(session):
+            if ev.kind == "tool_call":
+                waiting = results.get(_call_key(ev.tool_name, _json_dict(ev.text)))
+                outcome = waiting.pop(0).outcome if waiting else None
+                ev.ok = {"ok": True, "error": False}.get(outcome)
+            yield ev
+
     # ------------------------------------------------------------ activities
 
     def iter_activities(self, session: Session) -> Iterator[Activity]:

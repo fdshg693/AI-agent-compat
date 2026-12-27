@@ -25,6 +25,9 @@ from agent_logs.readers import dumps_compact, open_sqlite, table_names, text_of
 from agent_logs.timeutil import parse_ts
 
 
+_REFUSED = "requires approval in a TTY session"
+
+
 class SdkReader:
     def __init__(self, tool: str, warn: Callable[[str], None]) -> None:
         self.tool = tool
@@ -183,10 +186,9 @@ class SdkReader:
 def _finish(act: Activity, text: str, is_error: bool) -> None:
     if is_error:
         # Without a terminal to ask, the call is refused rather than failed.
-        act.status = None if "requires approval in a TTY session" in text else "error"
+        act.status = None if _REFUSED in text else "error"
     elif act.kind == "skill":
-        missing = text.startswith('Skill "') and '" not found.' in text
-        act.status = "error" if missing else "ok"
+        act.status = "error" if _missing_skill(text) else "ok"
     else:
         result = loads(text)
         result = result if isinstance(result, dict) else {}
@@ -197,6 +199,23 @@ def _finish(act: Activity, text: str, is_error: bool) -> None:
         used = [to_int(usage.get(k)) for k in ("inputTokens", "outputTokens")]
         if None not in used:
             act.tokens_total = sum(used)
+
+
+def _missing_skill(text: str) -> bool:
+    return text.startswith('Skill "') and '" not found.' in text
+
+
+def _worked(block: dict, tool: str | None, text: str) -> bool | None:
+    """One call can hold several commands or files; any failed one makes it a failure."""
+    if block.get("is_error"):
+        return None if _REFUSED in text else False
+    content = block.get("content")
+    if isinstance(content, str) and content.lstrip().startswith("["):
+        content = loads(content)
+    items = content if isinstance(content, list) else []
+    if any(isinstance(i, dict) and i.get("success") is False for i in items):
+        return False
+    return not (tool == "skills" and _missing_skill(text))
 
 
 def _is_error(ev: Event) -> bool:
@@ -286,12 +305,15 @@ def _user_events(
                 yield Event(role="user", kind="message", text=text_of(b["text"]), **base)
         elif bt == "tool_result":
             cid = b.get("tool_use_id")
+            name = b.get("name") or tool_names.get(cid)
+            text = text_of(b.get("content"))
             yield Event(
                 role="tool",
                 kind="tool_result",
                 call_id=cid,
-                tool_name=b.get("name") or tool_names.get(cid),
-                text=text_of(b.get("content")),
+                tool_name=name,
+                text=text,
+                ok=_worked(b, name, text or ""),
                 **base,
             )
         else:

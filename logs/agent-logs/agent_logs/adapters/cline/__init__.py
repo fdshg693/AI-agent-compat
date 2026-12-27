@@ -55,6 +55,7 @@ class ClineAdapter(Adapter):
     name = "cline"
     env_var = "AGENT_LOGS_CLINE_DIR"
     activity_kinds = ("skill", "subagent")
+    subagent_totals = True
     activity_gaps = dict.fromkeys(
         activity_kinds, "sessions in the older VS Code task format are not supported"
     )

@@ -22,6 +22,9 @@ Activities (``iter_activities``) are assembled from the records, not from ``Even
 - A child that no recorded call points to is reported from its parent session.
 - Records copied by a fork (``forkedFrom``) count only when the original file is gone;
   copies without that mark share ``Activity.key`` with the original.
+
+Skill candidates are the ``skill_listing`` attachments (the first is full, later ones hold
+additions). Skills with ``disable-model-invocation`` are never listed.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -76,6 +80,8 @@ _HOOK_STATUS = {
     "hook_cancelled": "error",  # timed out
 }
 _HOOK_DENIAL = re.compile(r"PreToolUse:([^\s:]+) hook error: (?:\[(.*?)\]: )?", re.S)
+# Refusals recorded without ``toolDenialKind``.
+_REFUSED = re.compile(r"The user doesn't want to |Permission (?:to use|for this) ")
 _COMMAND_NAME = re.compile(r"<command-name>\s*/?([^<\s]+)\s*</command-name>")
 _NOTICE_STATUS = {"completed": "ok", "failed": "error"}
 
@@ -84,6 +90,8 @@ class ClaudeAdapter(Adapter):
     name = "claude"
     env_var = "AGENT_LOGS_CLAUDE_DIR"
     activity_kinds = ("skill", "subagent", "hook")
+    lists_skill_candidates = True
+    mcp_tool_names = True
 
     def __init__(self) -> None:
         super().__init__()
@@ -330,12 +338,14 @@ class ClaudeAdapter(Adapter):
                     )
                 elif b.get("type") == "tool_result":
                     cid = b.get("tool_use_id")
+                    text = text_of(b.get("content"))
                     yield Event(
                         role="tool",
                         kind="tool_result",
                         call_id=cid,
                         tool_name=tool_names.get(cid),
-                        text=text_of(b.get("content")),
+                        text=text,
+                        ok=_worked(rec, b, text),
                         **base,
                     )
         elif t == "system":
@@ -363,6 +373,17 @@ class ClaudeAdapter(Adapter):
             yield Event(role=None, kind="raw", text=None, **base)
 
     # ------------------------------------------------------------ activities
+
+    def iter_skill_candidates(self, session: Session) -> Iterator[tuple[str, datetime | None]]:
+        path = session.ref if isinstance(session.ref, Path) else Path(session.path or "")
+        for rec in iter_jsonl(path, only_if_contains=('"skill_listing"',)):
+            a = rec.get("attachment")
+            if not isinstance(a, dict) or a.get("type") != "skill_listing":
+                continue
+            names = a.get("names")
+            for name in names if isinstance(names, list) else []:
+                if _str(name):
+                    yield name, parse_ts(rec.get("timestamp"))
 
     def iter_activities(self, session: Session) -> Iterator[Activity]:
         path = session.ref if isinstance(session.ref, Path) else Path(session.path or "")
@@ -512,7 +533,9 @@ class ClaudeAdapter(Adapter):
         if denied:
             act.status = "blocked"
         elif block.get("is_error"):
-            act.status = None if rec.get("toolDenialKind") else "error"
+            act.status = (
+                "error" if _worked(rec, block, text_of(block.get("content"))) is False else None
+            )
         elif act.kind == "skill":
             act.status = "error" if result.get("success") is False else "ok"
         elif result.get("status") == "completed":
@@ -660,6 +683,14 @@ def _apply_notice(text: Any, calls: dict[str, Activity], noticed: set[str]) -> N
         m = re.search(rf"<{tag}>(\d+)</{tag}>", tail)
         if m:
             setattr(act, name, int(m.group(1)))
+
+
+def _worked(rec: dict, block: dict, text: str | None) -> bool | None:
+    """Outcome of a ``tool_result``; ``None`` when the call was refused."""
+    if not block.get("is_error"):
+        return True
+    refused = rec.get("toolDenialKind") or _REFUSED.match(text or "")
+    return None if refused or _HOOK_DENIAL.match(text or "") else False
 
 
 def _record_id(rec: dict) -> Any:
