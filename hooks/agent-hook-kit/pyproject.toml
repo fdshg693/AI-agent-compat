@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-hook-kit"
-version = "0.3.12"
+version = "0.3.13"
 description = "Typed toolkit for writing one hook that runs on several AI coding agents"
 # Also the oldest Python a built hook may ask for (OLDEST_PYTHON in build/project.py).
 requires-python = ">=3.11"

@@ -9,7 +9,7 @@ from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1] / "agent_hook_kit"
 # Not part of a built hook.
-AUTHORING_ONLY = {"testing", "build", "cli.py", "declared.py"}
+AUTHORING_ONLY = {"testing", "build", "cli.py", "registration.py", "declared.py"}
 # Public names that authors import from the module itself, because no __init__.py exports them.
 IMPORTED_DIRECTLY = {"state.py": {"Once"}}
 MODULES = sorted(

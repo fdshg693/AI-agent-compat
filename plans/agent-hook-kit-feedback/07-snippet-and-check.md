@@ -50,7 +50,7 @@ type: Plan Step
 
 ## 作業単位
 
-- [ ] 登録の組み立てを `registration.py` へ移す（出力は変えない）
+- [x] 登録の組み立てを `registration.py` へ移す（出力は変えない）
 - [ ] `uv-script`・`uv-project` と `--in-place`
 - [ ] `check-registrations`
 
