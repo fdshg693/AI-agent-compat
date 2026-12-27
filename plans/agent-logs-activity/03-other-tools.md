@@ -21,13 +21,20 @@ Copilot・Codex・Kilo で `iter_activities` を実装する。Cursor・Cline・
 ## 決定事項・注意点／落とし穴
 
 - 対応の宣言（Step 2 で作る）は、実装したツールから順に足す。
-- **Copilot**: スキルは `skill.invoked` 系を正とし、対になる `skill` ツールの呼び出しは数えない。フックは `hook.start` と `hook.end` を対にし、`input` は読み込んでも保持しない。対象のツール名だけは取り出してよい。サブエージェントは別セッションにならないので、`child_id` は `null`、時間は記録の値、トークンは記録の合計を `tokens_total` に入れる。フックは記録にスクリプト名が無いので、`name` は `null`。
-- **Codex のスキル**: `SKILL.md` を読むコマンド（`cat`・`sed -n`・`head`・`nl` など）だけを `inferred` で数える。検索・一覧・編集のコマンドは除く。名前は `SKILL.md` の親フォルダ名。同じセッションで同じスキルを何度読んでも 1 回とする（分割して読むため）。
-- Codex の `spawn_agent` には種類の指定が無いものが多い。種類が無ければ `name` は `null` にし、`task_name` を種類として扱わない（作業ごとに違う名前なので、集計が割れる）。子は `thread_spawn` の親で判定し、`parent_id` だけでは判定しない（今の `parent_id` には fork の元も入る）。
+- **Copilot**: スキルは `skill.invoked` 系を正とし、対になる `skill` ツールの呼び出しは数えない。フックは `hook.start` と `hook.end` を対にし、`input` は読み込んでも保持しない。対象のツール名だけは取り出してよい。サブエージェントは別セッションにならないので、`child_id` は `null`、時間は記録の値、トークンは記録の合計を `tokens_total` に入れる。フックは記録にスクリプト名が無いので、`name` は `null`。`success: true` でも拒否のことがあるので、`output` に `Denied by preToolUse hook` で始まる値か `decision: "block"` があれば `blocked` とする。フックの異常終了による拒否は `error` とする。`preToolUse` の対象のツールは `toolCalls[]` から取る。
+- **Codex のスキル**: `<skill>` で始まる `user` の `message` は、人の明示的な指定として `recorded`・`trigger: user` で数える。ほかは推定。`SKILL.md` を読むコマンド（`cat`・`sed -n`・`head`・`nl` など）だけを `inferred` で数える。検索・一覧・編集のコマンドは除く。読むコマンドの多くは `exec` の JavaScript の中にあり、1 回に複数のコマンドが混ざるので、`SKILL.md` のパスを引数に取るコマンドごとに判定する。名前は `SKILL.md` の親フォルダ名。同じセッションで同じスキルを何度読んでも 1 回とする（分割して読むため）。
+- Codex の `spawn_agent` には種類の指定が無いものが多い。種類が無ければ `name` は `null` にし、`task_name` を種類として扱わない（作業ごとに違う名前なので、集計が割れる）。子との結び付けは `SubAgentActivity` の `started`、次に結果の `agent_id` を使う。`spawn_agent` の無い子は、子の側から 1 件作る。子は `thread_spawn` の親で判定し、`parent_id` だけでは判定しない（今の `parent_id` には fork の元も入る）。
+- Codex の fork とサブエージェントの rollout には、元の履歴が写る。`forked_from_id` のあるファイルでは、元の rollout にある `call_id` を数えない。元のファイルが無いときは数える。`<skill>` ブロックには `call_id` が無いので、写しの範囲（時刻が作成と同じ秒のもの）で除く。
 - **Kilo**: `task` で同じ子を再開すると、複数の呼び出しが同じ `child_id` を持ちうる。呼び出しはそれぞれ残し、合計の重複は Step 4 で防ぐ。
+- Kilo の background の `task` は、子が終わる前に `completed` になる。`duration_ms` は `null` にし、時間は子のセッションから求める。
+- Cursor・Cline・Antigravity は、Step 1 で実データの記録を確かめられなかった。推測で実装せず、「対応していない」とする。下の 2 つは、実データが得られたときの注意。
 - **Cursor**: 記録に時刻が無く、直前のユーザーの行の時刻（分単位）を使う。`--since` の境目では正確でない。
 - **Cline**: フックの記録はセッションの外のファイルにある。実装するなら `sessionId` で引き、`reason` は出さない。
 - Codex の圧縮済みログ（`.jsonl.zst`）は、今と同じ条件で読めるものだけを対象にする。
+
+## 実行中に判明した変更
+
+- Step 1 の結果で、Codex の写しの除き方と明示的なスキル指定、Copilot の拒否の判定を加え、Cursor・Cline・Antigravity を「対応していない」に決めた。
 
 ## ルール更新ポイント
 
@@ -37,7 +44,7 @@ Copilot・Codex・Kilo で `iter_activities` を実装する。Cursor・Cline・
 
 - [ ] Copilot
 - [ ] Codex
-- [ ] Kilo と、形が分かった残りのツール
+- [ ] Kilo と、残りのツールの「対応していない」の表示
 
 ## 進め方
 

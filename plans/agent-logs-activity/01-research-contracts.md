@@ -39,14 +39,26 @@ type: Plan Step
 
 ## 調査結果
 
-（実行時に書く。知識スキルへのリンクと、Step 2〜4 の決定への影響だけ）
+2026-12-28 に、実ログの構造と使い捨てのセッションで確かめた。記録の形は知識スキルが正本: [Claude Code](../../../skills/plugins/cc-knowledge/skills/claude-logs-investigate/log-format.md#スキルサブエージェントフックの記録)・[Codex](../../../skills/plugins/ai-tools-knowledge/skills/codex-logs/SKILL.md#スキルサブエージェントフックの記録)・[Copilot](../../../skills/plugins/ai-tools-knowledge/skills/copilot-logs/SKILL.md#スキルサブエージェントフックの記録)・[Kilo](../../../skills/plugins/ai-tools-knowledge/skills/kilo-logs/SKILL.md#スキルサブエージェントフックの記録)。
+
+後のステップの決定に影響したこと:
+
+- **Claude Code のフックの「実行回数」と「止めた割合」は出せない。** 無言で成功したフックは、`Stop` 以外では記録されない。Copilot は毎回記録するので出せる。
+- **`PreToolUse` が止めた記録は `attachment` に無く、`tool_result` にしか無い。** JSON で拒否したときは、どのフックかも分からない。
+- **写しは `forkedFrom` だけでは見分けられない。** `--fork-session` の写しには印が無い。Codex の fork とサブエージェントにも元の履歴が写る。どれも呼び出し ID は変わらない。
+- `attributionSkill` は、スキルの後の同じターン全体に付く。スキル自体の費用ではない。
+- スラッシュで使ったスキルと組み込みのコマンドは、先頭のタグで見分けられる。候補の一覧との照合では、`disable-model-invocation` のスキルを取りこぼす。
+- 子の側からしか分からない利用がある: Workflow の子、`context: fork` のスキルをスラッシュで使ったとき、`spawn_agent` の無い Codex の子。
+- Codex の明示的なスキル指定には、専用の記録（`<skill>` ブロック）がある。
+
+未確認: Cursor・Cline・Antigravity のスキル・サブエージェント・フック（この端末のログに該当する記録が無い。Cline はセッションが 0 件）、Codex の revert の rollout。
 
 ## 作業単位
 
-- [ ] Claude Code の調査と、`claude-logs-investigate/log-format.md` の更新（`skills/` でコミット）
-- [ ] Codex・Copilot・Kilo の調査と、各 `*-logs` スキルの更新（`skills/` でコミット）。`codex-logs` の「実データで確かめていない」も、確かめた範囲に合わせて直す
-- [ ] Cursor・Cline・Antigravity の調査。新しく分かったことがあれば各 `*-logs` スキルを更新する（`skills/` でコミット）
-- [ ] 調査結果をこのファイルに書き、Step 2〜4 に反映する
+- [x] Claude Code の調査と、`claude-logs-investigate/log-format.md` の更新（`skills/` でコミット）
+- [x] Codex・Copilot・Kilo の調査と、各 `*-logs` スキルの更新（`skills/` でコミット）。`codex-logs` の「実データで確かめていない」も、確かめた範囲に合わせて直す
+- [x] Cursor・Cline・Antigravity の調査。新しく分かったことがあれば各 `*-logs` スキルを更新する（`skills/` でコミット）
+- [x] 調査結果をこのファイルに書き、Step 2〜4 に反映する
 
 ## 進め方
 

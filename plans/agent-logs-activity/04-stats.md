@@ -19,7 +19,7 @@ type: Plan Step
 ## 読むべきファイル
 
 - 最優先: `LOGS/agent_logs/stats.py`（`Bucket`・`aggregate`・`totals`）、`cli.py` の `cmd_stats`
-- 成否の記録: Claude Code は `tool_result` の `is_error`、Copilot は `tool.execution_complete` の `success`、Kilo は `state.status`。Codex は Step 1 の結果
+- 成否の記録: Claude Code は `tool_result` の `is_error`、Copilot は `tool.execution_complete` の `success`、Kilo は `state.status`。Codex は出力の文字列（`exec_command` の `Process exited with code`、`exec` の `Script failed`）で、`exec` は中のコマンドの失敗を含まない。分からないものは `None`
 - `stats` の JSON を読んでいる所が無いかの確認: `rg -n "agent-logs.*stats"` をアンブレラで実行する
 
 ## 触るファイル
@@ -34,10 +34,15 @@ type: Plan Step
 - 今ある `stats` の列と JSON のキーは変えず、足すだけにする。
 - 成否は `Event` に `None` 可の項目として持たせ、`to_dict` では出さない。`export` の行を変えないため。`show --json` にも出さない。
 - **MCP** はツール名 `mcp__<server>__<tool>` から取り出す。別の `kind` は作らない。この形でないツールは「対応していない」と示す。
-- **未使用スキル**は、候補の一覧が記録に残る Claude Code だけで出す。期間内に候補へ出たものだけが対象で、入れてあるファイルは調べない。候補は、アダプタの新しいメソッド（候補の名前と時刻を返す。既定は「対応していない」）から取る。`Skill` を通らない利用は見えないので、見出しは「利用の記録が無い」とする。同じスキルが `plugin:name` と `name` の両方で出るときの扱いは、Step 1 のスラッシュコマンドの結果に合わせて決める。
+- **未使用スキル**は、候補の一覧が記録に残る Claude Code だけで出す。期間内に候補へ出たものだけが対象で、入れてあるファイルは調べない。候補は、アダプタの新しいメソッド（候補の名前と時刻を返す。既定は「対応していない」）から取る。`Skill` を通らない利用は見えないので、見出しは「利用の記録が無い」とする。候補の名前と記録の名前は同じ形なので、`plugin:name` と `name` は別のスキルとして扱い、まとめない（同じセッションに両方が並ぶことがあり、同じものとは限らない）。`disable-model-invocation` のスキルは候補に出ないので、対象にならないことを説明に書く。
 - **サブエージェントのトークン**は子セッションの合計を使い、**子ごとに 1 回だけ足す**（同じ子を再開した呼び出しで重複させない。ツール呼び出し数と時間も同じ。テストに入れる）。子セッションの無い Copilot は、合計の列に `tokens_total` を入れ、内訳は `null` にする。`--since` の範囲外に子の一部があっても、子の全体を数える。子が見つからない分は `null` のままにし、何件分の合計かを出す。孫の分は子に足さず、それぞれの行に入れる。
-- **スキルごとのトークン**は、`attributionSkill` の意味が Step 1 で確かめられたときだけ列を足す。確かめられなければ出さず、報告事項に書く。
-- フックの「止めた割合」は、静かに成功した実行も記録されると分かったときだけ出す。
+- **スキルごとのトークンは出さない。** `attributionSkill` はスキルの後の同じターン全体に付き、スキル自体の費用ではない。列にすると、長い作業の始めに使うスキルほど高く見える。
+- フックの「止めた割合」は出さない。Claude Code では、静かに成功した実行が（`Stop` 以外）記録されないため。時間も、記録された実行だけの値だと説明に書く。
+- 人が拒否した呼び出し（Claude Code の `toolDenialKind`、Copilot の `error.code: denied`）も失敗の記録になる。ツールの失敗に含めず、成否は `None` にする。
+
+## 実行中に判明した変更
+
+- Step 1 の結果で、スキルごとのトークンと止めた割合を出さないこと、拒否を失敗に含めないことを決めた。
 
 ## ルール更新ポイント
 
