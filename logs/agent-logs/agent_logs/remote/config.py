@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 import tomllib
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ from agent_logs.paths import home
 from agent_logs.remote.stores import TYPE_NAMES, Store, store_type
 
 NAME_RULE = "use up to 40 of a-z 0-9 - (not first)"
+ENV = "env:"
 
 
 class ConfigError(Exception):
@@ -90,10 +92,27 @@ def pick(config: Config, name: str | None) -> str:
 
 def open_store(config: Config, name: str) -> Store:
     table = config.remotes[name]
+    cls = store_type(table["type"])
+    values = dict(table)
+    for setting in cls.settings:
+        if setting.secret and values[setting.name].startswith(ENV):
+            values[setting.name] = _from_env(
+                values[setting.name], f"[remotes.{name}]", setting.name
+            )
     try:
-        return store_type(table["type"])(table)
+        return cls(values)
     except ValueError as exc:
         raise ConfigError(f"[remotes.{name}]: {exc}") from None
+
+
+def _from_env(value: str, where: str, key: str) -> str:
+    name = value.removeprefix(ENV)
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):  # not quoted: it may be the secret
+        raise ConfigError(f"{where}: {key}: write {ENV}NAME with the name of a variable")
+    found = os.environ.get(name, "").strip()
+    if not found:
+        raise ConfigError(f"{where}: {key}: the environment variable {name} is not set")
+    return found
 
 
 def save(config: Config) -> Path:

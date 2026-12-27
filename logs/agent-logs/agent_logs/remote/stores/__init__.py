@@ -24,7 +24,8 @@ class Stored:
 
 @dataclass(frozen=True)
 class Setting:
-    """One value of ``[remotes.<name>]``, asked for by ``init``."""
+    """One value of ``[remotes.<name>]``, asked for by ``init``. A secret one can also be
+    ``env:NAME`` in the settings; the store gets the value of that variable."""
 
     name: str
     prompt: str
@@ -36,13 +37,15 @@ class Store(Protocol):
 
     def __init__(self, values: Mapping[str, str]) -> None:
         """Raise ``ValueError`` for an unusable value, without quoting a secret one. Does not
-        connect."""
+        connect. Import an SDK here, not at the top of the module: the settings are checked
+        without it."""
 
     def target(self) -> str:
         """What the settings point at, without secrets. ``push`` starts over when it changes."""
 
     def create(self) -> None:
-        """Called by ``init`` only: make what the user would expect to be made."""
+        """Called by ``init`` only: make what the user would expect to be made, and fail when
+        the store does not answer."""
 
     def put(self, key: str, path: Path) -> None:
         """Never leaves a partial object under ``key``."""
@@ -58,7 +61,10 @@ class Store(Protocol):
 
 
 # type -> "module:Class"
-_TYPES = {"dir": "agent_logs.remote.stores.directory:DirectoryStore"}
+_TYPES = {
+    "dir": "agent_logs.remote.stores.directory:DirectoryStore",
+    "azure-blob": "agent_logs.remote.stores.azure_blob:AzureBlobStore",
+}
 TYPE_NAMES = tuple(_TYPES)
 
 

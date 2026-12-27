@@ -127,21 +127,22 @@ def answer(home, monkeypatch, capsys):
 
 
 def test_init_saves_and_keeps_other_remotes(answer, tmp_path):
-    answer("mac-1", "", str(tmp_path / "one"))
+    answer("mac-1", "", "dir", str(tmp_path / "one"))
     assert (tmp_path / "one").is_dir()
-    answer("", "second", str(tmp_path / "two"))
+    answer("", "second", "dir", str(tmp_path / "two"))
     found = config.load()
     assert found.device == "mac-1" and set(found.remotes) == {"main", "second"}
-    answer("", "", "")  # empty answers keep everything
+    answer("", "", "", "")  # empty answers keep everything
     assert config.load() == found
     assert state.load("main", "mac-1", f"dir:{tmp_path / 'one'}")["tools"] == {}
 
 
 def test_init_saves_nothing_when_an_answer_is_bad(answer, tmp_path):
     answer("My Mac", code=1)
-    answer("mac-1", "main", "relative", code=1)
+    answer("mac-1", "main", "", code=1)  # a new store has no default type
+    answer("mac-1", "main", "dir", "relative", code=1)
     (tmp_path / "file").write_text("x")
-    answer("mac-1", "main", str(tmp_path / "file"), code=1)
+    answer("mac-1", "main", "dir", str(tmp_path / "file"), code=1)
     assert not config.config_path().exists()
 
 
@@ -149,11 +150,11 @@ def test_init_asks_when_the_name_is_taken(answer, tmp_path):
     taken = tmp_path / "store/v2/mac-1/claude/s1/x"
     taken.parent.mkdir(parents=True)
     taken.write_text("x")
-    said = answer("mac-1", "main", str(tmp_path / "store"), "n", code=1)
+    said = answer("mac-1", "main", "dir", str(tmp_path / "store"), "n", code=1)
     assert "another machine" in said and not config.config_path().exists()
-    answer("mac-1", "main", str(tmp_path / "store"), "y")
-    answer("", "", "")  # known now
-    answer("mac", "", "")  # the beginning of another name is not taken
+    answer("mac-1", "main", "dir", str(tmp_path / "store"), "y")
+    answer("", "", "", "")  # known now
+    answer("mac", "", "", "")  # the beginning of another name is not taken
 
 
 def test_init_needs_a_terminal(home, capsys, monkeypatch):

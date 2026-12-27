@@ -4,13 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-logs"
-version = "0.1.22"
+version = "0.1.23"
 description = "Search, stats and upload to your own store for local AI coding agent logs (Claude Code, Cursor, Cline, Kilo Code, Antigravity, Codex, GitHub Copilot)"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+azure = ["azure-storage-blob>=12.19.0,<13"]
+
 [dependency-groups]
-dev = ["pytest>=9.1.1"]
+# The SDK is here too, so that the tests of the "azure-blob" store run in CI.
+dev = ["pytest>=9.1.1", "azure-storage-blob>=12.19.0,<13"]
 
 [project.scripts]
 agent-logs = "agent_logs.cli:main"

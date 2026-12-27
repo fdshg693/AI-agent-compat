@@ -14,6 +14,8 @@ __pycache__/
 .pytest_cache/
 node_modules/
 *.egg-info/
+# made next to the source by a non-editable install
+/logs/agent-logs/build/
 .DS_Store
 
 # local notes / scratch / logs

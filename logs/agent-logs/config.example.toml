@@ -11,3 +11,10 @@ device = "my-mac"
 [remotes.main]
 type = "dir"
 path = "/Volumes/backup/agent-logs"
+
+# "azure-blob" is a container of Azure Blob Storage that exists. It needs the extra: agent-logs[azure].
+# connection_string: with an account key or a SAS, written here or as "env:NAME" of a variable.
+# [remotes.cloud]
+# type = "azure-blob"
+# connection_string = "env:AGENT_LOGS_AZURE"
+# container = "agent-logs"

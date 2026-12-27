@@ -19,7 +19,7 @@ Python パッケージ `agent-logs`（本体は依存なし、Python 3.11+）、
 | `agent_logs/activity.py`          | スキル・サブエージェント・フックの利用（`Activity`）の横断と、写しの除去。フックのコマンドからスクリプト名だけを取り出す `script_name`、`SKILL.md` の読み取りを見分ける `skills_read_by` |
 | `agent_logs/bundle.py`            | 保管の形式（キー・`envelope`・ハッシュ）。通信しない                                                                                                                                     |
 | `agent_logs/remote/`              | 保管先との送受信。設定 `config.py`、端末の情報 `device.py`、状態とロック `state.py`、`init.py`、`push.py`                                                                                |
-| `agent_logs/remote/stores/`       | 保管先の契約（`Store`）と種類の表（`__init__.py`）、種類ごとの実装                                                                                                                       |
+| `agent_logs/remote/stores/`       | 保管先の契約（`Store`）と種類の表（`__init__.py`）、種類ごとの実装（`directory.py`・`azure_blob.py`）                                                                                    |
 | `agent_logs/cli.py`               | サブコマンドと出力                                                                                                                                                                       |
 | `tests/fixtures/<tool>/`          | 架空のログ。`home/` が `~`、`appdata/` が `%APPDATA%` に当たる。SQLite は `<name>.db.sql` で置く                                                                                         |
 
@@ -70,6 +70,15 @@ Python パッケージ `agent-logs`（本体は依存なし、Python 3.11+）、
 4. `tests/test_<tool>.py` を書き、`just --justfile agent-compat/logs/agent-logs/justfile test`。
 5. 実機で `agent-logs sources --tool <tool>`・`sessions`・`stats`・`activity` を流し、件数・警告・所要時間を確かめる（本文を記録・共有しない）。
 6. README の「対象の場所と上書き」を更新する。
+
+### 保管先の種類を足す手順
+
+1. `agent_logs/remote/stores/<種類>.py` に `Store` を満たすクラスを書き、`stores/__init__.py` の `_TYPES` に足す。契約（一覧を途中で切らない、途中までのオブジェクトを残さない、など）はそこの docstring。
+2. 要る値を `settings` に宣言する。秘密の値は `secret=True` にする。`init` が隠して聞き、設定では `env:<変数名>` でも書けるようになる。
+3. SDK は `pyproject.toml` の extra と `dev` に足し、使う関数の中で読み込む。無ければ、入れ方を 1 行で示す `ValueError` にする。
+4. SDK の例外の文を出さない（URL に署名が入る）。`StoreError` には、キー・例外の型・状態コードだけを入れる。
+5. テストは、本物の SDK を手元の模擬サーバーにつなぐ（`tests/test_azure_store.py`）。偽の秘密をエラーの応答にも入れ、どの操作の失敗でも出ないことを確かめる。
+6. `config.example.toml` と README の「保管先の種類」に足す。
 
 ### コマンド
 
