@@ -59,7 +59,7 @@ Copilot・Codex・Kilo で `iter_activities` を実装する。Cursor・Cline・
 
 - [x] Copilot
 - [x] Codex
-- [ ] Kilo
+- [x] Kilo
 - [ ] Cursor・Cline・Antigravity（記録の無い種類は「対応していない」の表示）
 
 ## 進め方

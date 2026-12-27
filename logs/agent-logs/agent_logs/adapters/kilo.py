@@ -20,6 +20,10 @@ Spec: skills/plugins/ai-tools-knowledge/skills/kilo-logs/SKILL.md
   model step). ``tool_call_count`` counts ``tool`` parts.
 - A ``tool`` part holds call and result: it yields a ``tool_call`` and, when output or an
   error is present, a ``tool_result``.
+- Activities: ``skill`` and ``task`` tool parts. Resuming a child adds a ``task`` with the same
+  ``child_id``; each call is kept. A background ``task`` completes before its child does, so
+  it has no duration. Interrupted and refused calls are not failures (status ``None``).
+  Plugin (hook) runs are not recorded.
 - Sessions with ``parent_id`` (subagent / ``task`` tool) get ``source="subagent"``.
 - Project is ``project.worktree`` (``directory`` when the project is ``global``/``/``);
   ``cwd`` is ``session.directory``.
@@ -38,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_logs.adapters.base import Adapter
-from agent_logs.model import Event, Filters, Session, SourceInfo
+from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import appdata, home, is_link_like, list_dir, mtime, normalize_path
 from agent_logs.readers import dumps_compact, open_sqlite, text_of
 from agent_logs.timeutil import parse_ts
@@ -61,12 +65,15 @@ _SESSION_COLS = (
     "time_created",
     "time_updated",
 )
+# Errors that mean "stopped by the user or a rule", not "failed".
+_REFUSED = ("The user ", "Tool execution aborted")
 _VALID_TOOL = "json_valid(data) AND json_extract(data, '$.type') = 'tool'"
 
 
 class KiloAdapter(Adapter):
     name = "kilo"
     env_var = "AGENT_LOGS_KILO_DIR"
+    activity_kinds = ("skill", "subagent")
 
     def root(self) -> Path:
         env = os.environ.get(self.env_var)
@@ -418,6 +425,63 @@ class KiloAdapter(Adapter):
             yield Event(ts=ts, role="system", kind="summary", text=text_of(d.get("text")), **base)
         else:
             yield Event(ts=ts, role=r, kind="raw", **base)
+
+    # ------------------------------------------------------------ activities
+
+    def iter_activities(self, session: Session) -> Iterator[Activity]:
+        db, sid = (
+            session.ref
+            if isinstance(session.ref, tuple)
+            else (Path(session.path or self.db_path()), session.id)
+        )
+        try:
+            with open_sqlite(db, mode="ro") as conn:
+                if "part" not in _tables(conn):
+                    return
+                rows = conn.execute(
+                    "SELECT time_created, data FROM part WHERE session_id = ? "
+                    f"AND {_VALID_TOOL} AND json_extract(data, '$.tool') IN ('skill', 'task') "
+                    "ORDER BY id",
+                    (sid,),
+                ).fetchall()
+        except (sqlite3.Error, OSError) as exc:
+            self.warn(f"{sid}: {exc}")
+            return
+        for r in rows:
+            yield self._activity(sid, r["time_created"], json.loads(r["data"]))
+
+    def _activity(self, sid: str, created: Any, d: dict[str, Any]) -> Activity:
+        state = _dict(d.get("state"))
+        inp, meta, tm = (_dict(state.get(k)) for k in ("input", "metadata", "time"))
+        skill = d["tool"] == "skill"
+        start, end = _int(tm.get("start")), _int(tm.get("end"))
+        status = {"completed": "ok", "error": "error"}.get(state.get("status"))
+        if meta.get("interrupted") or str(state.get("error") or "").startswith(_REFUSED):
+            status = None
+        background = bool(inp.get("background") or meta.get("background") or meta.get("jobId"))
+        if background and status == "ok":
+            status = None  # it only says that the child was launched
+        cid = d.get("callID")
+        return Activity(
+            session_id=sid,
+            tool=self.name,
+            kind="skill" if skill else "subagent",
+            ts=parse_ts(start) or parse_ts(created),
+            name=inp.get("name" if skill else "subagent_type") or None,
+            trigger="model",
+            status=status,
+            duration_ms=end - start
+            if start is not None and end is not None and not background
+            else None,
+            call_id=cid,
+            child_id=None if skill else meta.get("sessionId") or None,
+            # Some models number their calls per session, so the id alone is not unique.
+            key=(cid, start) if cid and start is not None else None,
+        )
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
 
 
 def _tables(conn: sqlite3.Connection) -> set[str]:
