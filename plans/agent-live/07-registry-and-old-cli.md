@@ -8,7 +8,7 @@ type: Plan Step
 
 ## やること
 
-フック `agent_sessions` の台帳を情報源に足し、Cursor・Antigravity を出せるようにする。Cline は、セッションの JSON の `pid` と `ended_at` で開いているかを見る（実機では未確認）。3 ツールとも状態は `unknown` にする。そのうえで `agent-sessions` コマンドを消し、一覧の CLI を `agent-live` 1 つにする。
+フック `agent_sessions` の台帳を情報源に足し、Cursor・Antigravity を出せるようにする。Cline は、セッションの JSON の `pid` と `ended_at` で開いているかを見る（実機では未確認）。3 ツールとも状態は `unknown` にして既定の一覧に出し、停止と送信は「未確認のため対応しない」とする。そのうえで `agent-sessions` コマンドを消し、一覧の CLI を `agent-live` 1 つにする。
 
 ## 読むべきファイル・実行推奨Grep
 

@@ -5,7 +5,7 @@ steps: # 上から実行順
   01-research-discovery: done
   02-research-control-claude: done
   03-research-control-others: done
-  04-design: todo
+  04-design: done
   05-core-and-claude: todo
   06-codex-copilot-kilo: todo
   07-registry-and-old-cli: todo
@@ -34,7 +34,7 @@ steps: # 上から実行順
 
 1. `agent-live` が、この Mac で開いている Claude Code・Codex・Copilot・Kilo のセッションを出し（待機中は `--all` で）、閉じたものを出さない。Kilo は動作中のセッションだけを出す（待機中は、閉じたものと見分けられないため）
 2. 端末全体・リポジトリ・ツール・状態・サブエージェントの有無で絞れる
-3. Claude Code と、Step 4 で「できる」とした組み合わせで、停止と送信が実機で動く
+3. Claude Code と、Step 4 の[対応表](04-design.md#対応表)で「できる」とした組み合わせで、停止と送信が実機で動く
 4. 停止・送信が、選んでいないセッションに影響しない（テストで検査する）
 5. 今の `agent-sessions` コマンドの機能を引き継ぎ、一覧の CLI が 1 つだけになっている
 
@@ -96,7 +96,12 @@ Step 1 の結果を受けて、同じ日に次の回答を得た。
 
 - 完了条件 1 は、Kilo だけ「動作中のみ」に緩める
 
-ツールごとの対応範囲など、調査の結果が要るものは Step 4 で確認する。
+Step 4 で、同じ日に次の回答を得た。対応表・コマンド・終了コードの正本は [04-design.md「調査結果」](04-design.md#調査結果)。
+
+- Claude Code の受信ソケット（形式は文書に無い）を、動いたままの送信に使う
+- VS Code のタブの Claude Code には `--restart` を許さず、止めてタブから送るよう案内する
+- Codex の常駐サーバーと Kilo は、停止も送信も作らない。一覧にだけ出す
+- 残りは既定の案どおり
 
 ## 変更/新規ファイル一覧
 

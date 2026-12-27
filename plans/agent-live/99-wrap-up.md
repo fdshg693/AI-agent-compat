@@ -18,5 +18,6 @@ type: Plan Step
 - [ ] `codex queue` は、`exec` や閉じたスレッドにも成功と表示し、文が失われることがある。`codex-logs` か `codex-cli-use` に書く候補（Step 3）
 - [ ] Copilot CLI は `/fork` で 1 プロセスが複数のセッションを持つ。`copilot-logs` に書く候補（Step 3）
 - [ ] 実験の跡: `~/.codex/config.toml` にスクラッチの信頼設定が 1 件増え、`queue_1.sqlite` に使い捨てのスレッド宛ての文が 1 件残っている（Step 3）
+- [ ] Codex の常駐サーバーと Kilo の停止・送信は、ユーザーの判断で作らない。できる方法は Step 3 で確かめてある（Step 4）
 
 ## 完了記録
