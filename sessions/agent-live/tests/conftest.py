@@ -93,6 +93,17 @@ def claude_home(tmp_path, monkeypatch) -> ClaudeHome:
     return fake
 
 
+@pytest.fixture(autouse=True)
+def _nothing_real_is_stopped(monkeypatch):
+    """Tests that stop their own child process put the real function back."""
+
+    def refuse(*arguments):
+        raise AssertionError(f"nothing may be stopped here: {arguments}")
+
+    monkeypatch.setattr(process, "ask_to_end", refuse)
+    monkeypatch.setattr(claude, "run_stop_command", refuse)
+
+
 class Machine:
     """Made-up processes and locks, shared by the fixtures of every tool."""
 

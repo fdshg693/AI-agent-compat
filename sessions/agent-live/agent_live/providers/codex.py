@@ -8,6 +8,11 @@ State: the last ``task_started`` / ``task_complete`` / ``turn_aborted`` of the r
 file is searched from its end for these records only, the conversation is not parsed.
 Approval prompts leave no record, so a thread waiting for one looks busy.
 
+Stopping: a signal, only for ``codex`` in a terminal and ``codex exec`` with no other thread
+in the process. In a terminal Codex ends at once and leaves its running commands behind.
+While the app server daemon runs, most terminals only show a thread that lives in the daemon:
+its lock, and so its origin here, is the server's.
+
 Not opened: ``auth.json``, and the app server's socket.
 """
 
@@ -22,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_live import process
-from agent_live.model import Session
+from agent_live.model import Action, Session
 from agent_live.providers import registry
 from agent_live.providers.base import (
     Provider,
@@ -31,6 +36,8 @@ from agent_live.providers.base import (
     home,
     modified,
     query,
+    shell_command,
+    signal_action,
     text,
     tool_root,
 )
@@ -45,6 +52,11 @@ _VALUE_OPTIONS = frozenset(
 )
 _SUBCOMMANDS = {"exec": "print", "e": "print", "review": "print", "app-server": "server"}
 _SHARING_ORIGINS = ("server", "vscode")
+_NOT_STOPPABLE = {
+    "vscode": "the extension cannot be told from outside; use the stop button in its panel",
+    "server": "it runs in the Codex app server, which is not supported; "
+    "interrupt it in the terminal or app that shows it",
+}
 
 
 class CodexProvider(Provider):
@@ -103,6 +115,12 @@ class CodexProvider(Provider):
                 )
             )
         return found
+
+    def stop_action(self, session: Session) -> Action:
+        return signal_action(session, ("terminal", "print"), _NOT_STOPPABLE)
+
+    def after_stop(self, session: Session) -> list[str]:
+        return [f"continue: {shell_command(session.cwd, 'codex', 'resume', session.id)}"]
 
     def _threads(self, ids: list[str]) -> dict[str, dict[str, Any]]:
         native = os.environ.get("CODEX_SQLITE_HOME")

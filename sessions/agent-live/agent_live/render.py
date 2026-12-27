@@ -29,6 +29,11 @@ _COLUMNS = (
     "ACTIONS",
 )
 _NAME_WIDTH = 40
+_UNFINISHED = {
+    "busy": "it is working: the unfinished response will be lost",
+    "waiting": "it waits for an answer: the unfinished response will be lost",
+    "unknown": "it may be working: an unfinished response would be lost",
+}
 _CLEAR_HOME = "\x1b[H\x1b[J"
 _CURSOR_HIDE = "\x1b[?25l"
 _CURSOR_SHOW = "\x1b[?25h"
@@ -69,6 +74,24 @@ def to_json(value: dict, *, compact: bool = False) -> str:
     return json.dumps(value, ensure_ascii=False, indent=2)
 
 
+def stop_text(session: Session, subagents: int) -> str:
+    """What is about to be stopped, for the user to check."""
+    fields = [
+        ("session", session.ref),
+        ("state", session.state),
+        ("name", session.name or "-"),
+        ("cwd", session.cwd or "-"),
+        ("origin", session.origin),
+        ("pid", str(session.pid or "-")),
+        ("last activity", _time(session.last_activity_at, seconds=True)),
+    ]
+    if note := _UNFINISHED.get(session.state):
+        fields.append(("note", note))
+    if subagents:
+        fields.append(("note", f"{subagents} running subagent(s) will stop with it"))
+    return _fields(fields)
+
+
 def show_text(session: Session) -> str:
     shared = {True: "yes", False: "no", None: "unknown"}[session.pid_shared]
     fields = (
@@ -85,7 +108,11 @@ def show_text(session: Session) -> str:
         ("stop", _action(session.stop)),
         ("send", _action(session.send)),
     )
-    return "\n".join(f"{label + ':':<15}{_clean(value)}" for label, value in fields)
+    return _fields(fields)
+
+
+def _fields(fields: Sequence[tuple[str, str]]) -> str:
+    return "\n".join(f"{label + ':':<15}{clean(value)}" for label, value in fields)
 
 
 def _row(session: Session, short_id: str) -> tuple[str, ...]:
@@ -94,7 +121,7 @@ def _row(session: Session, short_id: str) -> tuple[str, ...]:
         session.state,
         session.tool,
         short_id,
-        _fit(_clean(session.name or "-"), _NAME_WIDTH),
+        _fit(clean(session.name or "-"), _NAME_WIDTH),
         os.path.basename(session.repo) if session.repo else "-",
         session.origin,
         _time(session.started_at),
@@ -114,7 +141,7 @@ def _time(value: datetime | None, *, seconds: bool = False) -> str:
 
 
 def _table(rows: Sequence[Sequence[str]]) -> list[str]:
-    cells = [[_clean(cell) for cell in row] for row in rows]
+    cells = [[clean(cell) for cell in row] for row in rows]
     widths = [max(_width(row[i]) for row in cells) for i in range(len(cells[0]))]
     return [
         "  ".join(c + " " * (w - _width(c)) for c, w in zip(row, widths, strict=True)).rstrip()
@@ -122,7 +149,7 @@ def _table(rows: Sequence[Sequence[str]]) -> list[str]:
     ]
 
 
-def _clean(text: str) -> str:
+def clean(text: str) -> str:
     """Names come from other programs: no line breaks or terminal escapes in our output."""
     return "".join(
         " " if ch in "\t\r\n" else ch
@@ -236,7 +263,7 @@ def watch(
             selection, snapshot = frame()
             if redraw:
                 body = list_text(selection, snapshot)
-                body += "".join(f"\nwarning: {_clean(w)}" for w in snapshot.warnings)
+                body += "".join(f"\nwarning: {clean(w)}" for w in snapshot.warnings)
                 text = _CLEAR_HOME + _fit_screen(body)
             else:
                 for message in snapshot.warnings:

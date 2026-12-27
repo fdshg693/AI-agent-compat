@@ -8,6 +8,9 @@ Running subagents: ``projects/<folder>/<sessionId>/subagents/agent-<id>.meta.jso
 ``finished`` is missing until the subagent ends, and stays missing when Claude Code is
 killed, so it only counts while the parent works and when it is younger than the process.
 
+Stopping: ``claude stop <job id>`` for background sessions, a signal to the process for the
+others. Every record belongs to one process, so no other session is affected.
+
 Not opened: ``sessions/*.key`` (credentials) and ``*.jsonl`` in ``projects/`` (conversations).
 """
 
@@ -24,8 +27,18 @@ from pathlib import Path
 from typing import Any
 
 from agent_live import process
-from agent_live.model import Session
-from agent_live.providers.base import Provider, from_epoch, from_ms, home, modified, text, tool_root
+from agent_live.model import AVAILABLE, Action, Session
+from agent_live.providers.base import (
+    Provider,
+    from_epoch,
+    from_ms,
+    home,
+    modified,
+    shell_command,
+    signal_action,
+    text,
+    tool_root,
+)
 
 _ORIGINS = {
     "cli": "terminal",
@@ -37,6 +50,7 @@ _ORIGINS = {
 _BACKGROUND_KINDS = ("bg", "background")  # in the files / in the command's output
 _AGENT_PREFIX, _AGENT_SUFFIX = "agent-", ".meta.json"
 _COMMAND_TIMEOUT_SECONDS = 10
+_JOB_ID_LENGTH = 8
 
 
 class ClaudeProvider(Provider):
@@ -45,6 +59,7 @@ class ClaudeProvider(Provider):
     def __init__(self) -> None:
         super().__init__()
         self.root = tool_root("claude", home() / ".claude", "CLAUDE_CONFIG_DIR")
+        self._jobs: dict[int, str] = {}  # PID -> id that `claude stop` takes
 
     def sessions(self) -> list[Session]:
         records, unreadable = self._read_files()
@@ -59,10 +74,38 @@ class ClaudeProvider(Provider):
             for record in records
             if record["pid"] in alive and _same_process(record, alive[record["pid"]])
         ]
+        self._jobs = {r["pid"]: job for r in records if (job := text(r.get("jobId")))}
         for parent in tuple(found):
             if parent.state in ("busy", "waiting"):
                 found.extend(self._subagents(parent, alive[parent.pid]))
         return found
+
+    def stop_action(self, session: Session) -> Action:
+        if session.origin == "background" and not session.parent_id:
+            return AVAILABLE
+        return signal_action(session, ("terminal", "vscode", "print", "sdk"))
+
+    def stops_by_signal(self, session: Session) -> bool:
+        return session.origin != "background"
+
+    def stop(self, session: Session) -> None:
+        if self.stops_by_signal(session):
+            super().stop(session)
+        else:
+            run_stop_command(self.root, self._job(session))
+
+    def after_stop(self, session: Session) -> list[str]:
+        if session.origin == "vscode":
+            return [
+                "Its tab now says that Claude Code stopped unexpectedly. That is expected: "
+                "send a message in the same tab to continue."
+            ]
+        if session.origin == "background":
+            return [f"continue: claude attach {self._job(session)}"]
+        return [f"continue: {shell_command(session.cwd, 'claude', '--resume', session.id)}"]
+
+    def _job(self, session: Session) -> str:
+        return self._jobs.get(session.pid or 0) or session.id[:_JOB_ID_LENGTH]
 
     def _subagents(self, parent: Session, started: float | None) -> Iterator[Session]:
         pattern = f"*/{glob.escape(parent.id)}/subagents/{_AGENT_PREFIX}*{_AGENT_SUFFIX}"
@@ -130,11 +173,25 @@ class ClaudeProvider(Provider):
 
 
 def run_agents_command(config_dir: Path) -> str:
+    return _run_claude(config_dir, "agents", "--json")
+
+
+def run_stop_command(config_dir: Path, job_id: str) -> None:
+    try:
+        _run_claude(config_dir, "stop", job_id)
+    except subprocess.CalledProcessError as exc:
+        said = (exc.stderr or exc.stdout or "").strip()
+        raise OSError(f"`claude stop {job_id}` failed: {said or exc.returncode}") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise OSError(f"`claude stop {job_id}` did not answer") from exc
+
+
+def _run_claude(config_dir: Path, *arguments: str) -> str:
     env = dict(os.environ)
     if config_dir != Path.home() / ".claude":
         env["CLAUDE_CONFIG_DIR"] = str(config_dir)
     return subprocess.run(
-        ["claude", "agents", "--json"],
+        ["claude", *arguments],
         capture_output=True,
         text=True,
         encoding="utf-8",

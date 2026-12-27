@@ -1,7 +1,8 @@
-"""``agent-live``: list the AI coding agent sessions open on this machine.
+"""``agent-live``: list, and stop, the AI coding agent sessions open on this machine.
 
 Exit codes: 0 done (an empty list too), 1 no such session, 2 bad arguments or an
-ambiguous id. 3 to 5 are reserved for stopping and messaging sessions.
+ambiguous id, 3 not done (impossible, declined or not confirmed), 4 tried but failed. 5 is
+reserved for messages whose arrival is uncertain.
 """
 
 from __future__ import annotations
@@ -12,8 +13,8 @@ import os
 import sys
 from collections.abc import Sequence
 
-from agent_live import __version__, render
-from agent_live.model import STATES
+from agent_live import __version__, control, render
+from agent_live.model import STATES, Session
 from agent_live.providers import TOOL_NAMES, load, registry
 from agent_live.query import AmbiguousError, Filters, Selection, Snapshot, collect, find, select
 from agent_live.repo import RepoFinder
@@ -21,6 +22,8 @@ from agent_live.repo import RepoFinder
 EXIT_OK = 0
 EXIT_NOT_FOUND = 1
 EXIT_USAGE = 2
+EXIT_REFUSED = 3
+EXIT_FAILED = 4
 
 _DEFAULT_INTERVAL_SECONDS = 3.0
 # Only meaningful for the list. Given together with a subcommand they are refused, not ignored.
@@ -63,7 +66,7 @@ def _interval(value: str) -> float:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="agent-live",
-        description="List the AI coding agent sessions that are open on this machine. "
+        description="List the AI coding agent sessions that are open on this machine, or stop one. "
         "Idle sessions are only counted unless --all or --state asks for them.",
     )
     parser.add_argument("--version", action="version", version=f"agent-live {__version__}")
@@ -105,6 +108,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("session", help="session id, unique id prefix, or <tool>:<id>")
     # SUPPRESS keeps `agent-live --json show ID` from being reset by the subparser's default
     p.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    p = sub.add_parser(
+        "stop",
+        help="end one session; its conversation is kept",
+        description="End the process of one open session. The conversation is kept and can be "
+        "continued later, but a response in progress is lost.",
+    )
+    p.add_argument("session", help="session id, unique id prefix, or <tool>:<id>")
+    p.add_argument(
+        "-y", "--yes", action="store_true", help="do not ask (needed when there is no terminal)"
+    )
     return parser
 
 
@@ -115,11 +128,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         with contextlib.suppress(AttributeError, ValueError):
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
     try:
-        if args.command == "show":
+        if args.command:
             for name, option in _LIST_OPTIONS.items():
                 if getattr(args, name) not in (None, False):
                     parser.error(f"{option} cannot be combined with {args.command}")
-            return _show(args)
+            if args.command == "show":
+                return _show(args)
+            if args.json:
+                parser.error("--json cannot be combined with stop")
+            return _stop(args)
         if args.interval is not None and not args.watch:
             parser.error("--interval needs --watch")
         if args.prune and args.watch:
@@ -177,20 +194,66 @@ def _list(args: argparse.Namespace, filters: Filters) -> int:
 
 def _show(args: argparse.Namespace) -> int:
     snapshot = collect(load())
+    session = _find(snapshot, args.session)
+    if isinstance(session, int):
+        return session
+    text = render.to_json(session.to_dict()) if args.json else render.show_text(session)
+    render.emit(sys.stdout, text + "\n")
+    return EXIT_OK
+
+
+def _stop(args: argparse.Namespace) -> int:
+    providers = load()
+    snapshot = collect(providers)
+    session = _find(snapshot, args.session)
+    if isinstance(session, int):
+        return session
+    try:
+        target = control.examine(session, snapshot, providers)
+        print(render.stop_text(session, target.subagents), file=sys.stderr)
+        if not args.yes and not _confirmed("Stop this session?"):
+            return EXIT_REFUSED
+        result = control.stop(target, load)
+    except control.RefusedError as exc:
+        print(f"error: {render.clean(f'{session.ref} was not stopped: {exc}')}", file=sys.stderr)
+        return EXIT_REFUSED
+    except control.FailedError as exc:
+        print(f"error: {render.clean(str(exc))}", file=sys.stderr)
+        return EXIT_FAILED
+    lines = [f"stopped {session.ref} in {result.seconds:.1f} s, the conversation is kept"]
+    lines += target.provider.after_stop(session)
+    if result.leftovers:
+        lines.append("still running, started by the session (end them yourself if unwanted):")
+        lines += [f"  pid {pid}  {child.program}" for pid, child in result.leftovers.items()]
+    render.emit(sys.stdout, "".join(f"{render.clean(line)}\n" for line in lines))
+    return EXIT_OK
+
+
+def _confirmed(question: str) -> bool:
+    if not sys.stdin.isatty():
+        print("error: not done: there is no terminal to ask on, use --yes", file=sys.stderr)
+        return False
+    print(f"{question} [y/N] ", end="", file=sys.stderr, flush=True)
+    if sys.stdin.readline().strip().lower() in ("y", "yes"):
+        return True
+    print("not done", file=sys.stderr)
+    return False
+
+
+def _find(snapshot: Snapshot, ref: str) -> Session | int:
+    """The session, or the exit code after saying why there is none."""
     _print_warnings(snapshot)
     try:
-        session = find(snapshot.sessions, args.session)
+        session = find(snapshot.sessions, ref)
     except AmbiguousError as exc:
         print(f"error: {exc}:", file=sys.stderr)
         for s in exc.candidates:
             print(f"  {s.ref}  {s.state}  pid {s.pid or '-'}", file=sys.stderr)
         return EXIT_USAGE
     if session is None:
-        print(f"error: no open session matches {args.session!r}", file=sys.stderr)
+        print(f"error: no open session matches {ref!r}", file=sys.stderr)
         return EXIT_NOT_FOUND
-    text = render.to_json(session.to_dict()) if args.json else render.show_text(session)
-    render.emit(sys.stdout, text + "\n")
-    return EXIT_OK
+    return session
 
 
 def _print_warnings(snapshot: Snapshot) -> None:

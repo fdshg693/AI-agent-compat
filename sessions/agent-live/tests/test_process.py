@@ -9,6 +9,8 @@ import pytest
 
 from agent_live import process
 
+ask_to_end = process.ask_to_end  # before the autouse fixture replaces it
+
 
 def test_probe_reports_own_child_and_not_a_finished_one():
     before = time.time()
@@ -47,6 +49,40 @@ def test_start_time_does_not_depend_on_the_language(monkeypatch):
 def test_command_lines():
     assert "pytest" in " ".join(process.command_lines([os.getpid(), 0])[os.getpid()])
     assert process.command_lines([]) == {}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="ps is not used on Windows")
+def test_table_and_family():
+    child = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+    try:
+        processes = process.table()
+        assert processes[child.pid].parent == os.getpid()
+        assert processes[child.pid].started == process.probe([child.pid])[child.pid]
+        assert child.pid in process.descendants(os.getpid(), processes)
+        assert os.getpid() in process.ancestors(child.pid, processes)
+        assert os.getpid() not in process.descendants(child.pid, processes)
+    finally:
+        child.communicate(b"\n")
+
+
+def test_family_survives_a_loop():
+    def child_of(parent):
+        return process.Process(parent, 0.0, "x")
+
+    processes = {1: child_of(2), 2: child_of(1), 3: child_of(2)}
+    assert process.ancestors(3, processes) == {1, 2}
+    assert process.descendants(1, processes) == {2, 3}
+
+
+def test_a_reused_pid_is_not_still_running(monkeypatch):
+    monkeypatch.setattr(process, "probe", lambda _pids: {1: 100.0, 2: 500.0, 3: None})
+    assert process.still_running({1: 101.0, 2: 100.0, 3: 100.0, 4: 100.0}) == {1, 3}
+
+
+def test_never_signals_a_process_group():
+    for pid in (1, 0, -1):
+        with pytest.raises((ValueError, OSError)):
+            ask_to_end(pid)
 
 
 def test_started_before():

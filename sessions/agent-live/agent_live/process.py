@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import contextlib
 import os
+import signal
 import struct
 import subprocess
 import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -25,12 +27,15 @@ _PS_TIMEOUT_SECONDS = 5
 _LSOF_TIMEOUT_SECONDS = 5
 _DARWIN_FLOCK = "qqihh"  # l_start, l_len, l_pid, l_type, l_whence
 START_TOLERANCE_SECONDS = 2  # ``ps`` prints whole seconds
+# Windows has no request to end: ``os.kill`` cuts the process off there.
+CAN_ASK_TO_END = sys.platform != "win32"
 
 
 def probe(pids: Iterable[int]) -> dict[int, float | None]:
     """The live processes among ``pids``, each with its start time in epoch seconds.
 
-    A dead PID is absent. ``None`` means alive with an unknown start time.
+    A dead PID is absent, also when its parent has not collected it yet (a zombie).
+    ``None`` means alive with an unknown start time.
     """
     wanted = {pid for pid in pids if pid > 0}
     if not wanted:
@@ -53,7 +58,7 @@ def _ps_start_times(pids: set[int]) -> dict[int, float | None] | None:
     canary = os.getpid()
     try:
         result = subprocess.run(
-            ["ps", "-o", "pid=,lstart=", "-p", ",".join(map(str, sorted(pids | {canary})))],
+            ["ps", "-o", "pid=,stat=,lstart=", "-p", ",".join(map(str, sorted(pids | {canary})))],
             capture_output=True,
             text=True,
             errors="replace",
@@ -66,8 +71,8 @@ def _ps_start_times(pids: set[int]) -> dict[int, float | None] | None:
         return None
     started: dict[int, float | None] = {}
     for line in result.stdout.splitlines():
-        head, _, tail = line.strip().partition(" ")
-        if head.isdigit():
+        head, stat, tail = [*line.split(None, 2), "", "", ""][:3]
+        if head.isdigit() and not stat.startswith("Z"):
             started[int(head)] = _parse_lstart(tail)
     if canary not in started:
         return None
@@ -161,6 +166,81 @@ def command_lines(pids: Iterable[int]) -> dict[int, list[str]]:
     return found
 
 
+# ---------------------------------------------------------------- family and ending
+
+
+@dataclass(frozen=True)
+class Process:
+    parent: int
+    started: float | None
+    program: str  # without the arguments: they can contain a prompt
+
+
+def table() -> dict[int, Process] | None:
+    """Every process of this machine. ``None`` when it cannot be read (always on Windows)."""
+    if sys.platform == "win32":
+        return None
+    try:
+        output = subprocess.run(
+            ["ps", "-A", "-o", "pid=,ppid=,stat=,lstart=,comm="],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=_PS_TIMEOUT_SECONDS,
+            check=False,
+            env={**os.environ, "LC_ALL": "C"},
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = {}
+    for line in output.splitlines():
+        fields = line.split(None, 8)  # lstart is five words
+        if len(fields) == 9 and not fields[2].startswith("Z"):
+            started = _parse_lstart(" ".join(fields[3:8]))
+            found[int(fields[0])] = Process(int(fields[1]), started, os.path.basename(fields[8]))
+    return found if os.getpid() in found else None
+
+
+def ancestors(pid: int, processes: Mapping[int, Process]) -> set[int]:
+    found: set[int] = set()
+    while pid in processes and (pid := processes[pid].parent) not in found:
+        found.add(pid)
+    return found
+
+
+def descendants(pid: int, processes: Mapping[int, Process]) -> set[int]:
+    children: dict[int, list[int]] = {}
+    for child, info in processes.items():
+        children.setdefault(info.parent, []).append(child)
+    found: set[int] = set()
+    waiting = [pid]
+    while waiting:
+        new = set(children.get(waiting.pop(), ())) - found - {pid}
+        found |= new
+        waiting.extend(new)
+    return found
+
+
+def still_running(started: Mapping[int, float | None]) -> set[int]:
+    """Which of these processes (PID and start time) have not ended. A reused PID has."""
+    return {
+        pid
+        for pid, now in probe(started).items()
+        if (then := started[pid]) is None
+        or now is None
+        or abs(now - then) <= START_TOLERANCE_SECONDS
+    }
+
+
+def ask_to_end(pid: int) -> None:
+    """Send ``SIGTERM``. Nothing in this package uses a stronger signal."""
+    if not CAN_ASK_TO_END:
+        raise OSError("this operating system can only cut a process off")
+    if pid <= 1:  # 0 and below address whole process groups
+        raise ValueError(f"not the PID of a session: {pid}")
+    os.kill(pid, signal.SIGTERM)
+
+
 # ---------------------------------------------------------------- file locks
 
 
@@ -234,6 +314,12 @@ def _darwin_is_locked(path: Path) -> bool:
 _holders_cache: tuple[frozenset[Path], dict[Path, int | None], dict[int, float | None]] | None = (
     None
 )
+
+
+def forget_holders() -> None:
+    """Make the next ``held_locks`` ask again who holds them."""
+    global _holders_cache
+    _holders_cache = None
 
 
 def _darwin_holders(held: list[Path]) -> dict[Path, int | None]:

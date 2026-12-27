@@ -7,7 +7,7 @@
 - [hooks/](hooks/README.md) — 複数ツール向けのフックとコンテキスト注入（[hooks/agent-tooling/](hooks/agent-tooling/README.md)）。フックの正本はここで、`.claude/hooks/` などはインストール先（[hook-distribution](../maintenance/docs/hook-distribution.md)）
 - [hooks/agent-hook-kit/](hooks/agent-hook-kit/README.md) — フックを型付きの Python で 1 回書いて複数のツールで動かすための開発キット（開発中）
 - [logs/](logs/README.md) — 各ツールがローカルに残すログを横断して一覧・検索・集計する CLI（[logs/agent-logs/](logs/agent-logs/README.md)、読み取り専用）。ログ形式の正本は知識スキル
-- [sessions/](sessions/README.md) — この端末でいま開いているセッションを一覧する CLI（[sessions/agent-live/](sessions/agent-live/README.md)、開発中）
+- [sessions/](sessions/README.md) — この端末でいま開いているセッションを一覧し、止める CLI（[sessions/agent-live/](sessions/agent-live/README.md)、開発中）
 - [_plugin/agent-compat-tools/](_plugin/agent-compat-tools/README.md) — 上のツールの使い方スキル（`agent-logs-cli`・`writing-agent-hooks`）をまとめた Claude Code プラグイン。マーケットプレイスに載る。ツール本体は同梱しない
 - [formats/](formats/) — ツール固有の書式でしか書けないファイルの最小サンプル（`formats/<tool>/` の `skill`・`plugin`・`rule`・`memory` 等）。各ツールの README が、対応する置き場所と根拠の知識スキルを示す
 - [docs/differences/](docs/differences/index.md) — Claude Code を基準にした、ツールごとの書き方の相違点

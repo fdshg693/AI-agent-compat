@@ -7,6 +7,8 @@ be alive and older than the lock. One process can hold several sessions, also in
 State: the order of the records in ``events.jsonl``. The kind of a record is read from the
 first bytes of its line; only permission, question and subagent records are parsed.
 
+Stopping: a signal, only for the CLI and only while its process holds one single lock.
+
 Not opened: ``session.db``, ``config.json`` and other files with settings or credentials.
 """
 
@@ -22,12 +24,14 @@ from pathlib import Path
 from typing import Any
 
 from agent_live import process
-from agent_live.model import Session
+from agent_live.model import Action, Session
 from agent_live.providers.base import (
     Provider,
     from_epoch,
     home,
     modified,
+    shell_command,
+    signal_action,
     text,
     tool_root,
 )
@@ -42,6 +46,10 @@ _LINE_END_BYTES = 600
 _WORKING = ("user.message", "assistant.turn_start", "tool.execution_start")
 _RESTING = ("session.usage_checkpoint", "session.shutdown", "abort")
 _QUESTION_TOOL = b'"ask_user"'
+_NOT_STOPPABLE = {
+    "vscode": "the extension cannot be told from outside; use the stop button in its chat",
+    "server": "not supported for a Copilot server; interrupt it in the client that uses it",
+}
 
 
 @dataclass
@@ -110,6 +118,12 @@ class CopilotProvider(Provider):
             if progress and state in ("busy", "waiting"):
                 found += [_subagent(session, *item) for item in progress.subagents.items()]
         return found
+
+    def stop_action(self, session: Session) -> Action:
+        return signal_action(session, ("terminal", "print"), _NOT_STOPPABLE)
+
+    def after_stop(self, session: Session) -> list[str]:
+        return [f"continue: {shell_command(session.cwd, 'copilot', f'--resume={session.id}')}"]
 
 
 def _read_events(path: Path) -> _Progress:

@@ -1,7 +1,7 @@
 """Provider contract: one tool's source of open sessions.
 
 ``sessions()`` returns the sessions that are open now, idle ones included, without
-filtering. A provider
+filtering. While listing, a provider
 
 - only reads: it never writes to, starts or stops anything of the tool,
 - never opens credential files and never reads conversation text; where state and
@@ -12,20 +12,25 @@ filtering. A provider
   count, but a subagent itself always shares,
 - sets ``parent_id`` on subagents, and leaves out those that are over,
 - reports what it cannot read with ``warn`` and carries on.
+
+``stop_action()`` says whether a session can be stopped, ``stop()`` asks it to end. Only
+``control.py`` calls ``stop()``, after checking the session again.
 """
 
 from __future__ import annotations
 
 import os
+import shlex
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from agent_live.model import Session
+from agent_live import process
+from agent_live.model import AVAILABLE, Action, Session
 
 
 class Provider:
@@ -43,6 +48,52 @@ class Provider:
     def idle_note(self) -> str | None:
         """Said when idle sessions are asked for and this tool cannot tell which are open."""
         return None
+
+    def stop_action(self, session: Session) -> Action:
+        return session.stop
+
+    def stops_by_signal(self, session: Session) -> bool:
+        """``False`` when ``stop()`` names the session to the tool instead of its process."""
+        return True
+
+    def stop(self, session: Session) -> None:
+        """Ask the session to end, without waiting for it. Raises ``OSError`` on failure."""
+        if session.pid is None:
+            raise OSError("its process is not known")
+        process.ask_to_end(session.pid)
+
+    def after_stop(self, session: Session) -> list[str]:
+        """How to carry on with the conversation of a stopped session."""
+        return []
+
+
+def signal_action(
+    session: Session, origins: Sequence[str], refusals: Mapping[str, str] | None = None
+) -> Action:
+    """Whether the process of a session may be asked to end.
+
+    ``origins`` can be stopped; ``refusals`` gives the reason for the ones known not to be.
+    Everything that is not certain is refused.
+    """
+    if session.parent_id:
+        return Action(False, f"a subagent ends with its parent, {session.tool}:{session.parent_id}")
+    if refusals and session.origin in refusals:
+        return Action(False, refusals[session.origin])
+    if session.origin not in origins:
+        return Action(False, "cannot tell how it was started; end it in the place where it runs")
+    if session.pid is None or session.pid_shared is None:
+        return Action(False, "cannot tell whether its process has other sessions too")
+    if session.pid_shared:
+        return Action(False, "its process has other sessions too; end it in its own window")
+    if not process.CAN_ASK_TO_END:
+        return Action(False, "a process can only be cut off on this operating system")
+    return AVAILABLE
+
+
+def shell_command(cwd: str | None, *arguments: str) -> str:
+    """A line to paste into a shell, run in the folder of the session."""
+    command = shlex.join(arguments)
+    return f"cd {shlex.quote(cwd)} && {command}" if cwd else command
 
 
 def home() -> Path:

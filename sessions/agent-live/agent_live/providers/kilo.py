@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_live import process
-from agent_live.model import Session
+from agent_live.model import Action, Session
 from agent_live.providers.base import (
     Provider,
     from_epoch,
@@ -98,6 +98,9 @@ class KiloProvider(Provider):
                 )
             )
         return found
+
+    def stop_action(self, session: Session) -> Action:
+        return Action(False, "not supported for Kilo; stop it in the window where it runs")
 
     def _rows(self, ids: list[str]) -> dict[str, dict[str, Any]]:
         marks = ",".join("?" * len(ids))
