@@ -50,7 +50,7 @@ type: Plan Step
 | ------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------- | -------------------------------------- | ---------------------------------- |
 | Claude Code         | `~/.claude/sessions/<pid>.json` があり、PID と開始時刻が合う         | `status: busy`                                               | `status: waiting`（理由は `waitingFor`）    | `status: idle`                         | しない                             |
 | Codex               | `thread-writer-locks/<id>.lock` がロックされている（有無では見ない） | rollout の最後が `task_started`                              | **見分けられず、動作中に見える**            | 最後が `task_complete`・`turn_aborted` | `exec` はしない。app-server はする |
-| Copilot CLI         | `inuse.<pid>.lock` があり、PID がロックより前に始まっている          | `events.jsonl` の依頼が終わっていない                        | `permission.requested` に対応する完了が無い | 最後が `session.usage_checkpoint`      | しない                             |
+| Copilot CLI         | `inuse.<pid>.lock` があり、PID がロックより前に始まっている          | `events.jsonl` の依頼が終わっていない                        | `permission.requested` に対応する完了が無い | 最後が `session.usage_checkpoint`      | **することがある**                 |
 | Kilo                | **動作中のときだけ分かる**                                           | 完了時刻の無い assistant メッセージがあり、Kilo が動いている | **見分けられず、動作中に見える**            | **閉じたものと見分けられない**         | する。どのプロセスかも分からない   |
 | Cursor・Antigravity | フックの台帳（未確認）                                               | `unknown`                                                    | `unknown`                                   | `unknown`                              | 不明                               |
 | Cline               | JSON の `pid` が生きていて `ended_at` が無い（未確認）               | `unknown`                                                    | `unknown`                                   | `unknown`                              | 不明                               |
@@ -59,7 +59,7 @@ type: Plan Step
 - 強制終了すると、4 ツールとも「動作中」の記録が残る。記録だけで判断せず、プロセスかロックの生存を必ず確かめる。
 - Claude Code はファイルを正にする。`claude agents --json` は死んだ記録を消すので、一覧では、ファイルを読めないときの代わりにだけ使う。
 - `--watch` は 2〜3 秒ごとに回せる見込み。遅いのは `lsof`（0.24 秒）だけ。
-- VS Code の画面が要る 2 点（Codex 拡張のスレッドがロックを持つか、Copilot の `copilot-runtime` がロックを作るか）は未確認。Step 3 で使い捨てのタブを開いてもらうときに一緒に確かめる。
+- Step 3 で訂正・確認した点: Copilot CLI は `/fork` で PID を共有する。Codex 拡張のスレッドと VS Code の Copilot もロックを持つ。詳細は [progress/03-other-control.md](progress/03-other-control.md)。
 
 ## 作業単位
 

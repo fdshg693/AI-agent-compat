@@ -15,5 +15,8 @@ type: Plan Step
 - [ ] 実験の跡が各ツールの履歴に残っている。Kilo の 1 件は `agent-compat` のセッションとして見える（Step 1）
 - [ ] Claude Code の受信ソケットに投稿する本文の形式は、公式文書に無い。版が上がると動かなくなる恐れがある（Step 2）
 - [ ] `claude --resume <id> -p` は、対話で開いているセッションにも警告なしに書き込む。`claude-logs-investigate` に書く候補（Step 2）
+- [ ] `codex queue` は、`exec` や閉じたスレッドにも成功と表示し、文が失われることがある。`codex-logs` か `codex-cli-use` に書く候補（Step 3）
+- [ ] Copilot CLI は `/fork` で 1 プロセスが複数のセッションを持つ。`copilot-logs` に書く候補（Step 3）
+- [ ] 実験の跡: `~/.codex/config.toml` にスクラッチの信頼設定が 1 件増え、`queue_1.sqlite` に使い捨てのスレッド宛ての文が 1 件残っている（Step 3）
 
 ## 完了記録
