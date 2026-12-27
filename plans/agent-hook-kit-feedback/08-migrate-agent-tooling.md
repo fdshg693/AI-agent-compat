@@ -68,10 +68,10 @@ type: Plan Step
 
 ## 中断メモ
 
-- **済んだこと**: 2 本の移行（`3ceacbc`・`0129c96`）、`hook.yaml` の見直し（`2890ae7`）、アンブレラ・`tools`・`skills`・`site` のフックの更新、Claude Code の実機確認
-- **残り**: 下の `[ ]` の項目。`agent-compat` のフックの更新、グローバルの更新、Codex の実機確認、アンブレラのポインタの更新
-- **次にやること**: `agent-compat` は、12-27 16:33 ごろに `.claude/hooks/` と `.claude/settings.json` が消えていて（manifest には残る）、`hooks update` が止まる。外したのか消えたのかを聞き、外したなら `hooks remove --force`、消えたなら `hooks update --force`
-- **再開条件**: ユーザーの返事（`agent-compat` のフックの扱い、グローバルの更新の了承、Codex の `/hooks` での信頼）。ポインタは、アンブレラでステージ中の別の作業（`text-urls-hook`）がコミットされてから
+- **済んだこと**: 2 本の移行（`3ceacbc`・`0129c96`）、`hook.yaml` の見直し（`2890ae7`）、アンブレラ・`tools`・`skills`・`site`・グローバルのフックの更新、Claude Code の実機確認。`agent-compat` のフックは、ユーザーが意図して外したと確認できたので、manifest の記録だけを消した
+- **残り**: Codex の実機確認（下の `[ ]` の 2 項目）
+- **次にやること**: 信頼の後、`codex exec` で `nested_agents_md` の 3 点を確かめる。入れたファイルに Codex の形の入力を直接流した確認では、3 点とも通った
+- **再開条件**: ユーザーが、アンブレラで Codex の `/hooks` を開いて信頼し直すこと。12-27 19:20 の信頼は、19:21 のグローバルの更新で登録が変わる前のもの。アンブレラの `protect_generated` は、`~/.codex/config.toml` に信頼の記録が無い
 
 ## 作業単位
 
@@ -79,7 +79,7 @@ type: Plan Step
 - [x] `nested_agents_md` を移し、`cache.py` を消す
 - [x] `hook.yaml` の見直し
 - [x] アンブレラ・`tools`・`skills`・`site` のフックを更新する
-- [ ] `agent-compat` のフックの扱いを決める。グローバルは、ユーザーの了承を得てから更新する
+- [x] `agent-compat` のフックの扱いを決める（外したまま）。グローバルを更新する
 - [x] Claude Code の実機での確認: 規則が 1 回だけ渡ること、圧縮の後にもう一度渡ること、フックのファイルを消してもツールが止まらないこと
 - [ ] Codex の実機で同じ 3 点を確認する
 - [ ] 前のプランから残った Codex の確認: アンブレラで `protect_generated` を信頼してもらい、`repo-hooks.yaml` などの編集が拒否されること。対話の画面で `notify` の完了通知が出ることと、`agent_mailbox` の受信箱が表示されること
