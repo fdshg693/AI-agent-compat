@@ -22,7 +22,7 @@ type: Plan Step
 ## 触るファイル
 
 - 新規: `LOGS/agent_logs/activity.py`、`LOGS/tests/test_activity.py`
-- 変更: `LOGS/agent_logs/model.py`・`adapters/base.py`・`adapters/claude.py`・`cli.py`、`LOGS/tests/test_claude.py`・`test_export.py`・`fixtures/claude/`、`LOGS/AGENTS.md`
+- 変更: `LOGS/agent_logs/model.py`・`adapters/base.py`・`adapters/claude.py`・`cli.py`・`readers.py`、`LOGS/tests/fixtures/claude-activity/`（新規）、`LOGS/AGENTS.md`
 
 ## 決定事項・注意点／落とし穴
 
@@ -49,6 +49,14 @@ type: Plan Step
 ## 実行中に判明した変更
 
 - Step 1 の結果で、フックの取り出し元（`PreToolUse` の拒否は `tool_result`、`Stop` は `stop_hook_summary`）、写しの除き方、`context: fork` のスキル、事前読み込みの扱いを決めた。
+- background のサブエージェントは、`tool_result` ではなく終了の通知（`<task-notification>`）に成否・トークン・時間が残る。最初の通知を使う（以降は再開した分）。
+- 人や権限ルールの拒否と `killed` は失敗ではないので、`status` を `null` にする（Step 4 の成否の決定と同じ）。
+- `stop_hook_summary` の `command` に表示用の文が入ることがある。結び付かない `attachment` があればその名前を使い、無ければ `null` にする。
+- どの呼び出しにも結び付かず Workflow でもない子は、`trigger` を `null` として 1 件作る。
+- 既存のテストが `fixtures/claude/` の件数を固定しているので、フィクスチャは `fixtures/claude-activity/` に分けた。`readers.py` に、必要な行だけをパースする `only_if_contains` を足した。
+- 秘密の値が `export` に出ないことのテストも `test_activity.py` に置いたので、`test_claude.py`・`test_export.py` は変えていない。
+
+実機での確認（2026-12-28）: `Skill`・`Agent` の件数は `stats --by tool-name` より少し少ない。差はすべて fork で写された呼び出しで、取りこぼしは無い。警告は 0 件、所要時間は `--since 7d` で約 5 秒、全件で約 13 秒。
 
 ## ルール更新ポイント
 
@@ -56,8 +64,8 @@ type: Plan Step
 
 ## 作業単位
 
-- [ ] `Activity`、`iter_activities` の既定の実装、対応の宣言と `sources` の表示、`activity` コマンド、Claude Code のスキルとサブエージェント（テスト・`AGENTS.md` を含む）
-- [ ] Claude Code のフック（秘密の値が出ないことのテストを含む）
+- [x] `Activity`、`iter_activities` の既定の実装、対応の宣言と `sources` の表示、`activity` コマンド、Claude Code のスキルとサブエージェント（テスト・`AGENTS.md` を含む）
+- [x] Claude Code のフック（秘密の値が出ないことのテストを含む）
 
 ## 進め方
 

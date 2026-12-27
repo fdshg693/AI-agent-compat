@@ -9,6 +9,10 @@ Each adapter reads one tool's local logs read-only and yields normalized objects
   must already be de-duplicated (prefer the tool's own cumulative values).
 - ``iter_events(session)``: ``Event`` objects in chronological order for a session
   returned by ``iter_sessions``. Tokens on events are counted once per model response.
+- ``iter_activities(session)``: ``Activity`` objects (any order), one per use of a skill,
+  subagent or hook. ``activity_kinds`` declares the kinds it can report; a kind left out
+  means "not supported", which is not the same as no uses. Set ``Activity.key`` to
+  something a forked copy shares with its original. Never keep hook output or input.
 
 Rules: never open credential files, never write, never follow links, keep going on
 per-file errors (``self.warn``) instead of raising.
@@ -20,7 +24,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
-from agent_logs.model import Event, Filters, Session, SourceInfo
+from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.timeutil import parse_ts
 
 
@@ -59,6 +63,7 @@ def tally_records(
 class Adapter:
     name: str = ""
     env_var: str = ""  # AGENT_LOGS_<TOOL>_DIR
+    activity_kinds: tuple[str, ...] = ()  # kinds iter_activities can report
 
     def __init__(self) -> None:
         self.warnings: list[str] = []
@@ -74,3 +79,6 @@ class Adapter:
 
     def iter_events(self, session: Session) -> Iterator[Event]:
         raise NotImplementedError
+
+    def iter_activities(self, session: Session) -> Iterator[Activity]:
+        return iter(())

@@ -1,8 +1,8 @@
 """``agent-logs``: read-only search, stats, and export over local AI coding agent logs.
 
-Subcommands: sources / sessions / show / search / stats / export. Human tables by
+Subcommands: sources / sessions / show / search / activity / stats / export. Human tables by
 default; ``--json`` emits NDJSON for list-like output (sources, sessions, show,
-search) and one JSON object for ``stats``. ``export`` is always NDJSON and does not
+search, activity) and one JSON object for ``stats``. ``export`` is always NDJSON and does not
 upload. Adapter problems go to stderr as warnings and never abort the other tools.
 ``export`` exits 2 when any warning was reported.
 """
@@ -17,10 +17,18 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 
 from agent_logs import __version__
+from agent_logs.activity import iter_activities, supporting, unsupported_note
 from agent_logs.adapters import TOOL_NAMES, load_many
 from agent_logs.adapters.base import Adapter
-from agent_logs.model import KINDS, ROLES, Filters
-from agent_logs.query import Matcher, find_session, iter_events, iter_sessions, search
+from agent_logs.model import ACTIVITY_KINDS, ACTIVITY_STATUSES, KINDS, ROLES, Filters
+from agent_logs.query import (
+    Matcher,
+    filter_sessions,
+    find_session,
+    iter_events,
+    iter_sessions,
+    search,
+)
 from agent_logs.stats import GROUP_KEYS, aggregate, totals
 from agent_logs.timeutil import parse_cli_time
 
@@ -33,6 +41,19 @@ def _tools_arg(value: str) -> list[str]:
             f"unknown tool(s): {', '.join(bad)} (choose from {', '.join(TOOL_NAMES)})"
         )
     return names
+
+
+def _choices_arg(allowed: Sequence[str]):
+    def parse(value: str) -> set[str]:
+        names = {v.strip() for v in value.split(",") if v.strip()}
+        bad = sorted(names - set(allowed))
+        if bad or not names:
+            raise argparse.ArgumentTypeError(
+                f"unknown value(s): {', '.join(bad)} (choose from {', '.join(allowed)})"
+            )
+        return names
+
+    return parse
 
 
 def _time_arg(value: str) -> datetime:
@@ -87,6 +108,26 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--kind", help=f"comma list of event kinds ({','.join(KINDS)})")
     p.add_argument("-n", "--limit", type=int, default=100, help="max hits (0 = all)")
     p.add_argument("--width", type=int, default=120, help="snippet width in characters")
+
+    p = sub.add_parser(
+        "activity",
+        help="list uses of skills, subagents and hooks (newest first)",
+        description="List uses of skills, subagents and hooks, one row per use (newest first). "
+        "Hooks are the runs a tool recorded, not every run: Claude Code writes nothing for a "
+        "hook that succeeds silently, except on Stop. Hook output and input are never shown.",
+    )
+    _common(p)
+    p.add_argument(
+        "--kind", type=_choices_arg(ACTIVITY_KINDS), help=f"comma list: {','.join(ACTIVITY_KINDS)}"
+    )
+    p.add_argument("--name", help="case-insensitive substring of the name")
+    p.add_argument(
+        "--status",
+        type=_choices_arg((*ACTIVITY_STATUSES, "unknown")),
+        help=f"comma list: {','.join(ACTIVITY_STATUSES)},unknown (unknown = not recorded)",
+    )
+    p.add_argument("--session", help="only this session: id, unique id prefix, or <tool>:<id>")
+    p.add_argument("-n", "--limit", type=int, default=50, help="max rows (0 = all, default 50)")
 
     p = sub.add_parser("stats", help="aggregate counts / tokens / cost")
     _common(p)
@@ -156,11 +197,12 @@ def cmd_sources(args, adapters: list[Adapter], _f: Filters) -> int:
             rows.extend(a.detect())
         except Exception as exc:  # noqa: BLE001
             a.warn(f"detect failed ({type(exc).__name__}: {exc})")
+    kinds = {a.name: list(a.activity_kinds) for a in adapters}
     if args.json:
-        _ndjson(r.to_dict() for r in rows)
+        _ndjson({**r.to_dict(), "activity_kinds": kinds[r.tool]} for r in rows)
         return 0
     _table(
-        ("TOOL", "SOURCE", "FOUND", "COUNT", "LAST MODIFIED", "PATH", "NOTE"),
+        ("TOOL", "SOURCE", "FOUND", "COUNT", "LAST MODIFIED", "ACTIVITY", "PATH", "NOTE"),
         (
             (
                 r.tool,
@@ -168,6 +210,7 @@ def cmd_sources(args, adapters: list[Adapter], _f: Filters) -> int:
                 "yes" if r.exists else "-",
                 "" if r.count is None else r.count,
                 _fmt_time(r.last_modified),
+                ",".join(kinds[r.tool]) or "-",
                 r.path,
                 r.note or "",
             )
@@ -290,6 +333,73 @@ def cmd_search(args, adapters, f: Filters) -> int:
     return 0 if n else 1
 
 
+def cmd_activity(args, adapters, f: Filters) -> int:
+    sessions = None
+    if args.session:
+        try:
+            found = find_session(adapters, args.session)
+        except LookupError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        if not found:
+            print(f"error: session not found: {args.session}", file=sys.stderr)
+            return 1
+        adapters = [found[0]]
+        sessions = filter_sessions(iter([found[1]]), f)
+    note = unsupported_note(adapters, args.kind)
+    if note:
+        print(f"note: {note}", file=sys.stderr)
+    readable = supporting(adapters, args.kind)
+    rows = []
+    for a in iter_activities(readable, f, sessions) if readable else ():
+        if args.kind and a.kind not in args.kind:
+            continue
+        if args.name and args.name.lower() not in (a.name or "").lower():
+            continue
+        if args.status and (a.status or "unknown") not in args.status:
+            continue
+        rows.append(a)
+    rows.sort(key=lambda a: a.ts or _EPOCH, reverse=True)
+    if args.limit and len(rows) > args.limit:
+        print(f"({len(rows)} found, showing --limit {args.limit})", file=sys.stderr)
+        rows = rows[: args.limit]
+    if args.json:
+        _ndjson(a.to_dict() for a in rows)
+        return 0
+    _table(
+        (
+            "TIME",
+            "TOOL",
+            "KIND",
+            "NAME",
+            "TRIGGER",
+            "STATUS",
+            "MS",
+            "TOKENS",
+            "EVIDENCE",
+            "SESSION",
+            "CHILD",
+        ),
+        (
+            (
+                _fmt_time(a.ts),
+                a.tool,
+                a.kind,
+                _trim(a.name or "", 50),
+                _trim(a.trigger or "", 40),
+                a.status or "",
+                _num(a.duration_ms),
+                _num(a.tokens_total),
+                a.evidence,
+                a.session_id,
+                a.child_id or "",
+            )
+            for a in rows
+        ),
+    )
+    return 0
+
+
 def cmd_stats(args, adapters, f: Filters) -> int:
     buckets = aggregate(adapters, f, args.by)
     total = totals(buckets)
@@ -356,6 +466,7 @@ _COMMANDS = {
     "sessions": cmd_sessions,
     "show": cmd_show,
     "search": cmd_search,
+    "activity": cmd_activity,
     "stats": cmd_stats,
     "export": cmd_export,
 }

@@ -1,0 +1,2 @@
+{"uuid":"whol-1","sessionId":"aaaaaaaa-0000-4000-8000-000000000001","timestamp":"2026-03-01T10:00:55.000Z","cwd":"/Users/alice/app","isSidechain":true,"agentId":"whole","type":"user","message":{"role":"user","content":"task"}}
+{"uuid":"whol-2","sessionId":"aaaaaaaa-0000-4000-8000-000000000001","timestamp":"2026-03-01T10:00:56.000Z","cwd":"/Users/alice/app","isSidechain":true,"agentId":"whole","type":"assistant","message":{"id":"msg_whole","model":"claude-haiku-5-5","role":"assistant","content":[{"type":"text","text":"done"}]},"attributionSkill":"whole-turn-skill"}

@@ -20,12 +20,18 @@ from urllib.parse import quote
 
 
 def iter_jsonl(
-    path: Path, *, skip_if_contains: Iterable[str] = (), max_line_bytes: int | None = None
+    path: Path,
+    *,
+    skip_if_contains: Iterable[str] = (),
+    only_if_contains: Iterable[str] = (),
+    max_line_bytes: int | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Yield JSON objects line by line. Broken lines (e.g. a half-written last line)
     and non-object lines are skipped. Lines containing any ``skip_if_contains``
-    substring are dropped before parsing (cheap filter for huge record types)."""
+    substring are dropped before parsing (cheap filter for huge record types), and so
+    are lines containing none of ``only_if_contains`` when that is given."""
     skips = tuple(skip_if_contains)
+    needles = tuple(only_if_contains)
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
             if not line.strip():
@@ -33,6 +39,8 @@ def iter_jsonl(
             if max_line_bytes is not None and len(line) > max_line_bytes:
                 continue
             if skips and any(s in line for s in skips):
+                continue
+            if needles and not any(s in line for s in needles):
                 continue
             try:
                 obj = json.loads(line)

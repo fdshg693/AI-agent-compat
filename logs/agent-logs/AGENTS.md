@@ -4,25 +4,31 @@ Python パッケージ `agent-logs`（依存なし、Python 3.11+）、コマン
 
 ### どこに何があるか
 
-| パス                              | 中身                                                                                                                        |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `agent_logs/model.py`             | 正規化スキーマ（`Session`・`Event`・`SourceInfo`・`Filters`）                                                               |
-| `agent_logs/adapters/base.py`     | アダプタの契約（`detect()`・`iter_sessions(filters)`・`iter_events(session)`）                                              |
-| `agent_logs/adapters/<tool>.py`   | ツールごとの読み取り。docstring に正本の知識スキルと、トークンの数え方などの判断を書く                                      |
-| `agent_logs/adapters/<tool>/`     | 保存形式が複数あるツールのパッケージ（例: `cline/`）。アダプタと docstring は `__init__.py`、読み取りは形式ごとのモジュール |
-| `agent_logs/adapters/__init__.py` | アダプタの登録簿                                                                                                            |
-| `agent_logs/paths.py`             | ルートの解決（`AGENT_LOGS_HOME` ほか）、パス正規化、Junction を辿らない走査                                                 |
-| `agent_logs/readers.py`           | JSONL のストリーム読み、JSON、読み取り専用の SQLite                                                                         |
-| `agent_logs/timeutil.py`          | 時刻の正規化（ISO・epoch・protobuf・Cursor の `<timestamp>` タグ）                                                          |
-| `agent_logs/query.py`・`stats.py` | フィルタ・検索・集計（アダプタを横断）                                                                                      |
-| `agent_logs/cli.py`               | サブコマンドと出力                                                                                                          |
-| `tests/fixtures/<tool>/`          | 架空のログ。`home/` が `~`、`appdata/` が `%APPDATA%` に当たる。SQLite は `<name>.db.sql` で置く                            |
+| パス                              | 中身                                                                                                                                   |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent_logs/model.py`             | 正規化スキーマ（`Session`・`Event`・`Activity`・`SourceInfo`・`Filters`）                                                              |
+| `agent_logs/adapters/base.py`     | アダプタの契約（`detect()`・`iter_sessions(filters)`・`iter_events(session)`・`iter_activities(session)`）                             |
+| `agent_logs/adapters/<tool>.py`   | ツールごとの読み取り。docstring に正本の知識スキルと、トークンの数え方などの判断を書く                                                 |
+| `agent_logs/adapters/<tool>/`     | 保存形式が複数あるツールのパッケージ（例: `cline/`）。アダプタと docstring は `__init__.py`、読み取りは形式ごとのモジュール            |
+| `agent_logs/adapters/__init__.py` | アダプタの登録簿                                                                                                                       |
+| `agent_logs/paths.py`             | ルートの解決（`AGENT_LOGS_HOME` ほか）、パス正規化、Junction を辿らない走査                                                            |
+| `agent_logs/readers.py`           | JSONL のストリーム読み、JSON、読み取り専用の SQLite                                                                                    |
+| `agent_logs/timeutil.py`          | 時刻の正規化（ISO・epoch・protobuf・Cursor の `<timestamp>` タグ）                                                                     |
+| `agent_logs/query.py`・`stats.py` | フィルタ・検索・集計（アダプタを横断）                                                                                                 |
+| `agent_logs/activity.py`          | スキル・サブエージェント・フックの利用（`Activity`）の横断と、写しの除去。フックのコマンドからスクリプト名だけを取り出す `script_name` |
+| `agent_logs/cli.py`               | サブコマンドと出力                                                                                                                     |
+| `tests/fixtures/<tool>/`          | 架空のログ。`home/` が `~`、`appdata/` が `%APPDATA%` に当たる。SQLite は `<name>.db.sql` で置く                                       |
 
 ### 守ること
 
 - **読み取り専用・外部送信なし。** ログのある場所に何も書かない（SQLite は `readers.open_sqlite` で開く。`-wal`/`-shm` が増える疑いがあるツールは `mode="copy"`）。ネットワークを使わない。
 - **`export` も同じ。** ネットワークを使わず、ログのある場所へ書き込まない。正規化結果は標準出力の NDJSON だけで、アップロードしない。
 - **認証情報を開かない。** 各アダプタの docstring に読まないファイル・表・フィールドを書き、テストで確かめる。
+- **`iter_activities` は、1 回の利用を 1 件の `Activity` に組み立てて返す。** 複数の記録に分かれた利用を、集計する側に組み立て直させない。`Event` と `export` の出力は変えない。
+  - 読める種類を `activity_kinds` で宣言する。宣言しない種類は「対応していない」と表示され、0 件とは区別される。形を確かめていない種類は宣言しない。
+  - fork で写された記録と元の記録で、`key` を同じ値にする。
+  - 推定で数えたものは `evidence="inferred"` にする。
+- **フックの本文を `Activity` に入れない。** 標準出力・標準エラー・入力・止めた理由・コマンドラインは持たず、`name` には `script_name` の結果だけを入れる（取り出せなければ `None`）。偽の秘密の値を入れたフィクスチャで、出力に出ないことを確かめる。
 - **フィクスチャに実ログを入れない。** 値はすべて架空（ユーザー名は `alice` など）。このサブモジュールは公開リポジトリ。実データで分かったことは構造だけを知識スキルに書く。
 - SQLite のバイナリをコミットしない。`<name>.db.sql` を置けば `tests/conftest.py` がテスト時に `<name>.db` を作る。
 - **仕様の正本は知識スキル。** アダプタの docstring・このファイルに形式の説明を重複させない。形式が変わったら先に知識スキルを直す。

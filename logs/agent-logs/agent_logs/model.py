@@ -24,6 +24,9 @@ KINDS = (
 )
 # Event.role values (None when a record has no meaningful role)
 ROLES = ("user", "assistant", "system", "tool")
+# Activity.kind / Activity.status values
+ACTIVITY_KINDS = ("skill", "subagent", "hook")
+ACTIVITY_STATUSES = ("ok", "error", "blocked")
 
 
 @dataclass
@@ -81,6 +84,32 @@ class Event:
         if include_raw:
             d["raw"] = self.raw
         return d
+
+
+@dataclass
+class Activity:
+    """One use of a skill, subagent or hook. Hook output, input and command lines are
+    never kept here: they can hold conversation text and secrets."""
+
+    session_id: str  # the session that used it
+    tool: str
+    kind: str  # see ACTIVITY_KINDS
+    ts: datetime | None = None
+    name: str | None = None  # skill / subagent type / hook script file name
+    # skill: model, user, preload, file-read; subagent: model, workflow;
+    # hook: event and target tool (PreToolUse:Bash)
+    trigger: str | None = None
+    status: str | None = None  # see ACTIVITY_STATUSES; None when not recorded
+    duration_ms: int | None = None
+    call_id: str | None = None  # the tool call that made it, or that the hook ran for
+    child_id: str | None = None  # session id of the child it ran in
+    tokens_total: int | None = None  # only when the tool records just a total
+    evidence: str = "recorded"  # or "inferred"
+    # Same for the original and its copies in forked sessions (never serialized).
+    key: tuple | None = field(default=None, repr=False, compare=False)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {k: _jsonable(v) for k, v in asdict(self).items() if k != "key"}
 
 
 @dataclass
