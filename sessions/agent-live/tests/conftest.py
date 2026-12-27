@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,11 +16,33 @@ from agent_live import process
 from agent_live.providers import claude
 
 STARTED = datetime(2026, 1, 5, 3, 4, 5, tzinfo=timezone.utc)
-_CLEARED = ("CLAUDE_CONFIG_DIR",)
+FIXTURES = Path(__file__).parent / "fixtures"
+_CLEARED = (
+    "CLAUDE_CONFIG_DIR",
+    "CODEX_HOME",
+    "CODEX_SQLITE_HOME",
+    "COPILOT_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+)
+
+
+def _clear_environment(monkeypatch) -> None:
+    for key in list(os.environ):
+        if key.startswith("AGENT_LIVE_") or key in _CLEARED:
+            monkeypatch.delenv(key)
+
+
+def set_time(path: Path, offset: float = 60) -> None:
+    """Give a file a time relative to the start of the made-up processes."""
+    moment = STARTED.timestamp() + offset
+    os.utime(path, (moment, moment))
 
 
 class ClaudeHome:
     """A made-up ``~/.claude/sessions`` plus the processes that are alive."""
+
+    set_time = staticmethod(set_time)
 
     def __init__(self, home: Path) -> None:
         self.root = home / ".claude"
@@ -52,9 +75,7 @@ class ClaudeHome:
 
 @pytest.fixture
 def claude_home(tmp_path, monkeypatch) -> ClaudeHome:
-    for key in list(os.environ):
-        if key.startswith("AGENT_LIVE_") or key in _CLEARED:
-            monkeypatch.delenv(key)
+    _clear_environment(monkeypatch)
     home = tmp_path / "home"
     monkeypatch.setenv("AGENT_LIVE_HOME", str(home))
     fake = ClaudeHome(home)
@@ -66,4 +87,49 @@ def claude_home(tmp_path, monkeypatch) -> ClaudeHome:
         raise AssertionError("the claude command must not run here")
 
     monkeypatch.setattr(claude, "run_agents_command", refuse)
+    return fake
+
+
+class Machine:
+    """Made-up processes and locks, shared by the fixtures of every tool."""
+
+    def __init__(self, home: Path) -> None:
+        self.home = home
+        self.alive: dict[int, float | None] = {}
+        self.commands: dict[int, list[str]] = {}
+        self.locks: dict[str, int | None] = {}  # lock file name -> holder
+
+    started = STARTED
+    set_time = staticmethod(set_time)
+
+    def database(self, path: Path, schema: str) -> sqlite3.Connection:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(path)
+        connection.executescript((FIXTURES / schema).read_text(encoding="utf-8"))
+        return connection
+
+    def run(self, pid: int, command: str, *, started: float | None = None) -> None:
+        self.alive[pid] = STARTED.timestamp() if started is None else started
+        self.commands[pid] = command.split()
+
+
+@pytest.fixture
+def machine(tmp_path, monkeypatch) -> Machine:
+    _clear_environment(monkeypatch)
+    fake = Machine(tmp_path / "home")
+    fake.home.mkdir()
+    monkeypatch.setenv("AGENT_LIVE_HOME", str(fake.home))
+    monkeypatch.setattr(
+        process, "probe", lambda pids: {p: fake.alive[p] for p in pids if p in fake.alive}
+    )
+    monkeypatch.setattr(
+        process,
+        "command_lines",
+        lambda pids: {p: fake.commands[p] for p in pids if p in fake.commands},
+    )
+    monkeypatch.setattr(
+        process,
+        "held_locks",
+        lambda paths: {p: fake.locks[p.name] for p in paths if p.name in fake.locks},
+    )
     return fake

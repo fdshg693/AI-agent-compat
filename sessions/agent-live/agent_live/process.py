@@ -1,4 +1,5 @@
-"""Which processes are alive, and when they started. Every OS difference lives here.
+"""Processes and file locks: who is alive, since when, running what, holding which lock.
+Every OS difference lives here.
 
 A PID alone does not identify a process because the OS reuses it, so callers compare
 the start time with what the tool recorded. Checked on macOS only; the Linux and
@@ -7,17 +8,23 @@ Windows branches are untested on real machines.
 
 from __future__ import annotations
 
+import contextlib
 import os
+import struct
 import subprocess
 import sys
 from collections.abc import Iterable
 from datetime import datetime
+from pathlib import Path
 
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _STILL_ACTIVE = 259
 _ERROR_ACCESS_DENIED = 5
 _FILETIME_UNIX_EPOCH = 116_444_736_000_000_000  # 100 ns ticks from 1601 to 1970
 _PS_TIMEOUT_SECONDS = 5
+_LSOF_TIMEOUT_SECONDS = 5
+_DARWIN_FLOCK = "qqihh"  # l_start, l_len, l_pid, l_type, l_whence
+START_TOLERANCE_SECONDS = 2  # ``ps`` prints whole seconds
 
 
 def probe(pids: Iterable[int]) -> dict[int, float | None]:
@@ -116,3 +123,153 @@ def _windows_probe(pid: int) -> tuple[bool, float | None]:
         return True, (ticks - _FILETIME_UNIX_EPOCH) / 10_000_000
     finally:
         kernel32.CloseHandle(handle)
+
+
+def started_before(started: float | None, recorded: float) -> bool:
+    """Could the process have written a record of that time? ``True`` when unknown.
+
+    ``False`` means the PID was reused: the process is younger than the record.
+    """
+    return started is None or started <= recorded + START_TOLERANCE_SECONDS
+
+
+def command_lines(pids: Iterable[int]) -> dict[int, list[str]]:
+    """The arguments of each process, split at spaces (``ps`` drops the quoting).
+
+    They can contain a prompt: use them to classify a process, never print them.
+    A process whose command line cannot be read is absent (always so on Windows).
+    """
+    wanted = sorted({pid for pid in pids if pid > 0})
+    if not wanted or sys.platform == "win32":
+        return {}
+    try:
+        result = subprocess.run(
+            ["ps", "-ww", "-o", "pid=,args=", "-p", ",".join(map(str, wanted))],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=_PS_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    found = {}
+    for line in result.stdout.splitlines():
+        head, _, tail = line.strip().partition(" ")
+        if head.isdigit() and tail.strip():
+            found[int(head)] = tail.split()
+    return found
+
+
+# ---------------------------------------------------------------- file locks
+
+
+def held_locks(paths: Iterable[Path]) -> dict[Path, int | None] | None:
+    """The files among ``paths`` that some process has locked with ``flock``, with its PID.
+
+    The PID is ``None`` when it is not certain. Only asks: taking a lock to test it would
+    get in the way of its owner. ``None`` when this OS gives no way to ask.
+    """
+    wanted = list(paths)
+    if sys.platform == "darwin":
+        held = [path for path in wanted if _darwin_is_locked(path)]
+        return _darwin_holders(held)
+    if sys.platform == "linux":
+        return _linux_locks(wanted)
+    return None
+
+
+def _darwin_is_locked(path: Path) -> bool:
+    """``F_GETLK`` also reports ``flock`` locks on macOS (not on Linux)."""
+    import fcntl
+
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return False
+    try:
+        query = struct.pack(_DARWIN_FLOCK, 0, 0, 0, fcntl.F_WRLCK, 0)
+        answer = struct.unpack(_DARWIN_FLOCK, fcntl.fcntl(fd, fcntl.F_GETLK, query))
+        return answer[3] != fcntl.F_UNLCK
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+# ``lsof`` takes 0.1 s or more, so --watch asks again only when the locks or their
+# holders have changed: (locked files, holders, start times of the holders).
+_holders_cache: tuple[frozenset[Path], dict[Path, int | None], dict[int, float | None]] | None = (
+    None
+)
+
+
+def _darwin_holders(held: list[Path]) -> dict[Path, int | None]:
+    global _holders_cache
+    if not held:
+        return {}
+    key = frozenset(held)
+    if _holders_cache is not None and _holders_cache[0] == key:
+        _, holders, started = _holders_cache
+        if probe(started) == started:
+            return dict(holders)
+    holders = _lsof_holders(held)
+    _holders_cache = None
+    if None not in holders.values():
+        started = probe(pid for pid in holders.values() if pid is not None)
+        _holders_cache = (key, holders, started)
+    return dict(holders)
+
+
+def _lsof_holders(held: list[Path]) -> dict[Path, int | None]:
+    openers: dict[str, set[int]] = {}
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        output = subprocess.run(
+            ["lsof", "-Fpn", "--", *map(str, held)],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=_LSOF_TIMEOUT_SECONDS,
+            check=False,
+        ).stdout
+        pid = 0
+        for line in output.splitlines():
+            if line.startswith("p") and line[1:].isdigit():
+                pid = int(line[1:])
+            elif line.startswith("n"):
+                openers.setdefault(os.path.realpath(line[1:]), set()).add(pid)
+    result: dict[Path, int | None] = {}
+    for path in held:
+        pids = openers.get(os.path.realpath(path), set())
+        # Having the file open is not holding the lock, so several openers prove nothing.
+        result[path] = next(iter(pids)) if len(pids) == 1 else None
+    return result
+
+
+def _linux_locks(paths: list[Path]) -> dict[Path, int | None] | None:
+    """``/proc/locks``: ``1: FLOCK  ADVISORY  WRITE 4242 08:01:131090 0 EOF``."""
+    try:
+        text = Path("/proc/locks").read_text(encoding="ascii", errors="replace")
+    except OSError:
+        return None
+    owners: dict[tuple[int, int, int], int | None] = {}
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) < 6 or fields[1] != "FLOCK":  # "->" marks a waiting process
+            continue
+        try:
+            major, minor, inode = fields[5].split(":")
+            pid = int(fields[4])
+            owners[int(major, 16), int(minor, 16), int(inode)] = pid if pid > 0 else None
+        except ValueError:
+            continue
+    held = {}
+    for path in paths:
+        try:
+            info = path.stat()
+        except OSError:
+            continue
+        key = (os.major(info.st_dev), os.minor(info.st_dev), info.st_ino)
+        if key in owners:
+            held[path] = owners[key]
+    return held

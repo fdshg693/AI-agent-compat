@@ -30,6 +30,7 @@ _LIST_OPTIONS = {
     "tool": "--tool",
     "state": "--state",
     "all": "--all",
+    "subagents": "--subagents",
     "watch": "--watch",
     "interval": "--interval",
 }
@@ -80,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     g.add_argument("--state", type=_names(STATES, "state"), help=f"comma list: {','.join(STATES)}")
     g.add_argument("--all", action="store_true", help="list idle sessions too")
+    g.add_argument("--subagents", action="store_true", help="list running subagents too")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument(
         "-w", "--watch", action="store_true", help="refresh until interrupted (JSON: one line each)"
@@ -126,12 +128,21 @@ def _filters(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Filte
         repo = RepoFinder().find(args.repo)
         if repo is None:
             parser.error(f"--repo: not inside a git repository: {args.repo}")
-    return Filters(states=args.state, repo=repo, project=args.project, include_idle=args.all)
+    return Filters(
+        states=args.state,
+        repo=repo,
+        project=args.project,
+        include_idle=args.all,
+        subagents=args.subagents,
+    )
 
 
 def _list(args: argparse.Namespace, filters: Filters) -> int:
     def frame() -> tuple[Selection, Snapshot]:
-        snapshot = collect(load(args.tool))
+        providers = load(args.tool)
+        snapshot = collect(providers)
+        if filters.wants_idle:
+            snapshot.warnings += filter(None, (p.idle_note() for p in providers))
         return select(snapshot.sessions, filters), snapshot
 
     if args.watch:

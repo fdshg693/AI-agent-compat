@@ -43,7 +43,12 @@ def list_text(selection: Selection, snapshot: Snapshot) -> str:
     if selection.sessions:
         # Prefixes must be unique among all open sessions, not only the listed ones.
         ids = short_ids(snapshot.sessions)
-        lines += _table([_COLUMNS, *(_row(s, ids[s.id]) for s in selection.sessions)])
+        rows = [_COLUMNS, *(_row(s, ids[s.id]) for s in selection.sessions)]
+        if any(s.parent_id for s in selection.sessions):
+            parents = [s.parent_id for s in selection.sessions]
+            cells = ["PARENT", *(ids.get(p, p[:8]) if p else "-" for p in parents)]
+            rows = [(*row, cell) for row, cell in zip(rows, cells, strict=True)]
+        lines += _table(rows)
     else:
         lines.append("(no matching sessions)")
     if selection.hidden_idle:

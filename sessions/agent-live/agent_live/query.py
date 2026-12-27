@@ -16,6 +16,11 @@ class Filters:
     repo: str | None = None  # a repository root, as RepoFinder returns it
     project: str | None = None
     include_idle: bool = False
+    subagents: bool = False
+
+    @property
+    def wants_idle(self) -> bool:
+        return "idle" in self.states if self.states else self.include_idle
 
 
 @dataclass
@@ -71,6 +76,8 @@ def select(sessions: Sequence[Session], filters: Filters) -> Selection:
 
 
 def _matches(session: Session, filters: Filters) -> bool:
+    if session.parent_id and not filters.subagents:
+        return False
     if filters.states and session.state not in filters.states:
         return False
     if filters.repo and not same_folder(session.repo, filters.repo):

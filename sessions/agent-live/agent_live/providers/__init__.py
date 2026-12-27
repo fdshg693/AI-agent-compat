@@ -6,9 +6,15 @@ from collections.abc import Sequence
 
 from agent_live.providers.base import Provider
 from agent_live.providers.claude import ClaudeProvider
+from agent_live.providers.codex import CodexProvider
+from agent_live.providers.copilot import CopilotProvider
+from agent_live.providers.kilo import KiloProvider
 
 PROVIDERS: dict[str, type[Provider]] = {
     "claude": ClaudeProvider,
+    "codex": CodexProvider,
+    "copilot": CopilotProvider,
+    "kilo": KiloProvider,
 }
 TOOL_NAMES = tuple(PROVIDERS)
 

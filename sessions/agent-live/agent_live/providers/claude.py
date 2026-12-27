@@ -4,21 +4,28 @@ The format is not documented. ``claude agents --json`` is, but it deletes the re
 dead processes and leaves out where a session was started, so it is only the fallback
 for when none of the files can be understood.
 
-Not opened: ``sessions/*.key`` (credentials) and ``projects/`` (conversations).
+Running subagents: ``projects/<folder>/<sessionId>/subagents/agent-<id>.meta.json``. Its
+``finished`` is missing until the subagent ends, and stays missing when Claude Code is
+killed, so it only counts while the parent works and when it is younger than the process.
+
+Not opened: ``sessions/*.key`` (credentials) and ``*.jsonl`` in ``projects/`` (conversations).
 """
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 import subprocess
+from collections.abc import Iterator
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from agent_live import process
 from agent_live.model import Session
-from agent_live.providers.base import Provider, home, tool_root
+from agent_live.providers.base import Provider, from_epoch, from_ms, home, modified, text, tool_root
 
 _ORIGINS = {
     "cli": "terminal",
@@ -28,7 +35,7 @@ _ORIGINS = {
     "sdk-ts": "sdk",
 }
 _BACKGROUND_KINDS = ("bg", "background")  # in the files / in the command's output
-_START_TOLERANCE_SECONDS = 2
+_AGENT_PREFIX, _AGENT_SUFFIX = "agent-", ".meta.json"
 _COMMAND_TIMEOUT_SECONDS = 10
 
 
@@ -47,11 +54,41 @@ class ClaudeProvider(Provider):
         elif unreadable:
             self.warn(f"skipped unreadable session file(s): {', '.join(unreadable)}")
         alive = process.probe(record["pid"] for record in records)
-        return [
+        found = [
             _to_session(record, alive[record["pid"]])
             for record in records
             if record["pid"] in alive and _same_process(record, alive[record["pid"]])
         ]
+        for parent in tuple(found):
+            if parent.state in ("busy", "waiting"):
+                found.extend(self._subagents(parent, alive[parent.pid]))
+        return found
+
+    def _subagents(self, parent: Session, started: float | None) -> Iterator[Session]:
+        pattern = f"*/{glob.escape(parent.id)}/subagents/{_AGENT_PREFIX}*{_AGENT_SUFFIX}"
+        for path in sorted((self.root / "projects").glob(pattern)):
+            launched = modified(path)
+            if launched is None or not process.started_before(started, launched):
+                continue
+            try:
+                meta = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue  # being written, or gone
+            if not isinstance(meta, dict) or meta.get("finished"):
+                continue
+            agent_id = path.name[len(_AGENT_PREFIX) : -len(_AGENT_SUFFIX)]
+            conversation = path.with_name(f"{_AGENT_PREFIX}{agent_id}.jsonl")
+            yield replace(
+                parent,
+                id=agent_id,
+                parent_id=parent.id,
+                state="busy",
+                state_basis="subagent not marked finished, and its parent is working",
+                name=text(meta.get("description")) or text(meta.get("agentType")),
+                pid_shared=True,
+                started_at=from_epoch(launched),
+                last_activity_at=from_epoch(modified(conversation)),
+            )
 
     def _read_files(self) -> tuple[list[dict[str, Any]], list[str]]:
         """Usable records, and the names of the files that are not."""
@@ -125,10 +162,10 @@ def _same_process(record: dict[str, Any], started: float | None) -> bool:
         return True  # cannot be checked; the basis says so
     recorded = _parse_proc_start(record.get("procStart"))
     if recorded is not None:
-        return abs(recorded - started) <= _START_TOLERANCE_SECONDS
+        return abs(recorded - started) <= process.START_TOLERANCE_SECONDS
     # Without procStart: a process cannot have started after its own session did.
-    opened = _from_ms(record.get("startedAt"))
-    return opened is None or started <= opened.timestamp() + _START_TOLERANCE_SECONDS
+    opened = from_ms(record.get("startedAt"))
+    return opened is None or process.started_before(started, opened.timestamp())
 
 
 def _parse_proc_start(value: Any) -> float | None:
@@ -151,14 +188,13 @@ def _to_session(record: dict[str, Any], started: float | None) -> Session:
         id=record["sessionId"],
         state=state,
         state_basis=basis,
-        name=_text(record.get("name")),
-        cwd=_text(record.get("cwd")),
+        name=text(record.get("name")),
+        cwd=text(record.get("cwd")),
         origin=_origin(record),
         pid=record["pid"],
         pid_shared=False,
-        started_at=_from_ms(record.get("startedAt")),
-        last_activity_at=_from_ms(record.get("statusUpdatedAt"))
-        or _from_ms(record.get("updatedAt")),
+        started_at=from_ms(record.get("startedAt")),
+        last_activity_at=from_ms(record.get("statusUpdatedAt")) or from_ms(record.get("updatedAt")),
     )
 
 
@@ -167,7 +203,7 @@ def _state(record: dict[str, Any]) -> tuple[str, str]:
     if status in ("busy", "idle"):
         return status, f"status: {status}"
     if status == "waiting":
-        reason = _text(record.get("waitingFor"))
+        reason = text(record.get("waitingFor"))
         return "waiting", f"status: waiting ({reason})" if reason else "status: waiting"
     if status is None or status == "":
         return "unknown", "no status recorded (normal right after startup)"
@@ -177,18 +213,5 @@ def _state(record: dict[str, Any]) -> tuple[str, str]:
 def _origin(record: dict[str, Any]) -> str:
     if record.get("kind") in _BACKGROUND_KINDS:
         return "background"
-    entrypoint = _text(record.get("entrypoint"))
+    entrypoint = text(record.get("entrypoint"))
     return _ORIGINS.get(entrypoint, entrypoint) if entrypoint else "unknown"
-
-
-def _text(value: Any) -> str | None:
-    return value if isinstance(value, str) and value else None
-
-
-def _from_ms(value: Any) -> datetime | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    try:
-        return datetime.fromtimestamp(value / 1000, timezone.utc)
-    except (ValueError, OverflowError, OSError):
-        return None

@@ -140,3 +140,26 @@ def test_missing_folder_means_no_sessions(claude_home, monkeypatch, tmp_path):
     provider = ClaudeProvider()
     assert provider.sessions() == []
     assert provider.warnings == []
+
+
+def test_running_subagents(claude_home):
+    def subagent(session_id, agent_id, *, started=60, **meta):
+        folder = claude_home.root / "projects" / "-nowhere-demo" / session_id / "subagents"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"agent-{agent_id}.meta.json"
+        path.write_text(json.dumps({"description": "look", **meta}), encoding="utf-8")
+        claude_home.set_time(path, started)
+
+    claude_home.add(101, "working")
+    claude_home.add(102, "resting", status="idle")
+    subagent("working", "runs")
+    subagent("working", "done", finished=True)
+    subagent("working", "of-a-killed-process", started=-3600)
+    subagent("resting", "leftover")
+    provider = ClaudeProvider()
+    found = {s.id: s for s in provider.sessions()}
+    assert set(found) == {"working", "resting", "runs"}
+    s = found["runs"]
+    assert (s.parent_id, s.name, s.state, s.pid) == ("working", "look", "busy", 101)
+    assert s.pid_shared is True and found["working"].pid_shared is False
+    assert provider.warnings == []

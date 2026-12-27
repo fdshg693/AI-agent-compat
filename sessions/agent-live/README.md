@@ -2,7 +2,7 @@
 
 この端末でいま開いている AI コーディングツールのセッションを、状態付きで一覧する CLI。会話の本文は読まない（過去のセッションや中身を見るのは [agent-logs](../../logs/agent-logs/README.md)）。
 
-開発中。今は **Claude Code の一覧だけ**で、ほかのツール・停止・メッセージの送信にはまだ対応していない。確認した OS は macOS だけで、Linux・Windows の処理は書いてあるが未確認。
+開発中。今は **Claude Code・Codex・GitHub Copilot・Kilo Code の一覧だけ**で、ほかのツール・停止・メッセージの送信にはまだ対応していない。確認した OS は macOS だけで、Linux・Windows の処理は書いてあるが未確認。
 
 ## インストール
 
@@ -21,6 +21,7 @@ agent-live                          # 動作中・入力待ち・状態不明の
 agent-live --all                    # 待機中も出す
 agent-live --repo                   # 今いる git リポジトリのセッションだけ（--repo PATH で場所を指定）
 agent-live --state waiting --json   # 入力待ちだけを JSON で
+agent-live --subagents              # 実行中のサブエージェントも出す（PARENT 列に親の ID）
 agent-live --watch                  # 3 秒ごとに更新（--interval で変更、Ctrl-C で終了）
 agent-live show 1a2b3c4d            # 1 件の詳細（ID・一意な前方一致・<tool>:<id>）
 ```
@@ -33,26 +34,34 @@ agent-live show 1a2b3c4d            # 1 件の詳細（ID・一意な前方一�
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `--repo [PATH]` | `PATH`（省略時は今いるフォルダ）を含む git リポジトリ。worktree は元のリポジトリにまとめ、サブモジュールは別のリポジトリとして扱う |
 | `--project`     | 作業フォルダのパスの部分一致。大文字小文字と `\`・`/` の違いを無視する。アンブレラとサブモジュールをまとめて見るときに使う         |
-| `--tool a,b`    | ツール（今は `claude` だけ）                                                                                                       |
+| `--tool a,b`    | ツール（`claude`・`codex`・`copilot`・`kilo`）                                                                                     |
 | `--state a,b`   | `busy`・`waiting`・`idle`・`unknown`                                                                                               |
 | `--all`         | 待機中（`idle`）も行で出す                                                                                                         |
+| `--subagents`   | 実行中のサブエージェントも行で出す                                                                                                 |
 
 ### 状態
 
-| 値        | 意味                                                             |
-| --------- | ---------------------------------------------------------------- |
-| `waiting` | 許可や質問への答えを待っている                                   |
-| `busy`    | 動作中                                                           |
-| `unknown` | 開いているが状態が分からない（Claude Code では起動直後に起きる） |
-| `idle`    | 応答を終え、次の指示を待っている                                 |
+| 値        | 意味                                                       |
+| --------- | ---------------------------------------------------------- |
+| `waiting` | 許可や質問への答えを待っている                             |
+| `busy`    | 動作中                                                     |
+| `unknown` | 開いているが状態が分からない（Claude Code の起動直後など） |
+| `idle`    | 応答を終え、次の指示を待っている                           |
 
 VS Code の拡張は、タブを閉じるまでセッションを残す。`idle` が多いのはそのため。
+
+ツールごとの制限:
+
+- **Codex と Kilo の許可待ちは `busy` に見える。** 記録に違いが無く、`waiting` にはならない。
+- **Kilo は動作中のセッションだけを出す。** 待機中は、閉じたものと見分けられない。`--all` か `--state idle` を付けると、その旨を標準エラーに出す。
+- まだ何も送っていない Codex・Copilot の画面は、セッションとして数えない。
+- サブエージェントは、Claude Code と Copilot では親が動作中か入力待ちのときだけ出す（強制終了で残った記録と見分けるため）。親より長く動くものは、親が待機中になると見えなくなる。
 
 ### JSON
 
 一覧は `{"sessions": [...], "hidden_idle": <隠した待機中の件数>}`。`--watch --json` は、同じ形を 1 回の更新につき 1 行で出す。`show --json` は 1 件だけを出す。
 
-1 件の項目: `tool`・`id`・`state`・`state_basis`（状態の根拠）・`name`・`cwd`・`repo`・`origin`（`terminal`・`vscode`・`background`・`print`（`claude -p`）・`sdk`・`unknown`。知らない値はツールの記録のまま）・`pid`・`pid_shared`（`null` は不明）・`parent_id`・`started_at`・`last_activity_at`・`stop`・`send`（それぞれ `available` と、できない理由の `reason`）。取れない値は `null`、時刻は UTC。
+1 件の項目: `tool`・`id`・`state`・`state_basis`（状態の根拠）・`name`・`cwd`・`repo`・`origin`（`terminal`・`vscode`・`background`・`print`（`claude -p`・`codex exec`・`copilot -p`・`kilo run`）・`sdk`・`server`（常駐サーバーなど）・`unknown`。知らない値はツールの記録のまま）・`pid`・`pid_shared`（同じプロセスにほかのセッションもあるか。`null` は不明。自分のサブエージェントは数えない）・`parent_id`・`started_at`・`last_activity_at`・`stop`・`send`（それぞれ `available` と、できない理由の `reason`）。取れない値は `null`、時刻は UTC。
 
 ### 終了コード
 
@@ -66,15 +75,21 @@ VS Code の拡張は、タブを閉じるまでセッションを残す。`idle`
 
 ## 読む場所
 
-| ツール | 場所                            | 上書き                                       |
-| ------ | ------------------------------- | -------------------------------------------- |
-| claude | `~/.claude/sessions/<pid>.json` | `AGENT_LIVE_CLAUDE_DIR`・`CLAUDE_CONFIG_DIR` |
+| ツール  | 場所                                                                                                  | 上書き                                                                                |
+| ------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| claude  | `~/.claude/sessions/<pid>.json`、サブエージェントは `~/.claude/projects/*/<id>/subagents/*.meta.json` | `AGENT_LIVE_CLAUDE_DIR`・`CLAUDE_CONFIG_DIR`                                          |
+| codex   | `~/.codex/thread-writer-locks/` のロック、`state_5.sqlite`、rollout のターンの開始と終了              | `AGENT_LIVE_CODEX_DIR`・`CODEX_HOME`（DB は `CODEX_SQLITE_HOME` も）                  |
+| copilot | `~/.copilot/session-state/<id>/` の `inuse.<pid>.lock`・`workspace.yaml`・`events.jsonl`              | `AGENT_LIVE_COPILOT_DIR`・`COPILOT_HOME`                                              |
+| kilo    | `~/.local/state/kilo/session-turn/`、`~/.local/share/kilo/kilo.db`                                    | `AGENT_LIVE_KILO_STATE_DIR`・`XDG_STATE_HOME`、`AGENT_LIVE_KILO_DIR`・`XDG_DATA_HOME` |
 
 `AGENT_LIVE_HOME` はホームディレクトリ全体を置き換える。
 
 - `CLAUDE_CONFIG_DIR` を変えて起動したセッションは、同じ値を付けて `agent-live` を実行しないと出ない。
 - Claude Code のファイルの形式は公開されていない。1 つも読めないときは `claude agents --json` に切り替える。このコマンドは、死んだプロセスの記録を Claude Code のフォルダから消す。
-- セッションの名前は会話の内容から付くことがある。画面共有では名前の列に注意する。
+- Codex・Copilot の会話の記録からは、状態を表す行だけを取り出す。本文は解釈も表示もしない。
+- Codex のロックは macOS では `F_GETLK` と `lsof`、Linux では `/proc/locks` で調べる。Windows では調べる方法が無く、警告を出して Codex を省く。
+- どのツールの形式も公開された仕様ではない。版が上がると読めなくなることがある。
+- セッションの名前は会話の内容から付くことがある。Codex で名前がまだ無いものは、最初の発言を出さずに空にする。画面共有では名前の列に注意する。
 
 ## 開発
 

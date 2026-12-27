@@ -73,6 +73,7 @@ def test_repo_filter_refuses_what_is_not_a_repository(claude_home, tmp_path):
         ["--watch", "--interval", "0"],
         ["--watch", "--interval", "nan"],
         ["--all", "show", "a"],
+        ["--subagents", "show", "a"],
     ],
 )
 def test_bad_arguments(claude_home, argv):
@@ -107,6 +108,18 @@ def test_columns_line_up_with_wide_characters():
     lines = render._table([("NAME", "X"), ("日本", "1"), ("ab", "2")])
     assert lines == ["NAME  X", "日本  1", "ab    2"]
     assert render._fit("日本語です", 6) == "日本…"
+
+
+def test_parent_column_only_with_subagents():
+    parent = Session(tool="claude", id="a" * 12, state="busy", state_basis="test")
+    child = Session(
+        tool="claude", id="b" * 12, state="busy", state_basis="test", parent_id="a" * 12
+    )
+    snapshot = Snapshot([parent, child], [])
+    assert "PARENT" not in render.list_text(Selection([parent], 0), snapshot)
+    lines = render.list_text(Selection([parent, child], 0), snapshot).splitlines()
+    assert lines[0].endswith("PARENT") and lines[1].endswith("-")
+    assert lines[2].endswith("a" * 8)
 
 
 # ---------------------------------------------------------------- watch

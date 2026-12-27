@@ -21,6 +21,14 @@ def test_only_idle_is_hidden_by_default():
     assert ([s.id for s in asked.sessions], asked.hidden_idle) == (["idle"], 0)
 
 
+def test_subagents_are_left_out_unless_asked_for():
+    sessions = [_session("a"), _session("b", parent_id="a"), _session("c", "idle", parent_id="a")]
+    default = select(sessions, Filters())
+    assert ([s.id for s in default.sessions], default.hidden_idle) == (["a"], 0)
+    asked = select(sessions, Filters(subagents=True))
+    assert ([s.id for s in asked.sessions], asked.hidden_idle) == (["a", "b"], 1)
+
+
 def test_filters_combine():
     sessions = [
         _session("a", cwd="/w/App/src", repo="/w/App"),
