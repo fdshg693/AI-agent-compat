@@ -12,5 +12,6 @@
 
 アンブレラ（fdshg693/AI）の `agent-compat/` として clone されている前提。共通の手順（Junction・フックの作り方、`_umbrella/` の扱い、2 段階コミット）は [repo-layout](../maintenance/docs/repo-layout.md#サブモジュールを単体で開く)。
 
+- このリポジトリが変更の中心になるプランは `plans/` に書き、[plans/AGENTS.md](plans/AGENTS.md) の運用に従う。
 - フックを足す・変えるときの入口は [hook-distribution](../maintenance/docs/hook-distribution.md)。フックのカタログを再生成したら、アンブレラ側で `just hooks-update`（アンブレラ自身）と `just sub-agent-hooks-update`（各サブモジュール）を実行する。
 - 知識スキル（`_umbrella/ai-tools-knowledge/`・`_umbrella/cc-knowledge/`）はアンブレラの `skills/` サブモジュールにある。そこを直したらコミットは `skills/` で行う。他ツール向けのコピー（`.cline/skills/` 等）はアンブレラのルートで `just agent-compat-sync`。
