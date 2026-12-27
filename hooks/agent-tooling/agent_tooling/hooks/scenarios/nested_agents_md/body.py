@@ -2,7 +2,9 @@
 
 Each agent loads some of them natively; ``SETTINGS`` says which, so that nothing is injected
 twice. A file is given once per agent (the main one and every subagent), and again when the
-conversation was compacted; a file that appears later is still found. Written with agent-hook-kit, which reads the payloads and writes the output.
+conversation was compacted; a file that appears later is still found.
+
+Written with agent-hook-kit, which reads the payloads and writes the output.
 """
 
 from __future__ import annotations

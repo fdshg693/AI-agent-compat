@@ -1132,8 +1132,8 @@
           "end": 2187,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/body.py",
-          "sourceStart": 22,
-          "sourceEnd": 118
+          "sourceStart": 24,
+          "sourceEnd": 120
         },
         {
           "start": 2188,
@@ -4602,8 +4602,8 @@
           "end": 2065,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/body.py",
-          "sourceStart": 22,
-          "sourceEnd": 118
+          "sourceStart": 24,
+          "sourceEnd": 120
         },
         {
           "start": 2066,
@@ -9359,8 +9359,8 @@
           "end": 2035,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/body.py",
-          "sourceStart": 22,
-          "sourceEnd": 118
+          "sourceStart": 24,
+          "sourceEnd": 120
         },
         {
           "start": 2036,
@@ -12189,8 +12189,8 @@
           "end": 2041,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/body.py",
-          "sourceStart": 22,
-          "sourceEnd": 118
+          "sourceStart": 24,
+          "sourceEnd": 120
         },
         {
           "start": 2042,
@@ -13856,8 +13856,8 @@
           "end": 2098,
           "kind": "inlined",
           "source": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/scenarios/nested_agents_md/body.py",
-          "sourceStart": 22,
-          "sourceEnd": 118
+          "sourceStart": 24,
+          "sourceEnd": 120
         },
         {
           "start": 2099,

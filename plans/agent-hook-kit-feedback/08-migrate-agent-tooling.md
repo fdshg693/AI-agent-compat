@@ -61,15 +61,27 @@ type: Plan Step
 - `nested_agents_md` は、調べたフォルダでなく渡したファイルを記録する。毎回調べ直しても 100 フォルダで約 7 ms、普段は 0.1 ms。後からできた `AGENTS.md` も渡るようになった。
 - Codex の `/clear` で `session_id` が変わるかは未確認なので、Codex だけ `SessionStart`（`clear`）でも記録を消す。
 - 新旧の成果物に同じ入力を流した違いは、`scoped_rules` の上限で切られた規則が次に渡る点だけ。
-- `registration_*` に書き換えたのは 11 フックの 14 件（`catalog.json` は同じ）。残りは、導くと対象のツール・並びが変わるので手書きのまま。
+- `registration_*` に書き換えたのは 12 フックの 16 件（`catalog.json` は同じ）。残りは、導くと対象のツール・並びが変わるので手書きのまま。
+
+- 入れ直した後の照合は、アンブレラ・`tools`・`skills`・`site` のすべてで問題 0 件。
+- Claude Code の実機（`claude -p`、haiku）で、2 本とも 1 回だけ渡ること、`/compact` の後にもう一度渡ること、フックのファイルが無くても警告だけで Read が通ることを確かめた。
+
+## 中断メモ
+
+- **済んだこと**: 2 本の移行（`3ceacbc`・`0129c96`）、`hook.yaml` の見直し（`2890ae7`）、アンブレラ・`tools`・`skills`・`site` のフックの更新、Claude Code の実機確認
+- **残り**: 下の `[ ]` の項目。`agent-compat` のフックの更新、グローバルの更新、Codex の実機確認、アンブレラのポインタの更新
+- **次にやること**: `agent-compat` は、12-27 16:33 ごろに `.claude/hooks/` と `.claude/settings.json` が消えていて（manifest には残る）、`hooks update` が止まる。外したのか消えたのかを聞き、外したなら `hooks remove --force`、消えたなら `hooks update --force`
+- **再開条件**: ユーザーの返事（`agent-compat` のフックの扱い、グローバルの更新の了承、Codex の `/hooks` での信頼）。ポインタは、アンブレラでステージ中の別の作業（`text-urls-hook`）がコミットされてから
 
 ## 作業単位
 
 - [x] `scoped_rules` を移す
 - [x] `nested_agents_md` を移し、`cache.py` を消す
 - [x] `hook.yaml` の見直し
-- [ ] アンブレラと各サブモジュールのフックを更新する。グローバルは、ユーザーの了承を得てから更新する
-- [ ] 実機での確認: 規則が 1 回だけ渡ること、圧縮の後にもう一度渡ること、フックのファイルを消してもツールが止まらないこと（Claude Code・Codex）
+- [x] アンブレラ・`tools`・`skills`・`site` のフックを更新する
+- [ ] `agent-compat` のフックの扱いを決める。グローバルは、ユーザーの了承を得てから更新する
+- [x] Claude Code の実機での確認: 規則が 1 回だけ渡ること、圧縮の後にもう一度渡ること、フックのファイルを消してもツールが止まらないこと
+- [ ] Codex の実機で同じ 3 点を確認する
 - [ ] 前のプランから残った Codex の確認: アンブレラで `protect_generated` を信頼してもらい、`repo-hooks.yaml` などの編集が拒否されること。対話の画面で `notify` の完了通知が出ることと、`agent_mailbox` の受信箱が表示されること
 
 ## 進め方
