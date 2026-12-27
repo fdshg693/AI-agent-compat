@@ -50,20 +50,13 @@ type: Plan Step
 - `api.md` から README へのリンクは `main` にした。タグの URL は、公開するまで URL の検査で止まる。
 - キットの `pyproject.toml` の版は、コミットのたびにフックが上げる。タグは、版が 0.4.0 のコミット（`a65eb76`）に打つ。
 
-## 中断メモ
-
-- **済んだこと**: 例・文書・版（`a65eb76`）。このコミットを `git+file://` でまっさらなリポジトリに入れ、`uv add --dev` と `uvx` の両方で `init`・`build`・`run`・`snippet --in-place`・`check-registrations`・テストまで通した
-- **残り**: 下の `[ ]` の 3 項目
-- **次にやること**: `tools`、`agent-compat` の順に push し、`a65eb76` にタグ `agent-hook-kit-v0.4.0` を打つ。公開した URL から同じ確認をして、フィードバックを `resolve --as fixed --fixed-in 0.4.0` する
-- **再開条件**: push・タグ・`main` へのマージについてのユーザーの了承。ほかの端末の `skill-tools` を 0.36.0 以降に上げること（`main` に載ると、古いものでは `hooks` のコマンドが止まる）
-
 ## 作業単位
 
 - [x] `recipes.md` の例とそのテスト
 - [x] `SKILL.md`・`api.md`・`README.md`・`CHANGELOG.md`、版を 0.4.0 にする。`SKILL.md` の「全部のツールが止まったとき」は 0.2.0 の動作で書いてあるので、`"pass"` では止まらないことと、登録し直しが要ることに直す（`README.md` は Step 2 で直した）
-- [ ] ユーザーの了承を得て、push とタグ `agent-hook-kit-v0.4.0`。公開した URL から新しいプロジェクトに入れて、手順どおり動くか確かめる
-- [ ] ユーザーの了承を得て、`agent-compat` の `mac` を `main` にマージし、アンブレラを push する（前のプランの `5d48b1f` から溜まっている）
-- [ ] フィードバック 10 件を `resolve` する
+- 見送り: ユーザーの了承を得て、push とタグ `agent-hook-kit-v0.4.0`。公開した URL から新しいプロジェクトに入れて、手順どおり動くか確かめる（[99-wrap-up.md](99-wrap-up.md) に記録）
+- 見送り: ユーザーの了承を得て、`agent-compat` の `mac` を `main` にマージし、アンブレラを push する（前のプランの `5d48b1f` から溜まっている）（[99-wrap-up.md](99-wrap-up.md) に記録）
+- [x] フィードバック 10 件を `resolve` する（公開を待たず、注記に「タグは未公開」と書いた）
 
 ## 進め方
 

@@ -1,6 +1,6 @@
 ---
 type: Plan
-status: implementing-in-progress
+status: implementing-done
 steps: # 上から実行順
   01-research-contracts: done
   02-missing-file-guard: done
@@ -9,9 +9,9 @@ steps: # 上から実行順
   05-events: done
   06-once: done
   07-snippet-and-check: done
-  08-migrate-agent-tooling: paused
-  09-docs-and-release: paused
-  99-wrap-up: todo
+  08-migrate-agent-tooling: done
+  09-docs-and-release: done
+  99-wrap-up: done
 ---
 
 # agent-hook-kit へのフィードバック 10 件の対応 - 概要
