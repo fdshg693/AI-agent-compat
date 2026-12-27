@@ -62,3 +62,10 @@ type: Plan Step
 ## 進め方
 
 - **実行主体**: メインエージェント。接続文字列の入力はユーザーが行う。スケジューラーからの成功を待つ間は `paused` にし、Step 5 に進んでよい。
+
+## 中断メモ
+
+- **済んだこと**: `azure-blob` の `Store`・extra・文書（`20a22bf`）。この Mac に `~/.local/bin/agent-logs` を、extra 付き・Python 3.14・`--editable` なしで入れた。スケジューラーに近い最小の環境で、全ツールの `push --dry-run` が終了コード 0（一時の `dir` の保管先に対して。3,216 件、約 183 MB、48 秒、警告なし）
+- **残り**: 実際のコンテナへの初回の `push` と、定期実行の切り替え
+- **次にやること**: `agent-logs push --dry-run` で件数を見せ、確認を取ってから `agent-logs push`。その後、確認を取って `timer.yaml` に新しいジョブを足す（古いジョブは残す）
+- **再開条件**: ユーザーが自分の端末で `agent-logs init` を済ませること（保管先の名前は `main`、種類は `azure-blob`）
