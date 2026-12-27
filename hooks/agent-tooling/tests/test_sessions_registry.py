@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import signal
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -239,6 +241,24 @@ def test_find_agent_pid_skips_shells(monkeypatch):
     assert sessions.find_agent_pid(100) == (90, "agent")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="needs ps")
+def test_ps_value_reads_a_real_process():
+    assert sessions._ps_value(os.getpid(), "ppid=") == str(os.getppid())
+    assert sessions._ps_value(os.getpid(), "comm=")
+    assert sessions._ps_value(DEAD_PID, "comm=") is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell")
+def test_find_agent_pid_climbs_over_a_real_shell():
+    # "; :" keeps the shell from replacing itself with sleep
+    shell = subprocess.Popen(["/bin/sh", "-c", "sleep 30; :"], start_new_session=True)
+    try:
+        assert sessions.find_agent_pid(shell.pid) == (os.getpid(), "agent")
+    finally:
+        os.killpg(shell.pid, signal.SIGKILL)
+        shell.wait()
+
+
 def test_find_agent_pid_unknown_when_name_missing(monkeypatch):
     monkeypatch.setattr(sessions, "_process_name", lambda pid: None)
     assert sessions.find_agent_pid(123) == (0, "unknown")
@@ -253,6 +273,8 @@ def test_find_agent_pid_gives_up_on_all_shells(monkeypatch):
 def test_is_shell_name_ignores_case_and_extension():
     assert sessions.is_shell_name("PowerShell.EXE") is True
     assert sessions.is_shell_name("py.exe") is True
+    assert sessions.is_shell_name("-zsh") is True
+    assert sessions.is_shell_name("/bin/zsh") is True
     assert sessions.is_shell_name("node") is False
     assert sessions.is_shell_name("claude") is False
 

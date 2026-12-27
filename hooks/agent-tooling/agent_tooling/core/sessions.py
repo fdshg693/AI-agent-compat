@@ -401,7 +401,8 @@ def end_session(agent, session_id, *, directory=None):
 
 
 def is_shell_name(name):
-    base = os.path.basename(str(name or "")).lower()
+    # A login shell is called "-zsh".
+    base = os.path.basename(str(name or "")).lower().removeprefix("-")
     for suffix in (".exe", ".cmd", ".bat", ".com"):
         if base.endswith(suffix):
             base = base[: -len(suffix)]
@@ -515,9 +516,10 @@ def prune(directory=None, *, now=None, ttl=None):
 
 
 def _ps_value(pid, option):
+    """One field of a process. ``option`` ends with ``=``, so ``ps`` prints no header."""
     try:
         result = subprocess.run(
-            ["ps", "-o", option, "-p", str(pid)],
+            ["ps", "-ww", "-o", option, "-p", str(pid)],
             capture_output=True,
             text=True,
             check=False,
@@ -526,10 +528,7 @@ def _ps_value(pid, option):
         return None
     if result.returncode != 0:
         return None
-    lines = result.stdout.strip().splitlines()
-    if len(lines) < 2:
-        return None
-    return lines[1].strip() or None
+    return result.stdout.strip() or None
 
 
 def _linux_process_name(pid):
