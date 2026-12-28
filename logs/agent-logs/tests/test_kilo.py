@@ -161,7 +161,7 @@ def test_secret_tables_never_read(fixture_home, monkeypatch):
 def test_find_session(fixture_home):
     fixture_home("kilo")
     a = KiloAdapter()
-    assert find_session([a], "kilo:" + SUB)[1].parent_id == MAIN
+    assert find_session([a], "kilo:" + SUB).parent_id == MAIN
 
 
 def test_cli_end_to_end(fixture_home, capsys):
@@ -189,3 +189,19 @@ def test_cli_end_to_end(fixture_home, capsys):
     assert cli.main(["sessions", "--tool", "kilo", "--since", "2026-06-01"]) == 0
     out = capsys.readouterr().out
     assert NEW in out and MAIN not in out
+
+
+def test_activities(activities):
+    child = "ses_0000000000000000000000000q"
+    keys = ("call_id", "name", "trigger", "status", "duration_ms", "child_id")
+    assert activities("kilo", "--kind", "skill", keys=keys) == [
+        ("call_1", "review", "model", "ok", 200, None),
+        ("call_2", "missing", "model", "error", 100, None),
+        ("call_3", "refused", "model", None, 100, None),
+    ]
+    assert activities("kilo", "--kind", "subagent", keys=keys) == [
+        ("call_4", "explore", "model", "ok", 5000, child),
+        ("call_5", "explore", "model", "ok", 2000, child),  # the same child, resumed
+        ("call_6", "general", "model", None, None, "ses_gone"),  # background: only launched
+        ("call_7", "general", "model", None, 1000, None),  # interrupted
+    ]

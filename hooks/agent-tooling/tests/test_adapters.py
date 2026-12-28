@@ -1,21 +1,28 @@
-"""Adapter stdin/stdout contracts. Does not start GUI agents."""
+"""stdin/stdout of the context hooks. Does not start GUI agents."""
 
 from __future__ import annotations
 
-import io
 import json
+import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 import pytest
+from agent_hook_kit.antigravity import ANTIGRAVITY
+from agent_hook_kit.claude import CLAUDE
+from agent_hook_kit.codex import CODEX
+from agent_hook_kit.cursor import CURSOR
+from agent_hook_kit.kilo import KILO
+from agent_hook_kit.testing import HookTester
 
-from agent_tooling.adapters.antigravity import nested_agents_md as antigravity_nested
-from agent_tooling.adapters.claude import nested_agents_md as claude_nested
-from agent_tooling.adapters.codex import nested_agents_md as codex_nested
-from agent_tooling.adapters.cursor import nested_agents_md as cursor_nested
-from agent_tooling.adapters.kilo import nested_agents_md as kilo_nested
+from agent_tooling.hooks.scenarios.nested_agents_md.body import hook
+from agent_tooling.hooks.scenarios.scoped_rules.body import hook as scoped_hook
+
+AGENTS = {agent.name: agent for agent in (CLAUDE, CODEX, CURSOR, ANTIGRAVITY, KILO)}
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "agent_tooling"
 GENERATED = PACKAGE_ROOT / "hooks" / "generated"
@@ -55,6 +62,7 @@ def test_codex_bash_injects_nested_agents_md(tmp_path: Path):
     code, stdout = run_complete(
         "codex",
         {
+            "hook_event_name": "PreToolUse",
             "cwd": str(repo),
             "session_id": f"adapter-codex-{tmp_path.name}",
             "tool_name": "Bash",
@@ -74,6 +82,7 @@ def test_codex_untouched_exits_silent(tmp_path: Path):
     code, stdout = run_complete(
         "codex",
         {
+            "hook_event_name": "PreToolUse",
             "cwd": str(repo),
             "session_id": f"adapter-codex-empty-{tmp_path.name}",
             "tool_name": "Bash",
@@ -92,6 +101,7 @@ def test_claude_read_injects_agents_md(tmp_path: Path):
     code, stdout = run_complete(
         "claude",
         {
+            "hook_event_name": "PreToolUse",
             "cwd": str(repo),
             "session_id": f"adapter-claude-{tmp_path.name}",
             "tool_name": "Read",
@@ -119,6 +129,7 @@ def test_claude_skips_dir_with_claude_md(tmp_path: Path):
     code, stdout = run_complete(
         "claude",
         {
+            "hook_event_name": "PreToolUse",
             "cwd": str(repo),
             "session_id": f"adapter-claude-skip-{tmp_path.name}",
             "tool_name": "Read",
@@ -141,6 +152,7 @@ def test_cursor_post_tool_use_additional_context(tmp_path: Path):
     code, stdout = run_complete(
         "cursor",
         {
+            "hook_event_name": "postToolUse",
             "cwd": str(repo),
             "conversation_id": f"adapter-cursor-{tmp_path.name}",
             "tool_name": "Read",
@@ -169,7 +181,11 @@ def test_antigravity_pre_tool_use_then_pre_invocation(tmp_path: Path):
         {
             "conversationId": session,
             "workspacePaths": [str(repo)],
-            "toolCall": {"args": {"AbsolutePath": str(repo / "pkg" / "file.py")}},
+            "hookEventName": "PreToolUse",
+            "toolCall": {
+                "name": "view_file",
+                "args": {"AbsolutePath": str(repo / "pkg" / "file.py")},
+            },
         },
     )
     assert pre_code == 0
@@ -180,12 +196,13 @@ def test_antigravity_pre_tool_use_then_pre_invocation(tmp_path: Path):
         {
             "conversationId": session,
             "workspacePaths": [str(repo)],
+            "hookEventName": "PreInvocation",
             "invocationNum": 1,
         },
     )
     assert inv_code == 0
     body = json.loads(inv_out)
-    msg = body["injectSteps"][0]["ephemeralMessage"]
+    msg = body["injectSteps"][0]["systemMessage"]["systemMessage"]
     assert "pkg/AGENTS.md:" in msg
     assert "ag-pkg" in msg
 
@@ -202,7 +219,8 @@ def test_antigravity_path_arg_key_is_recorded(tmp_path: Path):
         {
             "conversationId": session,
             "workspacePaths": [str(repo)],
-            "toolCall": {"args": {"Path": str(repo / "pkg" / "file.py")}},
+            "hookEventName": "PreToolUse",
+            "toolCall": {"name": "read_file", "args": {"Path": str(repo / "pkg" / "file.py")}},
         },
     )
     assert pre_code == 0
@@ -213,11 +231,12 @@ def test_antigravity_path_arg_key_is_recorded(tmp_path: Path):
         {
             "conversationId": session,
             "workspacePaths": [str(repo)],
+            "hookEventName": "PreInvocation",
             "invocationNum": 1,
         },
     )
     assert inv_code == 0
-    msg = json.loads(inv_out)["injectSteps"][0]["ephemeralMessage"]
+    msg = json.loads(inv_out)["injectSteps"][0]["systemMessage"]["systemMessage"]
     assert "ag-path" in msg
 
 
@@ -228,6 +247,7 @@ def test_antigravity_pre_invocation_without_pending_is_empty(tmp_path: Path):
         {
             "conversationId": f"adapter-ag-empty-{tmp_path.name}",
             "workspacePaths": [str(repo)],
+            "hookEventName": "PreInvocation",
             "invocationNum": 1,
         },
     )
@@ -243,6 +263,7 @@ def test_kilo_python_returns_additional_context(tmp_path: Path):
     code, stdout = run_complete(
         "kilo",
         {
+            "hook_event_name": "tool.execute.after",
             "cwd": str(repo),
             "session_id": f"adapter-kilo-{tmp_path.name}",
             "tool_name": "read",
@@ -256,11 +277,12 @@ def test_kilo_python_returns_additional_context(tmp_path: Path):
     assert "kilo-pkg" in body["additionalContext"]
 
 
-def test_kilo_python_empty_context_when_nothing_found(tmp_path: Path):
+def test_kilo_python_is_silent_when_nothing_found(tmp_path: Path):
     repo = make_repo(tmp_path, {"pkg/file.py": "x\n"})
     code, stdout = run_complete(
         "kilo",
         {
+            "hook_event_name": "tool.execute.after",
             "cwd": str(repo),
             "session_id": f"adapter-kilo-empty-{tmp_path.name}",
             "tool_name": "read",
@@ -268,20 +290,22 @@ def test_kilo_python_empty_context_when_nothing_found(tmp_path: Path):
         },
     )
     assert code == 0
-    assert json.loads(stdout) == {"additionalContext": ""}
+    assert stdout == ""
 
 
-def test_kilo_ts_spawn_contract():
-    text = (GENERATED / "kilo" / "nested_agents_md.ts").read_text(encoding="utf-8")
-    assert "spawnSync" in text
-    assert "additionalContext" in text
-    assert "<system-reminder>" in text
-    assert "output.output" in text
-    assert "output.args =" not in text
-    assert "throw" not in text
-    assert "input.tool" in text
-    assert "python" in text
-    assert "python3" in text
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_kilo_plugin_behaviour():
+    """Loads the TypeScript plugin in Node (22.18+ strips the types) with its Python side."""
+    result = subprocess.run(
+        ["node", "--test", str(Path(__file__).parent / "kilo" / "nested_agents_md.test.mjs")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+        env={**os.environ, "KILO_NESTED_DIR": str(GENERATED / "kilo")},
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 _NESTED_HEADERS = {
@@ -313,34 +337,15 @@ _NESTED_LIMITS = {
 }
 
 
-def _run_in_process(agent: str, repo: Path, monkeypatch, capsys) -> str:
+def _injected(agent: str, repo: Path) -> str | None:
     """Touch a/b/c/file.py and return the injected context."""
+    tester = HookTester(hook, AGENTS[agent], cwd=repo)
     target = str(repo / "a" / "b" / "c" / "file.py")
-    session = "in-process"
-
-    def feed(module, event: dict) -> dict:
-        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(event)))
-        assert module.main() == 0
-        return json.loads(capsys.readouterr().out)
-
-    if agent == "antigravity":
-        event = {"conversationId": session, "workspacePaths": [str(repo)]}
-        antigravity_nested.handle_pre_tool_use(
-            {**event, "toolCall": {"args": {"AbsolutePath": target}}}
-        )
-        assert json.loads(capsys.readouterr().out) == {"decision": "allow"}
-        assert antigravity_nested.handle_pre_invocation({**event, "invocationNum": 1}) == 0
-        return json.loads(capsys.readouterr().out)["injectSteps"][0]["ephemeralMessage"]
-
-    event = {"cwd": str(repo), "session_id": session, "tool_name": "Read"}
-    event["tool_input"] = {"file_path": target}
-    if agent == "claude":
-        return feed(claude_nested, event)["hookSpecificOutput"]["additionalContext"]
-    if agent == "codex":
-        return feed(codex_nested, event)["hookSpecificOutput"]["additionalContext"]
-    if agent == "cursor":
-        return feed(cursor_nested, event)["additional_context"]
-    return feed(kilo_nested, event)["additionalContext"]
+    samples = tester.samples
+    # Codex has no tool that reads a file.
+    return tester.before(
+        samples.write(target, "x") if agent == "codex" else samples.read(target)
+    ).context
 
 
 def _chain_repo(tmp_path: Path, monkeypatch, contents: list[str]) -> Path:
@@ -356,9 +361,9 @@ def _chain_repo(tmp_path: Path, monkeypatch, contents: list[str]) -> Path:
 
 
 @pytest.mark.parametrize("agent", sorted(_NESTED_HEADERS))
-def test_nested_context_exact_format_and_order(agent, tmp_path: Path, monkeypatch, capsys):
+def test_nested_context_exact_format_and_order(agent, tmp_path: Path, monkeypatch):
     repo = _chain_repo(tmp_path, monkeypatch, ["one", "two", "three"])
-    assert _run_in_process(agent, repo, monkeypatch, capsys) == (
+    assert _injected(agent, repo) == (
         _NESTED_HEADERS[agent] + "\n\n"
         "a/AGENTS.md:\none\n\n"
         "a/b/AGENTS.md:\ntwo\n\n"
@@ -368,7 +373,7 @@ def test_nested_context_exact_format_and_order(agent, tmp_path: Path, monkeypatc
 
 @pytest.mark.parametrize("over", [-1, 0, 1])
 @pytest.mark.parametrize("agent", sorted(_NESTED_HEADERS))
-def test_nested_context_cumulative_limit(agent, over, tmp_path: Path, monkeypatch, capsys):
+def test_nested_context_cumulative_limit(agent, over, tmp_path: Path, monkeypatch):
     limit, unit = _NESTED_LIMITS[agent]
     first = "あ" * 100
     first_block = f"a/AGENTS.md:\n{first}\n"
@@ -380,34 +385,89 @@ def test_nested_context_cumulative_limit(agent, over, tmp_path: Path, monkeypatc
 
     note = f"(truncated: remaining AGENTS.md files omitted, over {limit} {unit})"
     parts = [first_block, note if over > 0 else second_block]
-    assert _run_in_process(agent, repo, monkeypatch, capsys) == (
-        _NESTED_HEADERS[agent] + "\n\n" + "\n".join(parts)
-    )
+    assert _injected(agent, repo) == (_NESTED_HEADERS[agent] + "\n\n" + "\n".join(parts))
 
 
 @pytest.mark.parametrize("agent", sorted(_NESTED_HEADERS))
-def test_nested_context_stops_at_first_oversized_file(agent, tmp_path: Path, monkeypatch, capsys):
+def test_nested_context_stops_at_first_oversized_file(agent, tmp_path: Path, monkeypatch):
     limit, unit = _NESTED_LIMITS[agent]
     repo = _chain_repo(tmp_path, monkeypatch, ["x" * limit, "small"])
-    assert _run_in_process(agent, repo, monkeypatch, capsys) == (
+    assert _injected(agent, repo) == (
         _NESTED_HEADERS[agent]
         + f"\n\n(truncated: remaining AGENTS.md files omitted, over {limit} {unit})"
     )
 
 
-def test_antigravity_handle_pre_invocation_empty_outputs(tmp_path: Path, monkeypatch, capsys):
-    repo = _chain_repo(tmp_path, monkeypatch, [])
-    event = {"conversationId": "empty", "workspacePaths": [str(repo)], "invocationNum": 1}
+@pytest.mark.parametrize("agent", sorted(_NESTED_HEADERS))
+def test_nested_context_is_added_once_per_session(agent, tmp_path: Path, monkeypatch):
+    repo = _chain_repo(tmp_path, monkeypatch, ["one"])
+    tester = HookTester(hook, AGENTS[agent], cwd=repo)
+    call = tester.samples.shell("cat a/b/c/file.py")
+    assert tester.before(call).context
+    assert tester.before(call).no_opinion
+    tester.session_id += "-next"
+    assert tester.before(call).context
 
-    assert antigravity_nested.handle_pre_invocation(event) == 0
-    assert capsys.readouterr().out == "{}\n"
 
-    antigravity_nested.handle_pre_tool_use(
-        {**event, "toolCall": {"args": {"AbsolutePath": str(repo / "a/b/c/file.py")}}}
+@pytest.mark.parametrize("agent", sorted(_NESTED_HEADERS))
+def test_nested_file_that_did_not_fit_comes_with_the_next_call(agent, tmp_path: Path):
+    limit, _unit = _NESTED_LIMITS[agent]
+    repo = make_repo(
+        tmp_path, {"a/AGENTS.md": "x" * limit, "a/b/AGENTS.md": "small", "a/b/file.py": "x"}
     )
-    capsys.readouterr()
-    assert antigravity_nested.handle_pre_invocation(event) == 0
-    assert capsys.readouterr().out == "{}\n"
+    tester = HookTester(hook, AGENTS[agent], cwd=repo)
+    call = tester.samples.shell("cat a/b/file.py")
+    assert "small" not in (tester.before(call).context or "")
+    assert (tester.before(call).context or "").endswith("a/b/AGENTS.md:\nsmall\n")
+    assert tester.before(call).no_opinion
+
+
+@pytest.mark.parametrize("agent", sorted(_NESTED_HEADERS))
+def test_nested_file_that_appears_later_is_added(agent, tmp_path: Path):
+    repo = make_repo(tmp_path, {"pkg/file.py": "x"})
+    tester = HookTester(hook, AGENTS[agent], cwd=repo)
+    call = tester.samples.shell("cat pkg/file.py")
+    assert tester.before(call).no_opinion
+    _write(repo / "pkg/AGENTS.md", "late")
+    assert "late" in (tester.before(call).context or "")
+
+
+@pytest.fixture
+def nested_repo(tmp_path: Path) -> Path:
+    return make_repo(tmp_path, {"pkg/AGENTS.md": "text", "pkg/file.py": "x"})
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex", "kilo"])
+def test_nested_file_is_added_again_after_a_compaction(agent, nested_repo: Path):
+    _check_compaction(HookTester(hook, AGENTS[agent], cwd=nested_repo))
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex"])
+def test_nested_file_is_added_to_every_subagent(agent, nested_repo: Path):
+    _check_subagents(HookTester(hook, AGENTS[agent], cwd=nested_repo))
+
+
+def test_nested_file_is_added_again_after_clear_on_codex(nested_repo: Path):
+    _check_clear(HookTester(hook, AGENTS["codex"], cwd=nested_repo))
+
+
+@pytest.mark.parametrize("agent", sorted(_NESTED_HEADERS))
+def test_nested_context_leaves_out_what_the_agent_loads(agent, tmp_path: Path, monkeypatch):
+    """The root file never; the ones above the cwd only where the agent stops at the root."""
+    repo = _chain_repo(tmp_path, monkeypatch, ["one", "two", "three"])
+    _write(repo / "AGENTS.md", "root")
+    tester = HookTester(hook, AGENTS[agent], cwd=repo / "a" / "b")
+    result = tester.before(tester.samples.shell("cat c/file.py"), **_workspace(agent, repo))
+    names = re.findall(r"^(\S+AGENTS\.md):$", result.context or "", re.M)
+    above = [] if agent in ("claude", "codex") else ["a/AGENTS.md", "a/b/AGENTS.md"]
+    assert names == [*above, "a/b/c/AGENTS.md"]
+
+
+def _workspace(agent: str, repo: Path) -> dict:
+    """The open folder, for the agents that send it: it stays the root when the cwd moves."""
+    key = {"cursor": "workspace_roots", "antigravity": "workspacePaths"}.get(agent)
+    cwd = {"cwd": str(repo / "a" / "b")}
+    return {**cwd, key: [str(repo)]} if key else cwd
 
 
 def _rule_fixture(tmp_path: Path) -> Path:
@@ -427,6 +487,7 @@ def test_scoped_codex_apply_patch_accepts_new_path(tmp_path: Path):
         {
             "cwd": str(repo),
             "session_id": f"scoped-codex-{tmp_path}",
+            "hook_event_name": "PreToolUse",
             "tool_name": "apply_patch",
             "tool_input": {"command": "*** Add File: new.py\n"},
         },
@@ -443,6 +504,7 @@ def test_scoped_claude_read_uses_additional_context(tmp_path: Path):
         {
             "cwd": str(repo),
             "session_id": f"scoped-claude-{tmp_path}",
+            "hook_event_name": "PreToolUse",
             "tool_name": "Read",
             "tool_input": {"file_path": "pkg/file.py"},
         },
@@ -454,13 +516,17 @@ def test_scoped_claude_read_uses_additional_context(tmp_path: Path):
 
 def test_scoped_cursor_and_kilo_output_contracts(tmp_path: Path):
     repo = _rule_fixture(tmp_path)
-    for agent, key in (("cursor", "additional_context"), ("kilo", "additionalContext")):
+    for agent, key, event, tool in (
+        ("cursor", "additional_context", "postToolUse", "Read"),
+        ("kilo", "additionalContext", "tool.execute.after", "read"),
+    ):
         code, stdout = run_complete(
             agent,
             {
                 "cwd": str(repo),
                 "session_id": f"scoped-{agent}-{tmp_path}",
-                "tool_name": "read",
+                "hook_event_name": event,
+                "tool_name": tool,
                 "tool_input": {"path": "pkg/file.py", "filePath": "pkg/file.py"},
             },
             "scoped_rules",
@@ -477,7 +543,11 @@ def test_scoped_antigravity_buffers_until_invocation(tmp_path: Path):
         {
             "conversationId": session,
             "workspacePaths": [str(repo)],
-            "toolCall": {"args": {"TargetFile": str(repo / "pkg/file.py")}},
+            "hookEventName": "PreToolUse",
+            "toolCall": {
+                "name": "write_to_file",
+                "args": {"TargetFile": str(repo / "pkg/file.py")},
+            },
         },
         "scoped_rules",
     )
@@ -485,11 +555,17 @@ def test_scoped_antigravity_buffers_until_invocation(tmp_path: Path):
     assert json.loads(stdout) == {"decision": "allow"}
     code, stdout = run_complete(
         "antigravity",
-        {"conversationId": session, "workspacePaths": [str(repo)], "invocationNum": 1},
+        {
+            "conversationId": session,
+            "workspacePaths": [str(repo)],
+            "hookEventName": "PreInvocation",
+            "invocationNum": 1,
+        },
         "scoped_rules",
     )
     assert code == 0
-    assert "scoped-rule" in json.loads(stdout)["injectSteps"][0]["ephemeralMessage"]
+    # The model reads a systemMessage; the hook used the deprecated ephemeralMessage before.
+    assert "scoped-rule" in json.loads(stdout)["injectSteps"][0]["systemMessage"]["systemMessage"]
 
 
 def test_scoped_bash_with_no_recognizable_path_is_silent(tmp_path: Path):
@@ -499,6 +575,7 @@ def test_scoped_bash_with_no_recognizable_path_is_silent(tmp_path: Path):
         {
             "cwd": str(repo),
             "session_id": f"scoped-codex-empty-{tmp_path}",
+            "hook_event_name": "PreToolUse",
             "tool_name": "Bash",
             "tool_input": {"command": "echo 'not a file read'"},
         },
@@ -506,3 +583,129 @@ def test_scoped_bash_with_no_recognizable_path_is_silent(tmp_path: Path):
     )
     assert code == 0
     assert stdout.strip() == ""
+
+
+RULE_HEADINGS = {
+    "claude": "The following Claude Rules apply to paths you are about to read or edit:",
+    "codex": "The following Claude Rules apply to paths you are about to read or edit:",
+    "cursor": "The following Claude Rules apply to the paths just touched:",
+    "antigravity": (
+        "The following Claude Rules apply to paths touched since the last model invocation:"
+    ),
+    "kilo": "The following Claude Rules apply to the tool call that just ran:",
+}
+
+
+@pytest.fixture
+def scoped(tmp_path: Path, monkeypatch):
+    """A repository with one Rule, and a tester per agent with an isolated session cache."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    repo = _rule_fixture(tmp_path)
+    return repo, lambda agent: HookTester(scoped_hook, AGENTS[agent], cwd=repo)
+
+
+@pytest.mark.parametrize("agent", sorted(RULE_HEADINGS))
+def test_scoped_rule_is_added_once_per_session_and_again_when_it_changes(agent, scoped):
+    repo, tester_for = scoped
+    tester = tester_for(agent)
+    call = tester.samples.shell("cat pkg/file.py")
+    matched = ".claude/rules/python.md (matched pkg/file.py):\n"
+    assert tester.before(call).context == (f"{RULE_HEADINGS[agent]}\n\n{matched}scoped-rule\n")
+    assert tester.before(call).no_opinion
+    _write(repo / ".claude/rules/python.md", '---\npaths:\n  - "**/*.py"\n---\nchanged\n')
+    assert "changed" in (tester.before(call).context or "")
+
+
+@pytest.mark.parametrize("agent", sorted(RULE_HEADINGS))
+def test_scoped_rules_over_the_limit_are_left_out(agent, scoped):
+    repo, tester_for = scoped
+    limit = 10_000 if agent == "claude" else 16_000
+    body = "x" * limit
+    _write(repo / ".claude/rules/python.md", f'---\npaths:\n  - "**/*.py"\n---\n{body}\n')
+    tester = tester_for(agent)
+    assert tester.before(tester.samples.write("new.py", "x")).context == (
+        f"{RULE_HEADINGS[agent]}\n\n(truncated: remaining Rules omitted, over {limit} chars)"
+    )
+
+
+@pytest.mark.parametrize("agent", sorted(RULE_HEADINGS))
+def test_scoped_rules_that_did_not_fit_come_with_the_next_call(agent, scoped):
+    repo, tester_for = scoped
+    front = '---\npaths:\n  - "**/*.py"\n---\n'
+    for name in ("a", "b"):
+        _write(repo / f".claude/rules/{name}.md", front + name * 9_000)
+    tester = tester_for(agent)
+    call = tester.samples.write("new.py", "x")
+    names = [
+        re.findall(r"rules/(\w+)\.md \(matched", tester.before(call).context or "")
+        for _ in range(3)
+    ]
+    assert names == [["a"], ["b", "python"], []]
+
+
+@pytest.mark.parametrize("agent", sorted(RULE_HEADINGS))
+def test_scoped_rules_ignore_folders(agent, scoped):
+    repo, tester_for = scoped
+    (repo / "pkg.py").mkdir()
+    tester = tester_for(agent)
+    assert tester.before(tester.samples.shell("ls pkg.py")).no_opinion
+
+
+COMPACTING = ("claude", "codex", "kilo")
+SUBAGENT = {"agent_id": "sub-1", "agent_type": "test-type"}
+
+
+@pytest.mark.parametrize("agent", COMPACTING)
+def test_scoped_rule_is_added_again_after_a_compaction(agent, scoped):
+    _, tester_for = scoped
+    _check_compaction(tester_for(agent))
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex"])
+def test_scoped_rule_is_added_to_every_subagent(agent, scoped):
+    _, tester_for = scoped
+    _check_subagents(tester_for(agent))
+
+
+def test_scoped_rule_is_added_again_after_clear_on_codex(scoped):
+    _, tester_for = scoped
+    _check_clear(tester_for("codex"))
+
+
+def _check_compaction(tester: HookTester) -> None:
+    call = tester.samples.shell("cat pkg/file.py")
+    assert tester.before(call).context
+    assert tester.before(call).no_opinion
+    assert tester.compacted().no_opinion
+    assert tester.before(call).context
+    assert tester.before(call).no_opinion
+
+
+def _check_subagents(tester: HookTester) -> None:
+    """Each gets it once, and the compaction of one leaves the others alone."""
+    call = tester.samples.shell("cat pkg/file.py")
+    assert tester.before(call).context
+    assert tester.before(call, **SUBAGENT).context
+    assert tester.before(call, **SUBAGENT).no_opinion
+    tester.compacted(**SUBAGENT)
+    assert tester.before(call).no_opinion
+    assert tester.before(call, **SUBAGENT).context
+
+
+def _check_clear(tester: HookTester) -> None:
+    call = tester.samples.shell("cat pkg/file.py")
+    assert tester.before(call).context
+    tester.session_start("resume")
+    assert tester.before(call).no_opinion
+    tester.session_start("clear")
+    assert tester.before(call).context
+
+
+@pytest.mark.parametrize("agent", sorted(RULE_HEADINGS))
+def test_scoped_rules_failure_lets_the_tool_run(agent, scoped):
+    repo, tester_for = scoped
+    _write(repo / ".claude/rules/python.md", "no frontmatter\n")
+    tester = tester_for(agent)
+    result = tester.before(tester.samples.write("new.py", "x"))
+    assert result.no_opinion
+    assert "missing YAML frontmatter" in (result.error or "")

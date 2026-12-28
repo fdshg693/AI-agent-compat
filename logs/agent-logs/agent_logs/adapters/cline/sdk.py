@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from agent_logs.adapters.base import set_origin
 from agent_logs.adapters.cline.common import (
     EventTally,
     load_json,
@@ -18,20 +20,25 @@ from agent_logs.adapters.cline.common import (
     uncached,
     volume,
 )
-from agent_logs.model import Event, Session
+from agent_logs.model import Activity, Event, Session
 from agent_logs.paths import normalize_path
 from agent_logs.readers import dumps_compact, open_sqlite, table_names, text_of
 from agent_logs.timeutil import parse_ts
 
 
+# ``subagent`` and ``unknown`` do not say where a session was started.
+_ORIGINS = {"cli": "terminal", "vscode": "vscode", "unknown": None}
+_REFUSED = "requires approval in a TTY session"
+
+
 class SdkReader:
-    def __init__(self, tool: str, warn: Callable[[str], None]) -> None:
+    def __init__(self, tool: str, warn: Callable[..., None]) -> None:
         self.tool = tool
         self.warn = warn
 
     def index_rows(self, db: Path) -> dict[str, dict[str, Any]]:
         try:
-            with open_sqlite(db, mode="ro") as conn:
+            with open_sqlite(db) as conn:
                 if "sessions" not in table_names(conn):
                     return {}
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}
@@ -49,6 +56,8 @@ class SdkReader:
                         "metadata_json",
                         "messages_path",
                         "parent_session_id",
+                        "parent_agent_id",
+                        "agent_id",
                         "is_subagent",
                         "updated_at",
                     )
@@ -59,7 +68,7 @@ class SdkReader:
                 rows = conn.execute(f"SELECT {', '.join(want)} FROM sessions").fetchall()
                 return {r["session_id"]: dict(r) for r in rows if r["session_id"]}
         except Exception as exc:  # noqa: BLE001 - sqlite / copy errors
-            self.warn(f"{db}: {exc}")
+            self.warn(f"{db}: {exc}", kind="index", file=db)
             return {}
 
     def session(
@@ -88,6 +97,7 @@ class SdkReader:
         if s.source == "subagent" or row.get("is_subagent") in (1, True, "1"):
             s.source = "subagent"
         s.parent_id = parent or row.get("parent_session_id") or None
+        set_origin(s, [v for v in [pick("source")] if v != "subagent"], _ORIGINS)
         s.cwd = pick("cwd")
         s.project = normalize_path(pick("workspace_root") or s.cwd)
         s.started_at = parse_ts(pick("started_at"))
@@ -135,6 +145,114 @@ class SdkReader:
                 yield Event(role="system", kind="system", text=text_of(content), **base)
             else:
                 yield Event(kind="raw", **base)
+
+    def activities(self, data: Any, sid: str, prompts: dict[str, str | None]) -> Iterator[Activity]:
+        """``prompts``: child session id -> first prompt, to find the child of each call."""
+        calls: dict[str | None, Activity] = {}
+        asked: dict[str | None, str | None] = {}
+        for ev in self.events(data, sid):
+            name = ev.tool_name or ""
+            if ev.kind == "tool_call":
+                inp = loads(ev.text)
+                inp = inp if isinstance(inp, dict) else {}
+                if name == "skills":
+                    kind, label = "skill", inp.get("skill")
+                elif name == "spawn_agent":
+                    kind, label = "subagent", None
+                elif name.startswith("subagent_"):
+                    kind, label = "subagent", name[len("subagent_") :]
+                else:
+                    continue
+                calls[ev.call_id] = Activity(
+                    session_id=sid,
+                    tool=self.tool,
+                    kind=kind,
+                    ts=ev.ts,
+                    name=label or None,
+                    trigger="model",
+                    call_id=ev.call_id,
+                )
+                if kind == "subagent":
+                    asked[ev.call_id] = _stripped(inp.get("task") or inp.get("prompt"))
+            elif ev.kind == "tool_result" and ev.call_id in calls:
+                _finish(calls[ev.call_id], ev.text or "", _is_error(ev))
+        children: dict[str | None, list[str]] = {}
+        for child, prompt in prompts.items():
+            children.setdefault(prompt, []).append(child)
+        times_asked = Counter(asked.values())
+        for cid, prompt in asked.items():
+            found = children.get(prompt, []) if prompt else []
+            if len(found) == 1 and times_asked[prompt] == 1:
+                calls[cid].child_id = found[0]
+        yield from calls.values()
+
+
+def _finish(act: Activity, text: str, is_error: bool) -> None:
+    if is_error:
+        # Without a terminal to ask, the call is refused rather than failed.
+        act.status = None if _REFUSED in text else "error"
+    elif act.kind == "skill":
+        act.status = "error" if _missing_skill(text) else "ok"
+    else:
+        result = loads(text)
+        result = result if isinstance(result, dict) else {}
+        reason = result.get("finishReason")
+        if reason:
+            act.status = {"error": "error", "aborted": None}.get(reason, "ok")
+        usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
+        used = [to_int(usage.get(k)) for k in ("inputTokens", "outputTokens")]
+        if None not in used:
+            act.tokens_total = sum(used)
+
+
+def _missing_skill(text: str) -> bool:
+    return text.startswith('Skill "') and '" not found.' in text
+
+
+def _worked(block: dict, tool: str | None, text: str) -> bool | None:
+    """One call can hold several commands or files; any failed one makes it a failure."""
+    if block.get("is_error"):
+        return None if _REFUSED in text else False
+    content = block.get("content")
+    if isinstance(content, str) and content.lstrip().startswith("["):
+        content = loads(content)
+    items = content if isinstance(content, list) else []
+    if any(isinstance(i, dict) and i.get("success") is False for i in items):
+        return False
+    return not (tool == "skills" and _missing_skill(text))
+
+
+def _is_error(ev: Event) -> bool:
+    content = ev.raw.get("content") if isinstance(ev.raw, dict) else None
+    return any(
+        isinstance(b, dict) and b.get("tool_use_id") == ev.call_id and bool(b.get("is_error"))
+        for b in (content if isinstance(content, list) else [])
+    )
+
+
+def _stripped(value: Any) -> str | None:
+    return value.strip() or None if isinstance(value, str) else None
+
+
+def first_prompt(data: Any) -> str | None:
+    messages = data.get("messages") if isinstance(data, dict) else None
+    for msg in messages if isinstance(messages, list) else []:
+        if isinstance(msg, dict) and msg.get("role") == "user":
+            return _stripped(text_of(msg.get("content")))
+    return None
+
+
+def parent_of(row: dict | None, rows: dict[str, dict]) -> str | None:
+    """Session id of the direct parent of an index row."""
+    if not row:
+        return None
+    top = row.get("parent_session_id") or None
+    agent = row.get("parent_agent_id")
+    if top and agent:
+        for sid, r in rows.items():
+            if r.get("agent_id") == agent and top in (sid, r.get("parent_session_id")):
+                return sid
+    return top
 
 
 def _assistant_events(
@@ -191,12 +309,15 @@ def _user_events(
                 yield Event(role="user", kind="message", text=text_of(b["text"]), **base)
         elif bt == "tool_result":
             cid = b.get("tool_use_id")
+            name = b.get("name") or tool_names.get(cid)
+            text = text_of(b.get("content"))
             yield Event(
                 role="tool",
                 kind="tool_result",
                 call_id=cid,
-                tool_name=b.get("name") or tool_names.get(cid),
-                text=text_of(b.get("content")),
+                tool_name=name,
+                text=text,
+                ok=_worked(b, name, text or ""),
                 **base,
             )
         else:

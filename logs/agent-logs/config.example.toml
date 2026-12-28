@@ -1,0 +1,20 @@
+# Settings of `agent-logs push`. Written by `agent-logs init`; copy it by hand only if you must.
+# Place: $XDG_CONFIG_HOME/agent-logs/config.toml, else ~/.config/agent-logs/config.toml (every OS).
+# Nothing in a repository (.env or other settings) is read.
+
+# Name of this device: up to 40 of a-z 0-9 and "-". Every device needs its own, and Windows and
+# WSL on one machine need two. Use the same name as for agent-mailbox.
+device = "my-mac"
+
+# One table per store. --remote can be left out when there is only one.
+# "dir" is a folder. `init` puts a file ".agent-logs-store" in it; without it, push stops.
+[remotes.main]
+type = "dir"
+path = "/Volumes/backup/agent-logs"
+
+# "azure-blob" is a container of Azure Blob Storage that exists. It needs the extra: agent-logs[azure].
+# connection_string: with an account key or a SAS, written here or as "env:NAME" of a variable.
+# [remotes.cloud]
+# type = "azure-blob"
+# connection_string = "env:AGENT_LOGS_AZURE"
+# container = "agent-logs"

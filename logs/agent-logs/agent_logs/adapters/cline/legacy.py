@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from agent_logs.adapters.base import derive_origin
 from agent_logs.adapters.cline.common import (
     EventTally,
     load_json,
@@ -30,10 +31,15 @@ _EDITORS = {
     "Cursor": "cursor-legacy",
     "Windsurf": "windsurf-legacy",
 }
+# The other editors are forks of VS Code; ``cli-legacy`` can also be JetBrains.
+_ORIGINS = dict.fromkeys(_EDITORS.values(), "ide") | {
+    "vscode-legacy": "vscode",
+    "vscode-insiders-legacy": "vscode",
+}
 
 
 class LegacyReader:
-    def __init__(self, tool: str, warn: Callable[[str], None]) -> None:
+    def __init__(self, tool: str, warn: Callable[..., None]) -> None:
         self.tool = tool
         self.warn = warn
 
@@ -50,6 +56,7 @@ class LegacyReader:
     def session(self, tid: str, source: str, td: Path, h: dict | None) -> Session | None:
         h = h or {}
         s = Session(id=tid, tool=self.tool, source=source)
+        derive_origin(s, _ORIGINS.get(source))
         ui_path = td / "ui_messages.json"
         s.path = str(ui_path)
         s.ref = ("legacy", ui_path, td)

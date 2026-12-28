@@ -33,11 +33,6 @@ def make_repo(tmp_path: Path, files: dict[str, str]) -> Path:
     return repo
 
 
-def session(tmp_path: Path, label: str) -> str:
-    digest = hashlib.sha1(str(tmp_path).encode("utf-8")).hexdigest()[:12]
-    return f"{label}-{digest}"
-
-
 def rule(*paths: str, body: str = "rule body\n") -> str:
     listed = "\n".join(f'  - "{path}"' for path in paths)
     return f"---\npaths:\n{listed}\n---\n{body}"
@@ -100,7 +95,6 @@ def test_discovery_matches_touched_paths_without_expanding_globs(tmp_path: Path)
     found = discover_scoped_rules(
         repo,
         ["src\\app.py", "docs/readme.md", "new/file.py"],
-        session_id=session(tmp_path, "rules-match"),
     )
 
     assert [item.rule_path for item in found] == [
@@ -120,7 +114,6 @@ def test_discovery_returns_no_candidates_for_unmatched_paths(tmp_path: Path):
         discover_scoped_rules(
             repo,
             ["docs/readme.md"],
-            session_id=session(tmp_path, "rules-empty"),
         )
         == []
     )
@@ -132,7 +125,6 @@ def test_regex_filter_uses_fullmatch_and_all_patterns(tmp_path: Path):
     found = discover_scoped_rules(
         repo,
         ["src/app.py", "src/app.py.bak"],
-        session_id=session(tmp_path, "rules-regex"),
         file_regexes=(r"src/.*", r".*\.py"),
     )
 
@@ -143,7 +135,6 @@ def test_regex_filter_uses_fullmatch_and_all_patterns(tmp_path: Path):
         discover_scoped_rules(
             repo,
             ["src/app.py"],
-            session_id=session(tmp_path, "rules-invalid-regex"),
             file_regexes=("[",),
         )
 
@@ -151,25 +142,17 @@ def test_regex_filter_uses_fullmatch_and_all_patterns(tmp_path: Path):
         discover_scoped_rules(
             repo,
             ["src/app.py"],
-            session_id=session(tmp_path, "rules-invalid-regex-type"),
             file_regexes=(42,),  # type: ignore[arg-type]
         )
 
 
-def test_rule_cache_is_keyed_by_content_fingerprint(tmp_path: Path):
-    rule_path = ".claude/rules/python.md"
-    repo = make_repo(tmp_path, {rule_path: rule("**/*.py", body="first\n")})
-    session_id = session(tmp_path, "rules-cache")
+def test_discovery_through_a_symlinked_root(tmp_path: Path):
+    repo = make_repo(tmp_path, {".claude/rules/python.md": rule("**/*.py")})
+    link = tmp_path / "link"
+    link.symlink_to(repo, target_is_directory=True)
 
-    first = discover_scoped_rules(repo, ["src/app.py"], session_id=session_id)
-    second = discover_scoped_rules(repo, ["src/app.py"], session_id=session_id)
-    assert len(first) == 1
-    assert second == []
-
-    _write(repo / rule_path, rule("**/*.py", body="changed\n"))
-    third = discover_scoped_rules(repo, ["src/app.py"], session_id=session_id)
-    assert len(third) == 1
-    assert third[0].body == "changed"
+    found = discover_scoped_rules(link, [str(link / "src/app.py")])
+    assert [item.file_path for item in found] == ["src/app.py"]
 
 
 def test_validate_rules_reports_all_invalid_rule_files(tmp_path: Path):
@@ -189,10 +172,7 @@ def test_repository_without_rules_directory_has_no_rules(tmp_path: Path):
     repo = make_repo(tmp_path, {".claude/settings.md": "not a rule\n"})
 
     assert validate_rules(repo) == []
-    assert (
-        discover_scoped_rules(repo, ["src/app.py"], session_id=session(tmp_path, "rules-none"))
-        == []
-    )
+    assert discover_scoped_rules(repo, ["src/app.py"]) == []
 
 
 def test_rules_are_listed_recursively_in_posix_path_order(tmp_path: Path):
@@ -214,9 +194,7 @@ def test_rules_are_listed_recursively_in_posix_path_order(tmp_path: Path):
     ]
 
     assert validate_rules(str(repo)) == expected
-    found = discover_scoped_rules(
-        str(repo), ["app.py"], session_id=session(tmp_path, "rules-order")
-    )
+    found = discover_scoped_rules(str(repo), ["app.py"])
     assert [item.rule_path for item in found] == expected
 
 
@@ -243,24 +221,19 @@ def test_validate_rules_joins_errors_in_path_order(tmp_path: Path):
 def test_discovery_without_usable_paths_does_not_read_rules(tmp_path: Path, touched):
     repo = make_repo(tmp_path, {".claude/rules/broken.md": "no frontmatter\n"})
 
-    assert (
-        discover_scoped_rules(repo, touched, session_id=session(tmp_path, "rules-untouched")) == []
-    )
+    assert discover_scoped_rules(repo, touched) == []
     with pytest.raises(RuleValidationError, match="broken.md: missing YAML frontmatter"):
-        discover_scoped_rules(repo, ["app.py"], session_id=session(tmp_path, "rules-untouched"))
+        discover_scoped_rules(repo, ["app.py"])
 
 
-def test_discovery_reports_sorted_origins_and_remembers_only_matches(tmp_path: Path):
+def test_discovery_reports_sorted_origins(tmp_path: Path):
     repo = make_repo(
         tmp_path,
         {".claude/rules/python.md": rule("src/**", "**/*.py", body="python body\n")},
     )
-    session_id = session(tmp_path, "rules-origins")
 
-    assert discover_scoped_rules(repo, ["docs/a.md"], session_id=session_id) == []
-    found = discover_scoped_rules(
-        repo, ["src/b.py", "../skip.py", "src/a.py"], session_id=session_id
-    )
+    assert discover_scoped_rules(repo, ["docs/a.md"]) == []
+    found = discover_scoped_rules(repo, ["src/b.py", "../skip.py", "src/a.py"])
 
     assert len(found) == 1
     item = found[0]

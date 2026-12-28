@@ -1,0 +1,2 @@
+{"uuid":"nest-1","sessionId":"aaaaaaaa-0000-4000-8000-000000000001","timestamp":"2026-03-01T10:00:22.000Z","cwd":"/Users/alice/app","isSidechain":true,"agentId":"nested","type":"user","message":{"role":"user","content":"task"}}
+{"uuid":"nest-2","sessionId":"aaaaaaaa-0000-4000-8000-000000000001","timestamp":"2026-03-01T10:00:23.000Z","cwd":"/Users/alice/app","isSidechain":true,"agentId":"nested","type":"assistant","message":{"id":"msg_nested","model":"claude-haiku-5-5","role":"assistant","content":[{"type":"text","text":"done"}]}}

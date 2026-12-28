@@ -9,6 +9,8 @@ Spec: skills/plugins/ai-tools-knowledge/skills/copilot-logs/SKILL.md
 - A directory without ``events.jsonl`` (a session that was only opened) is skipped.
 - ``Session.source`` is the host from ``workspace.yaml`` ``client_name``: ``github/cli`` ->
   ``cli``, ``sdk`` with ``vscode.metadata.json`` -> ``vscode``, anything else as recorded.
+- ``origin`` comes from ``client_name`` and, for a session continued in another host,
+  ``last_client_name``. ``sdk`` means VS Code only next to ``vscode.metadata.json``.
 - ``workspace.yaml`` is read as flat top-level ``key: value`` lines (no YAML dependency);
   it only fills cwd / title / times that ``events.jsonl`` lacks.
 - Tokens: the session total is the last ``session.shutdown.data.modelMetrics`` (summed over
@@ -19,6 +21,11 @@ Spec: skills/plugins/ai-tools-knowledge/skills/copilot-logs/SKILL.md
   (the recorded ``cost`` is not USD).
 - Never emitted (prompt / instruction bodies): ``system.message``, ``instruction.update``,
   ``hook.*``. ``session.start`` / ``session.context_changed`` are metadata only.
+- Activities: ``skill.invoked[_ref]`` (not the paired ``skill`` tool call), ``subagent.*`` (the
+  child stays in the same file, so there is no ``child_id``) and ``hook.start`` + ``hook.end``.
+  No record names the hook script, so ``name`` is ``None``. ``success: true`` does not mean
+  "allowed": a denial is read from ``output``. A crashed hook also stops the tool, but counts
+  as ``error``. Of the hook input only the tool names and call ids are looked at.
 - A broken last line is dropped silently (the session may be in use); a broken line in the
   middle is warned about.
 - Never opened: ``config.json`` (account, trusted folders), ``mcp-config.json``, ``ide/``,
@@ -33,10 +40,10 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from agent_logs.adapters.base import Adapter, tally_records
-from agent_logs.model import Event, Filters, Session, SourceInfo
+from agent_logs.adapters.base import EXTRA_NOTE, Adapter, set_origin, tally_records
+from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import home, list_dir, mtime, normalize_path
-from agent_logs.readers import dumps_compact
+from agent_logs.readers import dumps_compact, iter_jsonl
 from agent_logs.timeutil import parse_ts
 
 _TOKEN_KEYS = ("tokens_in", "tokens_out", "tokens_cache_read", "tokens_cache_write")
@@ -45,19 +52,32 @@ _HIDDEN = {"system.message", "instruction.update", "hook.start", "hook.end"}
 # metadata-only event types
 _META = {"session.start", "session.context_changed", "session.resume"}
 _HOSTS = {"github/cli": "cli"}
+_ORIGINS = {"github/cli": "terminal", "vscode-agent-host": "vscode"}
+_ACTIVITY_LINES = ('"skill.invoked', '"subagent.', '"hook.')
+_SKILL_TRIGGERS = {"agent-invoked": "model", "user-invoked": "user"}
+_HOOK_DENIAL = "Denied by preToolUse hook"
 
 
 class CopilotAdapter(Adapter):
     name = "copilot"
     env_var = "AGENT_LOGS_COPILOT_DIR"
+    activity_kinds = ("skill", "subagent", "hook")
+    origin_names = _ORIGINS
+    subagent_totals = True
+    reads_extra_roots = True
 
     def root(self) -> Path:
+        if self.extra_root is not None:
+            return self.extra_root
         env = os.environ.get(self.env_var)
         if env:
             return Path(env)
         if os.environ.get("COPILOT_HOME") and not os.environ.get("AGENT_LOGS_HOME"):
             return Path(os.environ["COPILOT_HOME"])
         return home() / ".copilot"
+
+    def places(self) -> list[Path]:
+        return [self.root() / "session-state"]
 
     # ------------------------------------------------------------ discovery
 
@@ -77,7 +97,9 @@ class CopilotAdapter(Adapter):
                 state.is_dir(),
                 len(files),
                 last,
-                note="CLI + VS Code harness; root via AGENT_LOGS_COPILOT_DIR / COPILOT_HOME / ~/.copilot",
+                note=EXTRA_NOTE
+                if self.extra_root
+                else "CLI + VS Code harness; root via AGENT_LOGS_COPILOT_DIR / COPILOT_HOME / ~/.copilot",
             )
         ]
         db = self.root() / "session-store.db"
@@ -110,7 +132,10 @@ class CopilotAdapter(Adapter):
     def _summarize(self, d: Path, events: Path) -> Session | None:
         ws = _read_flat_yaml(d / "workspace.yaml")
         client = ws.get("client_name")
-        if client == "sdk" and (d / "vscode.metadata.json").is_file():
+        origins = _ORIGINS
+        if "sdk" in (client, ws.get("last_client_name")) and (d / "vscode.metadata.json").is_file():
+            origins = {**_ORIGINS, "sdk": "vscode"}
+        if client == "sdk" and "sdk" in origins:
             source = "vscode"
         else:
             source = _HOSTS.get(client or "", client)
@@ -121,11 +146,12 @@ class CopilotAdapter(Adapter):
             path=str(events),
             ref=events,
         )
+        set_origin(s, [client, ws.get("last_client_name")], origins)
         st = _State()
         try:
             tally = tally_records(s, self._walk(events, st, session_id=s.id))
         except Exception as exc:  # noqa: BLE001 - one bad file must not stop the listing
-            self.warn(f"{events}: {type(exc).__name__}: {exc}")
+            self.warn(f"{events}: {type(exc).__name__}: {exc}", file=events)
             return None
         if st.session_id:
             s.id = st.session_id
@@ -155,7 +181,7 @@ class CopilotAdapter(Adapter):
                 if ev is not None:
                     yield ev
         except OSError as exc:
-            self.warn(f"{path}: {exc}")
+            self.warn(f"{path}: {exc}", file=path)
 
     def _records(self, path: Path) -> Iterator[dict[str, Any]]:
         with open(path, encoding="utf-8", errors="replace") as fh:
@@ -164,7 +190,11 @@ class CopilotAdapter(Adapter):
                 if not line.strip():
                     continue
                 if pending is not None:
-                    self.warn(f"{path}:{pending[0]}: broken JSON line skipped")
+                    self.warn(
+                        f"{path}:{pending[0]}: broken JSON line skipped",
+                        kind="broken-line",
+                        file=path,
+                    )
                     pending = None
                 try:
                     obj = json.loads(line)
@@ -251,6 +281,7 @@ class CopilotAdapter(Adapter):
                         call_id=cid,
                         tool_name=tool_names.get(cid or ""),
                         text=_result_text(data),
+                        ok=_worked(data),
                         raw=rec,
                         **base,
                     ),
@@ -319,6 +350,78 @@ class CopilotAdapter(Adapter):
                 yield rec, Event(role=None, kind="raw", text=None, raw=rec, **base)
             else:
                 yield rec, None
+
+    # ------------------------------------------------------------ activities
+
+    def iter_activities(self, session: Session) -> Iterator[Activity]:
+        path = session.ref if isinstance(session.ref, Path) else Path(session.path or "")
+        subagents: dict[Any, Activity] = {}
+        hooks: dict[Any, tuple[Activity, dict[str, str | None]]] = {}
+        out: list[Activity] = []
+
+        def new(kind: str, rec: dict, key: Any, **values) -> Activity:
+            act = Activity(
+                session_id=session.id,
+                tool=self.name,
+                kind=kind,
+                ts=parse_ts(rec.get("timestamp")),
+                key=(key,) if key else None,
+                **values,
+            )
+            out.append(act)
+            return act
+
+        for rec in iter_jsonl(path, only_if_contains=_ACTIVITY_LINES):
+            t = rec.get("type")
+            data = rec.get("data") if isinstance(rec.get("data"), dict) else {}
+            if t in ("skill.invoked", "skill.invoked_ref"):
+                trigger = _SKILL_TRIGGERS.get(data.get("trigger"))
+                name = _str(data.get("name"))
+                new("skill", rec, rec.get("id"), name=name, trigger=trigger, status="ok")
+            elif t == "subagent.started":
+                cid = _str(data.get("toolCallId"))
+                name = _str(data.get("agentName"))
+                subagents[cid] = new("subagent", rec, cid, name=name, trigger="model", call_id=cid)
+            elif t in ("subagent.completed", "subagent.failed"):
+                act = subagents.get(_str(data.get("toolCallId")))
+                if act:
+                    act.status = "ok" if t == "subagent.completed" else "error"
+                    act.duration_ms = _int(data.get("durationMs"))
+                    act.tokens_total = _int(data.get("totalTokens"))
+            elif t == "hook.start":
+                hid = _str(data.get("hookInvocationId"))
+                event = _str(data.get("hookType"))
+                calls = _hook_calls(data.get("input"))
+                act = new("hook", rec, hid, trigger=_hook_trigger(event, calls))
+                act.call_id = next(iter(calls)) if len(calls) == 1 else None
+                if hid:
+                    hooks[hid] = (act, calls)
+            elif t == "hook.end":
+                act, calls = hooks.pop(_str(data.get("hookInvocationId")), (None, {}))
+                if act is None:
+                    continue
+                end = parse_ts(rec.get("timestamp"))
+                if act.ts and end and end >= act.ts:
+                    act.duration_ms = round((end - act.ts).total_seconds() * 1000)
+                output = data.get("output") if isinstance(data.get("output"), dict) else {}
+                denied = [
+                    k
+                    for k, v in output.items()
+                    if isinstance(v, str) and v.startswith(_HOOK_DENIAL)
+                ]
+                if data.get("success") is False:
+                    act.status = "error"
+                elif denied or output.get("decision") == "block":
+                    act.status = "blocked"
+                elif data.get("success") is True:
+                    act.status = "ok"
+                if len(denied) == 1 and denied[0] in calls:
+                    # One run covers every call of the turn; point at the one it stopped.
+                    act.call_id = denied[0]
+                    act.trigger = _hook_trigger(
+                        _str(data.get("hookType")), {denied[0]: calls[denied[0]]}
+                    )
+        yield from out
 
 
 class _State:
@@ -407,6 +510,23 @@ def _yaml_scalar(v: str) -> str | None:
     return v or None
 
 
+def _hook_calls(value: Any) -> dict[str | None, str | None]:
+    """``call id -> tool name`` of the calls a hook ran for; nothing else is kept."""
+    if not isinstance(value, dict):
+        return {}
+    calls = value.get("toolCalls")
+    if isinstance(calls, list):
+        return {_str(c.get("id")): _str(c.get("name")) for c in calls if isinstance(c, dict)}
+    name = _str(value.get("toolName"))
+    return {_str(value.get("toolCallId")): name} if name else {}
+
+
+def _hook_trigger(event: str | None, calls: dict[str | None, str | None]) -> str | None:
+    names = set(calls.values())
+    tool = names.pop() if len(names) == 1 else None
+    return f"{event}:{tool}" if event and tool else event
+
+
 def _str(v: Any) -> str | None:
     return v if isinstance(v, str) and v else None
 
@@ -436,6 +556,14 @@ def _add(a: int | None, b: int | None) -> int | None:
     if a is None and b is None:
         return None
     return (a or 0) + (b or 0)
+
+
+def _worked(data: dict[str, Any]) -> bool | None:
+    """``None`` also for calls denied by a hook or a person."""
+    error = data.get("error")
+    if data.get("success") is False:
+        return None if isinstance(error, dict) and error.get("code") == "denied" else False
+    return True if data.get("success") is True else None
 
 
 def _result_text(data: dict[str, Any]) -> str | None:

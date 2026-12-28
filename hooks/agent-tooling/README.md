@@ -1,28 +1,26 @@
 # Agent Tooling
 
 Portable Python package for agent context discovery and cross-tool hook
-artifacts. The package keeps filesystem-oriented context sources separate from
-AI-tool-specific input and output adapters.
+artifacts. It holds what each hook does; the input and output formats of the AI
+tools belong to [agent-hook-kit](../agent-hook-kit/README.md).
 
 ## Layout
 
 - `agent_tooling/core/` contains tool-independent path normalization, command
   parsing, and other side-effect-free helpers.
-- `agent_tooling/adapters/` contains Codex, Claude, Cursor, Antigravity,
-  GitHub Copilot, and Kilo event/payload adapters.
 - `agent_tooling/sources/` holds the stateless context source collectors used
   by the context check: applicable `AGENTS.md` files and scoped Claude Rules.
 - `agent_tooling/checks/` holds the advisory coverage check that reads the
   staged Git index and builds the report rendered by `agent-context-check`.
-- `agent_tooling/hooks/` contains the independent hook scenarios, the builder,
-  and tracked generated artifacts.
+- `agent_tooling/hooks/` contains the independent hook scenarios (written with
+  `agent-hook-kit`), the build entry point, and tracked generated artifacts.
 - `tests/` contains unit tests that do not start an agent application.
 
 `nested_agents_md` reads only `AGENTS.md` candidates. `scoped_rules` reads only
 `.claude/rules/**/*.md` files. `agent_sessions` reads no files: it registers
 run/end/CWD in the per-user session registry. `agent_mailbox` reads the global
-settings of the device and asks the agent-mailbox API what arrived. These are
-independent input contracts.
+settings of the device and asks the agent-mailbox API what arrived. `protect_generated` reads
+`.agents/protect-generated.json`. These are independent input contracts.
 
 ## Install From A Checkout
 
@@ -54,70 +52,31 @@ are not hand-edited.
 
 ## Commands
 
-| Command               | Purpose                                                                             | Entry module                    |
-| --------------------- | ----------------------------------------------------------------------------------- | ------------------------------- |
-| `agent-context-check` | Advisory list of context sources for staged changes or one explicitly selected file | `agent_tooling/cli.py`          |
-| `agent-sessions`      | List the per-user registry of live AI agent sessions (or watch it)                  | `agent_tooling/sessions_cli.py` |
+| Command               | Purpose                                                                             | Entry module           |
+| --------------------- | ----------------------------------------------------------------------------------- | ---------------------- |
+| `agent-context-check` | Advisory list of context sources for staged changes or one explicitly selected file | `agent_tooling/cli.py` |
 
 ## Agent Sessions
 
 The `agent_sessions` hook scenario registers AI agent sessions in a per-user
-registry, and `agent-sessions` lists them.
+registry. To list them, use [agent-live](../../sessions/agent-live/README.md),
+which also reads the records that the tools keep themselves
+(`agent-live --prune` removes leftovers of crashed sessions).
 
-```text
-uv run --project agent-compat/hooks/agent-tooling agent-sessions
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --all
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --prune
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --json
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --agent claude
-```
+The registry is a contract that `agent-live` reads; change both sides together
+(`agent_tooling/core/sessions.py` and `agent_live/providers/registry.py`):
 
-After installing the package, the equivalent command is `agent-sessions`. The
-default view lists live sessions only; stale (crashed) entries appear with
-`--all` and are removed only when `--prune` is given. `--json` emits a stable
-structure, and `--prune --json` wraps it as
-`{ "sessions": [...], "pruned": N }`. Without `--watch`, the command prints one
-snapshot and exits.
+- One JSON file per session, `<agent>-<session id>-<16 hex digits>.json`, with
+  `schema`, `agent`, `session_id`, `pid`, `pid_source`, `cwd`, `started_at`,
+  `last_seen` and `hook_event`. A start creates it and an end deletes it.
+- `pid_source` is `agent` (an ancestor of the hook), `host` (a server that runs
+  every session) or `unknown` (`pid` is `0`).
+- Writers hold an exclusive lock on `<file>.lock`. Lock files are never deleted.
 
-Every run also collapses PID-reuse duplicates: when a session's `end` never
-arrives (interrupt, crash) and its process is replaced or its PID reused, older
-entries keep the same PID and still look live. Entries that share a positive
-PID are reduced to the one with the newest `last_seen`; snapshot runs report the
-removed count on stderr. This applies to every PID source, including the shared
-Kilo `host` PID. The cleanup lives in the CLI only; the hooks never perform it.
-
-### Persistent view (`--watch`)
-
-`--watch` (or `-w`) keeps the process alive and refreshes the view every
-`--interval` seconds (default `3`) until interrupted with `Ctrl-C`:
-
-```text
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --watch
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --watch --interval 1
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --watch --json
-uv run --project agent-compat/hooks/agent-tooling agent-sessions --watch --all --prune
-```
-
-The output depends on where it is written:
-
-- On a terminal (TTY), the same screen is redrawn in place with ANSI escapes.
-- In a pipe or redirect, frames are appended without control characters, so
-  logs stay readable.
-- With `--json`, each refresh is one compact JSON record per line (NDJSON).
-- `--prune` runs once per refresh and the removed count appears in the frame
-  (or the NDJSON record), not on stderr.
-- If the downstream consumer stops early (`--watch --json | head`), the command
-  exits without a traceback.
-
-### Environment variables
-
-| Variable             | Purpose                                                        | Default                                                                                                                                        |
-| -------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENT_SESSIONS_DIR` | Registry directory                                             | `%TEMP%\agent-sessions` on Windows; `$XDG_RUNTIME_DIR/agent-sessions`, `$XDG_CACHE_HOME/agent-sessions`, or `~/.cache/agent-sessions` on POSIX |
-| `AGENT_SESSIONS_TTL` | Live window in seconds for entries whose PID source is unknown | `43200` (12 hours)                                                                                                                             |
-
-Liveness is PID-based; entries whose PID source is unknown fall back to the
-`last_seen` window set by `AGENT_SESSIONS_TTL`.
+| Variable             | Used by            | Purpose                                                           | Default                                                                                                                                        |
+| -------------------- | ------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENT_SESSIONS_DIR` | hook, `agent-live` | Registry directory                                                | `%TEMP%\agent-sessions` on Windows; `$XDG_RUNTIME_DIR/agent-sessions`, `$XDG_CACHE_HOME/agent-sessions`, or `~/.cache/agent-sessions` on POSIX |
+| `AGENT_SESSIONS_TTL` | `agent-live`       | Seconds after which an entry with an unknown PID counts as closed | `43200` (12 hours)                                                                                                                             |
 
 ## Development
 

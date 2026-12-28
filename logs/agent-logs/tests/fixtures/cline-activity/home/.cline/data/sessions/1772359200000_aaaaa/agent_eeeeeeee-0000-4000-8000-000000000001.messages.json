@@ -1,0 +1,18 @@
+{
+ "version": 1,
+ "agent": "subagent",
+ "sessionId": "1772359200000_aaaaa__agent_eeeeeeee-0000-4000-8000-000000000001",
+ "messages": [
+  {
+   "id": "m1",
+   "role": "user",
+   "ts": 1772359200000,
+   "content": [
+    {
+     "type": "text",
+     "text": "nested task"
+    }
+   ]
+  }
+ ]
+}

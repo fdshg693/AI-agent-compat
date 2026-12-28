@@ -1,6 +1,6 @@
 """Apply normalized agent-session events to the per-user registry.
 
-Adapters parse their tool payload, normalize it to
+The hook's body normalizes the event to
 ``(agent, action, session_id, cwd, pid, pid_source, hook_event)`` and call
 ``apply_event``.  This layer is deliberately thin and fail-open: any error is
 swallowed so the hook can exit 0 without stopping the agent.

@@ -1,43 +1,6 @@
-"""Shell command tokenization used to guess which paths a command reads."""
+"""Repository-relative paths."""
 
 import os
-import re
-
-TOKEN_RE = re.compile(r"""'[^']*'|"[^"]*"|\S+""")
-
-
-def strip_quotes(token):
-    if len(token) >= 2 and token[0] == token[-1] and token[0] in ("'", '"'):
-        return token[1:-1]
-    return token
-
-
-def tokenize(s):
-    return [strip_quotes(t) for t in TOKEN_RE.findall(s)]
-
-
-def split_subcommands(command):
-    """Split a shell command string on unquoted ; & | and newlines."""
-    parts = []
-    current = []
-    quote = None
-    for ch in command:
-        if quote:
-            current.append(ch)
-            if ch == quote:
-                quote = None
-            continue
-        if ch in ("'", '"'):
-            quote = ch
-            current.append(ch)
-            continue
-        if ch in (";", "&", "|", "\n"):
-            parts.append("".join(current))
-            current = []
-            continue
-        current.append(ch)
-    parts.append("".join(current))
-    return [p.strip() for p in parts if p.strip()]
 
 
 def normalize_repo_relative_path(root, raw_path):

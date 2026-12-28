@@ -1,0 +1,1 @@
+"""Sources of this repository's agent hooks. Built with `agent-hook-kit build`."""

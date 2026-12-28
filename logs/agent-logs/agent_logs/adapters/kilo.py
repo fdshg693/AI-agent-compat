@@ -5,7 +5,7 @@ Spec: skills/plugins/ai-tools-knowledge/skills/kilo-logs/SKILL.md
 - Root: ``AGENT_LOGS_KILO_DIR`` > ``$XDG_DATA_HOME/kilo`` > ``~/.local/share/kilo``; the DB
   is ``<root>/kilo.db`` unless ``KILO_DB`` names an absolute file (the last two env vars
   are ignored when ``AGENT_LOGS_HOME`` makes the run hermetic).
-- Opened with ``mode=ro`` (never ``immutable``: rows still in the WAL would be missing).
+- The DB can be large and is opened once per session, so one copy serves the whole run.
 - Only the ``session``, ``message``, ``part`` and ``project`` tables are ever queried; the
   same DB holds ``account`` / ``credential`` / ``session_share`` secrets. ``auth.json`` is
   never opened. Columns are discovered with ``PRAGMA table_info`` (the schema drifts).
@@ -20,7 +20,12 @@ Spec: skills/plugins/ai-tools-knowledge/skills/kilo-logs/SKILL.md
   model step). ``tool_call_count`` counts ``tool`` parts.
 - A ``tool`` part holds call and result: it yields a ``tool_call`` and, when output or an
   error is present, a ``tool_result``.
+- Activities: ``skill`` and ``task`` tool parts. Resuming a child adds a ``task`` with the same
+  ``child_id``; each call is kept. A background ``task`` completes before its child does, so
+  it has no duration. Interrupted and refused calls are not failures (status ``None``).
+  Plugin (hook) runs are not recorded.
 - Sessions with ``parent_id`` (subagent / ``task`` tool) get ``source="subagent"``.
+- ``origin`` stays ``None``: the DB does not tell the extension from the CLI.
 - Project is ``project.worktree`` (``directory`` when the project is ``global``/``/``);
   ``cwd`` is ``session.directory``.
 - The VS Code extension's globalStorage is only reported by ``detect()`` (legacy
@@ -38,7 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_logs.adapters.base import Adapter
-from agent_logs.model import Event, Filters, Session, SourceInfo
+from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import appdata, home, is_link_like, list_dir, mtime, normalize_path
 from agent_logs.readers import dumps_compact, open_sqlite, text_of
 from agent_logs.timeutil import parse_ts
@@ -61,12 +66,15 @@ _SESSION_COLS = (
     "time_created",
     "time_updated",
 )
+# Errors that mean "stopped by the user or a rule", not "failed".
+_REFUSED = ("The user ", "Tool execution aborted")
 _VALID_TOOL = "json_valid(data) AND json_extract(data, '$.type') = 'tool'"
 
 
 class KiloAdapter(Adapter):
     name = "kilo"
     env_var = "AGENT_LOGS_KILO_DIR"
+    activity_kinds = ("skill", "subagent")
 
     def root(self) -> Path:
         env = os.environ.get(self.env_var)
@@ -95,6 +103,9 @@ class KiloAdapter(Adapter):
     def _usable(self, db: Path) -> bool:
         return db.is_file() and not is_link_like(db)
 
+    def places(self) -> list[Path]:
+        return [self.db_path()]
+
     # ------------------------------------------------------------ discovery
 
     def detect(self) -> list[SourceInfo]:
@@ -104,11 +115,11 @@ class KiloAdapter(Adapter):
         if self._usable(db):
             last = max((m for m in (mtime(db), mtime(Path(str(db) + "-wal"))) if m), default=None)
             try:
-                with open_sqlite(db, mode="ro") as conn:
+                with open_sqlite(db, shared=True) as conn:
                     if "session" in _tables(conn):
                         count = conn.execute("SELECT count(*) FROM session").fetchone()[0]
             except (sqlite3.Error, OSError) as exc:
-                self.warn(f"{db}: {exc}")
+                self.warn(f"{db}: {exc}", file=db)
         out = [
             SourceInfo(
                 self.name,
@@ -142,19 +153,19 @@ class KiloAdapter(Adapter):
         if not self._usable(db):
             return
         try:
-            with open_sqlite(db, mode="ro") as conn:
+            with open_sqlite(db, shared=True) as conn:
                 yield from self._sessions(conn, db, filters)
         except (sqlite3.Error, OSError) as exc:
-            self.warn(f"{db}: {exc}")
+            self.warn(f"{db}: {exc}", file=db)
 
     def _sessions(self, conn: sqlite3.Connection, db: Path, f: Filters) -> Iterator[Session]:
         tables = _tables(conn)
         if "session" not in tables:
-            self.warn(f"{db}: no session table")
+            self.warn(f"{db}: no session table", file=db)
             return
         scols = _columns(conn, "session")
         if "id" not in scols:
-            self.warn(f"{db}: session table has no id column")
+            self.warn(f"{db}: session table has no id column", file=db)
             return
         sel = ", ".join(c if c in scols else f"NULL AS {c}" for c in _SESSION_COLS)
         where, params = [], []
@@ -199,7 +210,7 @@ class KiloAdapter(Adapter):
             try:
                 yield self._session(r, db, projects, msg_stats, tool_counts)
             except Exception as exc:  # noqa: BLE001 - keep listing other sessions
-                self.warn(f"{r['id']}: {type(exc).__name__}: {exc}")
+                self.warn(f"{r['id']}: {type(exc).__name__}: {exc}", session=r["id"])
 
     def _session(self, r, db, projects, msg_stats, tool_counts) -> Session:
         sid = r["id"]
@@ -242,6 +253,23 @@ class KiloAdapter(Adapter):
             ref=(db, sid),
         )
 
+    def parent_session(self, session: Session) -> Session | None:
+        # Newer sessions have smaller ids, so a child is listed before its parent.
+        db = session.ref[0] if isinstance(session.ref, tuple) else self.db_path()
+        with open_sqlite(db, shared=True) as conn:
+            row = conn.execute(
+                "SELECT parent_id FROM session WHERE id = ?", (session.parent_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return Session(
+            id=session.parent_id or "",
+            tool=self.name,
+            source="subagent" if row["parent_id"] else "main",
+            parent_id=row["parent_id"] or None,
+            ref=(db, session.parent_id),
+        )
+
     # ------------------------------------------------------------ events
 
     def iter_events(self, session: Session) -> Iterator[Event]:
@@ -250,7 +278,7 @@ class KiloAdapter(Adapter):
         else:
             db, sid = Path(session.path or self.db_path()), session.id
         try:
-            with open_sqlite(db, mode="ro") as conn:
+            with open_sqlite(db, shared=True) as conn:
                 tables = _tables(conn)
                 if "message" not in tables:
                     return
@@ -270,7 +298,7 @@ class KiloAdapter(Adapter):
                         ).fetchall()
                     yield from self._message_events(sid, m, parts)
         except (sqlite3.Error, OSError) as exc:
-            self.warn(f"{sid}: {exc}")
+            self.warn(f"{sid}: {exc}", session=sid)
 
     def _message_events(self, sid: str, m, parts) -> Iterator[Event]:
         data = _loads(m["data"])
@@ -371,6 +399,7 @@ class KiloAdapter(Adapter):
                 tool_name=name,
                 call_id=cid,
                 text=dumps_compact(inp) if inp is not None else None,
+                ok=_worked(st),
                 **base,
             )
             out = st.get("output")
@@ -418,6 +447,72 @@ class KiloAdapter(Adapter):
             yield Event(ts=ts, role="system", kind="summary", text=text_of(d.get("text")), **base)
         else:
             yield Event(ts=ts, role=r, kind="raw", **base)
+
+    # ------------------------------------------------------------ activities
+
+    def iter_activities(self, session: Session) -> Iterator[Activity]:
+        db, sid = (
+            session.ref
+            if isinstance(session.ref, tuple)
+            else (Path(session.path or self.db_path()), session.id)
+        )
+        try:
+            with open_sqlite(db, shared=True) as conn:
+                if "part" not in _tables(conn):
+                    return
+                rows = conn.execute(
+                    "SELECT time_created, data FROM part WHERE session_id = ? "
+                    f"AND {_VALID_TOOL} AND json_extract(data, '$.tool') IN ('skill', 'task') "
+                    "ORDER BY id",
+                    (sid,),
+                ).fetchall()
+        except (sqlite3.Error, OSError) as exc:
+            self.warn(f"{sid}: {exc}", session=sid)
+            return
+        for r in rows:
+            yield self._activity(sid, r["time_created"], json.loads(r["data"]))
+
+    def _activity(self, sid: str, created: Any, d: dict[str, Any]) -> Activity:
+        state = _dict(d.get("state"))
+        inp, meta, tm = (_dict(state.get(k)) for k in ("input", "metadata", "time"))
+        skill = d["tool"] == "skill"
+        start, end = _int(tm.get("start")), _int(tm.get("end"))
+        status = {True: "ok", False: "error"}.get(_worked(state))
+        background = bool(inp.get("background") or meta.get("background") or meta.get("jobId"))
+        if background and status == "ok":
+            status = None  # it only says that the child was launched
+        cid = d.get("callID")
+        return Activity(
+            session_id=sid,
+            tool=self.name,
+            kind="skill" if skill else "subagent",
+            ts=parse_ts(start) or parse_ts(created),
+            name=inp.get("name" if skill else "subagent_type") or None,
+            trigger="model",
+            status=status,
+            duration_ms=end - start
+            if start is not None and end is not None and not background
+            else None,
+            call_id=cid,
+            child_id=None if skill else meta.get("sessionId") or None,
+            # Some models number their calls per session, so the id alone is not unique.
+            key=(cid, start) if cid and start is not None else None,
+        )
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _worked(state: dict[str, Any]) -> bool | None:
+    """``None`` for running, interrupted and refused calls. A command that fails is still
+    ``completed``; only ``metadata.exit`` tells."""
+    meta = _dict(state.get("metadata"))
+    if meta.get("interrupted") or str(state.get("error") or "").startswith(_REFUSED):
+        return None
+    if state.get("status") == "completed":
+        return not _int(meta.get("exit"))
+    return False if state.get("status") == "error" else None
 
 
 def _tables(conn: sqlite3.Connection) -> set[str]:

@@ -3,7 +3,7 @@ import io
 import json
 import os
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from agent_logs import cli
@@ -208,7 +208,7 @@ def test_secret_files_never_opened(fixture_home, monkeypatch):
 def test_find_session(fixture_home):
     fixture_home("cline")
     a = ClineAdapter()
-    assert find_session([a], "17800001")[1].id == B
+    assert find_session([a], "17800001").id == B
 
 
 def test_cli_end_to_end(fixture_home, capsys):
@@ -367,4 +367,43 @@ def test_legacy_say_and_ask_differences(fixture_home):
     assert _legacy_shapes(fixture_home("cline"), records) == [
         ("tool_call", "assistant", "use_mcp_server", "req"),
         ("system", "system", None, "req"),
+    ]
+
+
+TOP = "1772359200000_aaaaa"
+
+
+def _child(letter: str) -> str:
+    return f"{TOP}__agent_{letter * 8}-0000-4000-8000-000000000001"
+
+
+def test_subagents_are_listed_once_under_their_direct_parent(fixture_home):
+    fixture_home("cline-activity")
+    parents = [(s.id, s.parent_id) for s in ClineAdapter().iter_sessions(Filters())]
+    assert sorted(parents) == [
+        (TOP, None),
+        (_child("b"), TOP),
+        (_child("c"), TOP),
+        (_child("d"), TOP),
+        (_child("e"), _child("b")),
+    ]
+    # Children skipped with an old session do not come back from the index.
+    recent = Filters(since=datetime.now(timezone.utc) + timedelta(days=1))
+    assert list(ClineAdapter().iter_sessions(recent)) == []
+
+
+def test_activities(activities):
+    keys = ("name", "trigger", "status")
+    assert activities("cline", "--kind", "skill", keys=keys) == [
+        ("missing", "model", "error"),
+        ("review", "model", "ok"),
+    ]
+    keys = ("session_id", "call_id", "name", "status", "child_id", "tokens_total")
+    assert activities("cline", "--kind", "subagent", keys=keys) == [
+        (TOP, "call_3", None, "ok", _child("b"), 120),
+        (TOP, "call_4", "code_reader", "ok", None, 120),  # two children with this prompt
+        (TOP, "call_5", "code_reader", "error", None, 120),
+        (TOP, "call_6", None, None, None, None),  # refused, not failed
+        (TOP, "call_7", None, "error", None, None),
+        (_child("b"), "call_1", None, "ok", _child("e"), 120),
     ]

@@ -1,8 +1,8 @@
-"""Generated Claude hooks do nothing when started by GitHub Copilot CLI.
+"""Generated Claude hooks do nothing when started by GitHub Copilot CLI or Grok Build.
 
-Copilot CLI also reads the ``hooks`` of ``.claude/settings.json``. The builder
-inserts a guard into every ``claude:*`` output: ``COPILOT_CLI=1`` without
-``CLAUDECODE`` -> no output, exit 0, before any third-party import or
+Both also read the ``hooks`` of ``.claude/settings.json``. The builder
+inserts guards into every ``claude:*`` output: ``COPILOT_CLI=1`` without
+``CLAUDECODE``, or ``GROK_HOOK_EVENT`` -> no output, exit 0, before any third-party import or
 module-level work of inlined code.
 """
 
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_tooling.adapters.claude.common.long_run_state import session_paths
+from agent_tooling.hooks.common.long_run_state import session_paths
 
 GENERATED_CLAUDE = (
     Path(__file__).resolve().parents[2] / "agent_tooling" / "hooks" / "generated" / "claude"
@@ -33,14 +33,19 @@ def _files(root):
 
 
 def test_every_claude_hook_is_covered():
-    assert len(CLAUDE_HOOK_IDS) == 17
+    assert len(CLAUDE_HOOK_IDS) == 18
 
 
+@pytest.mark.parametrize(
+    "agent_env",
+    [{"COPILOT_CLI": "1"}, {"GROK_HOOK_EVENT": "post_tool_use_failure", "CLAUDECODE": "1"}],
+    ids=["copilot", "grok"],
+)
 @pytest.mark.parametrize("hook_id", CLAUDE_HOOK_IDS)
-def test_copilot_cli_runs_nothing(install_hook, hook_id):
+def test_other_agents_run_nothing(install_hook, hook_id, agent_env):
     hook_ = install_hook(hook_id)
     before = _files(hook_.project)
-    result = hook_.run(PAYLOAD, env={"COPILOT_CLI": "1", "HOOK_LOG": "true"})
+    result = hook_.run(PAYLOAD, env={**agent_env, "HOOK_LOG": "true"})
     assert result.returncode == 0, result.stderr
     assert result.stdout == "" and result.stderr == ""
     assert _files(hook_.project) == before

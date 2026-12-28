@@ -4,7 +4,7 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 default:
     @just --list
 
-# Rebuild hooks/generated/ from core/ + scenarios/ + adapters/
+# Rebuild hooks/generated/ from core/, common/, scenarios/ and notify/
 generate:
     uv run python "{{justfile_directory()}}/build/build.py"
 
@@ -16,6 +16,6 @@ generate-check:
 rules-check:
     uv run python -c "from pathlib import Path; from agent_tooling.hooks.scenarios.scoped_rules.discovery import validate_rules; validate_rules(Path('.'))"
 
-# Unit tests for discovery, inliner, and adapter stdin/stdout
+# Unit tests of the hooks and their generated files
 test:
     uv run pytest "{{justfile_directory()}}/tests"

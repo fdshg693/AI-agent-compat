@@ -174,3 +174,26 @@ def test_cli(fixture_home, capsys):
 
     assert cli.main(["sources", "--tool", "copilot", "--json"]) == 0
     assert len(_lines(capsys.readouterr().out)) == 2
+
+
+def test_activities(activities):
+    keys = ("name", "trigger", "status")
+    assert activities("copilot", "--kind", "skill", keys=keys) == [
+        ("review", "model", "ok"),
+        ("style", "model", "ok"),  # inside a subagent; the paired tool call is not counted
+    ]
+    keys = ("call_id", "name", "status", "duration_ms", "tokens_total", "child_id")
+    assert activities("copilot", "--kind", "subagent", keys=keys) == [
+        ("call_t1", "explore", "ok", 1500, 4200, None),
+        ("call_t2", "task", None, None, None, None),
+    ]
+    keys = ("trigger", "status", "duration_ms", "call_id", "name")
+    assert activities("copilot", "--kind", "hook", keys=keys) == [
+        ("agentStop", None, None, None, None),  # no hook.end
+        ("postToolUse:bash", "ok", 8, "call_1", None),
+        ("preToolUse", "ok", 5, None, None),  # one run for two different tools
+        ("preToolUse:bash", "error", 7, "call_3", None),  # a crash stops the tool too
+        ("preToolUse:view", "blocked", 6, "call_2", None),  # success: true, yet denied
+        ("sessionStart", "ok", 20, None, None),
+        ("subagentStop", "blocked", 9, None, None),
+    ]

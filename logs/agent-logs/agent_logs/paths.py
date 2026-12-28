@@ -43,6 +43,25 @@ def appdata() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 
 
+def config_path() -> Path:
+    """The settings file of agent-logs. It can hold a secret."""
+    return _own_dir("XDG_CONFIG_HOME", ".config") / "config.toml"
+
+
+def archive_dir() -> Path:
+    """Where ``pull`` puts copies: one folder per remote, below it the keys of the store."""
+    return _own_dir("XDG_DATA_HOME", ".local/share") / "archive"
+
+
+def _own_dir(variable: str, default: str) -> Path:
+    xdg = os.environ.get(variable)
+    # Relative values are ignored, as the XDG specification says: they would name a file in
+    # whatever folder is open.
+    if xdg and Path(xdg).is_absolute() and not os.environ.get("AGENT_LOGS_HOME"):
+        return Path(xdg) / "agent-logs"
+    return home() / default / "agent-logs"
+
+
 def tool_root(tool: str, default: Path) -> Path:
     """``AGENT_LOGS_<TOOL>_DIR`` if set, else ``default``."""
     env = os.environ.get(f"AGENT_LOGS_{tool.upper()}_DIR")

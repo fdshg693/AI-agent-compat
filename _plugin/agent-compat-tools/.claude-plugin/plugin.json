@@ -1,5 +1,5 @@
 {
   "name": "agent-compat-tools",
-  "version": "0.1.0",
-  "description": "Usage skills for the agent-compat CLIs (agent-logs: search and stats over local AI coding agent logs)"
+  "version": "0.5.0",
+  "description": "Usage skills for the agent-compat tools (agent-logs: search and stats over local AI coding agent logs; agent-live: list, stop and message the sessions open right now; agent-hook-kit: a Python library to write one hook for several agents)"
 }

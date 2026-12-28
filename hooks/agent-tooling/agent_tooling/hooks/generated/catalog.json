@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "generatedBy": "agent-compat/hooks/agent-tooling/agent_tooling/hooks/build/build.py",
   "hooks": [
     {
@@ -25,7 +25,8 @@
               "matcher": "startup|resume|clear",
               "timeout": 15
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "codex": {
           "runner": "python",
@@ -46,7 +47,8 @@
               "statusMessage": "Checking agent-mailbox",
               "additionalContextLimit": 5000
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "antigravity": {
           "runner": "python",
@@ -64,7 +66,8 @@
               "event": "SessionStart",
               "timeout": 15
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "kilo": {
           "runner": "python",
@@ -81,7 +84,8 @@
           ],
           "seedFiles": [],
           "dependencies": [],
-          "registrations": []
+          "registrations": [],
+          "onError": "pass"
         }
       }
     },
@@ -114,7 +118,8 @@
               "event": "SessionEnd",
               "matcher": "*"
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "codex": {
           "runner": "python",
@@ -136,7 +141,8 @@
               "event": "SessionEnd",
               "statusMessage": "Removing agent session"
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "cursor": {
           "runner": "python",
@@ -156,7 +162,8 @@
             {
               "event": "sessionEnd"
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "antigravity": {
           "runner": "python",
@@ -180,7 +187,8 @@
             {
               "event": "Stop"
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "copilot": {
           "runner": "python",
@@ -200,7 +208,8 @@
             {
               "event": "sessionEnd"
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "kilo": {
           "runner": "python",
@@ -217,7 +226,8 @@
           ],
           "seedFiles": [],
           "dependencies": [],
-          "registrations": []
+          "registrations": [],
+          "onError": "pass"
         }
       }
     },
@@ -243,7 +253,8 @@
               "event": "PreToolUse",
               "matcher": "Read"
             }
-          ]
+          ],
+          "onError": "pass"
         }
       }
     },
@@ -274,7 +285,8 @@
               "event": "PreToolUse",
               "matcher": "^(Bash|PowerShell)$"
             }
-          ]
+          ],
+          "onError": "pass"
         }
       }
     },
@@ -304,7 +316,8 @@
               "event": "PostToolUseFailure",
               "matcher": "*"
             }
-          ]
+          ],
+          "onError": "pass"
         }
       }
     },
@@ -329,7 +342,8 @@
             {
               "event": "Stop"
             }
-          ]
+          ],
+          "onError": "pass"
         }
       }
     },
@@ -354,8 +368,13 @@
             {
               "event": "PreToolUse",
               "matcher": "Read|Edit|Write|Bash"
+            },
+            {
+              "event": "SessionStart",
+              "matcher": "compact"
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "codex": {
           "runner": "python",
@@ -374,8 +393,16 @@
               "matcher": "^(apply_patch|Bash)$",
               "statusMessage": "Checking nested AGENTS.md",
               "additionalContextLimit": 4000
+            },
+            {
+              "event": "PostCompact"
+            },
+            {
+              "event": "SessionStart",
+              "matcher": "clear"
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "cursor": {
           "runner": "python",
@@ -393,7 +420,8 @@
               "event": "postToolUse",
               "matcher": "Shell|Read|Write|Grep|Delete"
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "antigravity": {
           "runner": "python",
@@ -414,7 +442,8 @@
             {
               "event": "PreInvocation"
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "kilo": {
           "runner": "python",
@@ -431,7 +460,8 @@
           ],
           "seedFiles": [],
           "dependencies": [],
-          "registrations": []
+          "registrations": [],
+          "onError": "pass"
         }
       }
     },
@@ -484,7 +514,8 @@
               "event": "SessionEnd",
               "timeout": 3
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "codex": {
           "runner": "python",
@@ -528,7 +559,8 @@
               "event": "SessionEnd",
               "timeout": 3
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "antigravity": {
           "runner": "python",
@@ -560,7 +592,8 @@
               "event": "Stop",
               "timeout": 5
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "copilot": {
           "runner": "python",
@@ -595,7 +628,8 @@
               "event": "sessionEnd",
               "timeout": 5
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "kilo": {
           "runner": "python",
@@ -612,15 +646,139 @@
           ],
           "seedFiles": [],
           "dependencies": [],
-          "registrations": []
+          "registrations": [],
+          "onError": "pass"
+        }
+      }
+    },
+    {
+      "id": "protect_generated",
+      "description": ".agents/protect-generated.json に書いた生成物への直接編集を拒否し、直すソースと再生成のコマンドを案内する",
+      "distributable": true,
+      "requiresTools": [],
+      "agents": {
+        "claude": {
+          "runner": "python",
+          "main": "protect_generated.py",
+          "files": [
+            {
+              "path": "claude/protect_generated.py",
+              "installPath": "protect_generated.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "PreToolUse",
+              "matcher": "^(Write|Edit|NotebookEdit)$"
+            }
+          ],
+          "onError": "deny"
+        },
+        "codex": {
+          "runner": "python",
+          "main": "protect_generated.py",
+          "files": [
+            {
+              "path": "codex/protect_generated.py",
+              "installPath": "protect_generated.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "PreToolUse",
+              "matcher": "^(apply_patch)$"
+            }
+          ],
+          "onError": "deny"
+        },
+        "cursor": {
+          "runner": "python",
+          "main": "protect_generated.py",
+          "files": [
+            {
+              "path": "cursor/protect_generated.py",
+              "installPath": "protect_generated.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "preToolUse",
+              "matcher": "^(Write|StrReplace|Delete|ApplyPatch)$"
+            }
+          ],
+          "onError": "deny"
+        },
+        "antigravity": {
+          "runner": "python",
+          "main": "protect_generated.py",
+          "files": [
+            {
+              "path": "antigravity/protect_generated.py",
+              "installPath": "protect_generated.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "PreToolUse",
+              "matcher": "^(write_file|write_to_file|edit_file|replace_file_content|multi_replace_file_content)$"
+            }
+          ],
+          "onError": "deny"
+        },
+        "copilot": {
+          "runner": "python",
+          "main": "protect_generated.py",
+          "files": [
+            {
+              "path": "copilot/protect_generated.py",
+              "installPath": "protect_generated.py"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [
+            {
+              "event": "preToolUse",
+              "matcher": "^(create|edit|str_replace_editor|apply_patch)$"
+            }
+          ],
+          "onError": "deny"
+        },
+        "kilo": {
+          "runner": "python",
+          "main": "protect_generated.ts",
+          "files": [
+            {
+              "path": "kilo/protect_generated.py",
+              "installPath": "protect_generated.py"
+            },
+            {
+              "path": "kilo/protect_generated.ts",
+              "installPath": "protect_generated.ts"
+            }
+          ],
+          "seedFiles": [],
+          "dependencies": [],
+          "registrations": [],
+          "onError": "deny"
         }
       }
     },
     {
       "id": "recommend_skills",
-      "description": "プロンプト送信ごとに config の roots 配下の SKILL.md を aim_cli で関連度判定し、関連しそうなスキルを提示する",
+      "description": "プロンプト送信ごとに config の roots 配下の SKILL.md を aim CLI で関連度判定し、関連しそうなスキルを提示する",
       "distributable": false,
-      "requiresTools": [],
+      "requiresTools": [
+        "aim"
+      ],
       "agents": {
         "claude": {
           "runner": "uv-project",
@@ -643,7 +801,8 @@
               "event": "UserPromptSubmit",
               "timeout": 90
             }
-          ]
+          ],
+          "onError": "pass"
         }
       }
     },
@@ -668,8 +827,13 @@
             {
               "event": "PreToolUse",
               "matcher": "Read|Edit|Write|Bash"
+            },
+            {
+              "event": "SessionStart",
+              "matcher": "compact"
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "codex": {
           "runner": "python",
@@ -688,8 +852,16 @@
               "matcher": "^(apply_patch|Bash)$",
               "statusMessage": "Checking scoped Claude Rules",
               "additionalContextLimit": 4000
+            },
+            {
+              "event": "PostCompact"
+            },
+            {
+              "event": "SessionStart",
+              "matcher": "clear"
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "cursor": {
           "runner": "python",
@@ -707,7 +879,8 @@
               "event": "postToolUse",
               "matcher": "Shell|Read|Write|Grep|Delete"
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "antigravity": {
           "runner": "python",
@@ -728,7 +901,8 @@
             {
               "event": "PreInvocation"
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "kilo": {
           "runner": "python",
@@ -745,7 +919,8 @@
           ],
           "seedFiles": [],
           "dependencies": [],
-          "registrations": []
+          "registrations": [],
+          "onError": "pass"
         }
       }
     },
@@ -771,7 +946,8 @@
               "event": "Stop",
               "timeout": 30
             }
-          ]
+          ],
+          "onError": "pass"
         }
       }
     },
@@ -804,7 +980,8 @@
               "event": "PostToolUse",
               "matcher": "^(Skill|Read)$"
             }
-          ]
+          ],
+          "onError": "pass"
         }
       }
     },
@@ -830,7 +1007,8 @@
               "event": "Stop",
               "timeout": 15
             }
-          ]
+          ],
+          "onError": "pass"
         },
         "kilo": {
           "runner": "python",
@@ -847,7 +1025,8 @@
           ],
           "seedFiles": [],
           "dependencies": [],
-          "registrations": []
+          "registrations": [],
+          "onError": "pass"
         }
       }
     },
@@ -875,7 +1054,8 @@
               "event": "PostToolUse",
               "matcher": "^Read$"
             }
-          ]
+          ],
+          "onError": "pass"
         }
       }
     },
@@ -903,7 +1083,8 @@
               "event": "PostToolUse",
               "matcher": "^WebFetch$"
             }
-          ]
+          ],
+          "onError": "pass"
         }
       }
     },
@@ -929,7 +1110,8 @@
               "event": "UserPromptExpansion",
               "matcher": "^task-tracker$"
             }
-          ]
+          ],
+          "onError": "pass"
         }
       }
     },
@@ -957,7 +1139,8 @@
               "event": "UserPromptSubmit",
               "timeout": 60
             }
-          ]
+          ],
+          "onError": "pass"
         }
       }
     }

@@ -1,19 +1,18 @@
 # Hook Scenarios
 
-`scenarios/` contains independent hook behaviors, not agent-specific adapters
-or generated scripts. Each behavior gets exactly one directory under this
+`scenarios/` contains independent hook behaviors, not generated scripts. Each behavior gets exactly one directory under this
 folder. The existing `nested_agents_md/` scenario continues to read and inject
 `AGENTS.md`; the `scoped_rules/` scenario reads Claude Rules; the
 `agent_sessions/` scenario writes/removes session entries in the registry and
 injects nothing.
 
 Every scenario also has a `hook.yaml` (distribution and registration
-metadata, see `../AGENTS.md`). Claude-only hooks such as `block_large_read`
-or `stop_alert` are scenarios too, but their directory holds only
-`hook.yaml` and optional seed templates (e.g. `inject_env_vars.yaml`): the
-behavior lives entirely in `adapters/claude/<id>.py`.
+metadata, see `../AGENTS.md`) and a `body.py` written with `agent-hook-kit`, which
+is the whole hook for every agent; what differs per agent is in the `SETTINGS` of
+the body. Claude-only hooks such as `block_large_read` are written the same way.
+Some have a seed template too (e.g. `inject_env_vars.yaml`).
 
-Each scenario definition (the Python-backed scenarios above) declares:
+Each `definition.py` declares:
 
 - `SCENARIO_ID`: stable identifier used by the common model.
 - `RULES_DIRECTORY`: repository-relative Claude Rule root.
@@ -31,8 +30,9 @@ combined with AND semantics. Invalid expressions fail validation.
 
 The scoped-rules discovery reads only concrete touched paths supplied by an
 agent target, so a matching Rule can apply to a not-yet-existing Add File path.
-Its session cache is independent from nested AGENTS discovery and keys emitted
-content by scenario, Rule path, and body fingerprint.
+Each Rule is given once per agent, recorded with the kit's `Once` under its path
+and body fingerprint, and again after a compaction. Only what fits into the
+message is recorded (`agent_tooling/core/new_texts.py`).
 
 The `agent_sessions/` scenario declares `SCENARIO_ID = "agent_sessions"`, the
 normalized actions `start`/`end`/`cwd`/`heartbeat`, and the entry fields

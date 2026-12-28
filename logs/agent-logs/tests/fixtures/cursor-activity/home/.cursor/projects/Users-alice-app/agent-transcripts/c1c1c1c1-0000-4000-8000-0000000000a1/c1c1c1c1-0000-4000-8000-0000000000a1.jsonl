@@ -1,0 +1,13 @@
+{"role": "user", "message": {"content": [{"type": "text", "text": "<timestamp>Sunday, Mar 1, 2026, 10:00 AM (UTC+0)</timestamp>\n<manually_attached_skills>\nSkill Name: deploy\nPath: /x/skills/deploy/SKILL.md\nSKILL.md content:\nFAKE-SECRET-VALUE\n</manually_attached_skills>\n<user_query>go</user_query>"}]}}
+{"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read", "input": {"path": "/x/skills/review/SKILL.md"}}]}}
+{"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read", "input": {"path": "/x/skills/review/SKILL.md"}}]}}
+{"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read", "input": {"path": "/x/skills/deploy/SKILL.md"}}]}}
+{"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "CallDynamicTool", "input": {"namespace": "cursor", "toolName": "GetDynamicTools", "arguments": {"toolName": "Task"}}}]}}
+{"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "CallDynamicTool", "input": {"namespace": "cursor", "toolName": "Task", "arguments": {"subagent_type": "explore", "prompt": "FAKE-SECRET-VALUE"}}}]}}
+{"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "CallDynamicTool", "input": {"namespace": "cursor", "toolName": "Task", "arguments": {"subagent_type": "explore", "prompt": "FAKE-SECRET-VALUE"}}}]}}
+{"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "CallDynamicTool", "input": {"namespace": "cursor", "toolName": "Task", "arguments": {"subagent_type": "shell", "prompt": "b", "run_in_background": true}}}]}}
+{"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "CallDynamicTool", "input": {"namespace": "cursor", "toolName": "Task", "arguments": {"subagent_type": "nope", "prompt": "c"}}}]}}
+{"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "Shell", "input": {"command": "one"}}]}}
+{"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "Shell", "input": {"command": "two"}}]}}
+{"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "Shell", "input": {"command": "three"}}]}}
+{"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "Shell", "input": {"command": "four"}}]}}

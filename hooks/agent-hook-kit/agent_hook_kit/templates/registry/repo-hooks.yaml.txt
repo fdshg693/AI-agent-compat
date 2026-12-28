@@ -1,0 +1,3 @@
+# Tells `skill-tools hooks install` where the catalog of this repository's hooks is.
+version: 1
+catalog: PACKAGE/generated/catalog.json

@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-hook-kit"
+version = "0.4.1"
+description = "Typed toolkit for writing one hook that runs on several AI coding agents"
+# Also the oldest Python a built hook may ask for (OLDEST_PYTHON in build/project.py).
+requires-python = ">=3.11"
+dependencies = []
+
+# Building needs these; a built hook does not. ruff is pinned because another version may
+# format differently, and then `build --check` fails on another machine.
+[project.optional-dependencies]
+build = ["pyyaml>=6.0,<7", "ruff==0.16.2"]
+
+[project.scripts]
+agent-hook-kit = "agent_hook_kit.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9.1.1", "pytest-xdist>=3.8", "mypy>=1.18,<3", "types-PyYAML>=6.0"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["agent_hook_kit*"]
+
+[tool.setuptools.package-data]
+agent_hook_kit = ["py.typed", "templates/**/*.txt", "kilo/bridge.ts"]
+
+[tool.pytest.ini_options]
+pythonpath = ["tests"]

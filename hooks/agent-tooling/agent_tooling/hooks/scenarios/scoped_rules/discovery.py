@@ -9,7 +9,6 @@ from agent_tooling.core.fs_links import find_files
 from agent_tooling.core.glob import glob_regex, match_path
 from agent_tooling.core.paths import normalize_repo_relative_path
 from .definition import FILE_REGEXES, RULES_DIRECTORY, SCENARIO_ID
-from .cache import CACHE_NAME, cache_key, load_emitted, save_emitted
 from .rules import MatchedRule, RuleOrigin, RuleValidationError, parse_rule
 
 __all__ = [
@@ -53,16 +52,13 @@ def discover_scoped_rules(
     root: Path,
     touched_paths,
     *,
-    session_id: str,
     file_regexes: tuple[str, ...] | None = None,
-    cache_name: str = CACHE_NAME,
 ) -> list[MatchedRule]:
-    """Return each newly applicable Rule once, in deterministic order.
+    """Return each applicable Rule once, in deterministic order.
 
     Rule globs are evaluated directly against the supplied paths, including
     paths that do not exist yet (for example an Add File patch).
     """
-    root = Path(root).resolve()
     expressions = FILE_REGEXES if file_regexes is None else file_regexes
     regexes = _compile_regexes(tuple(expressions))
     touched = set()
@@ -74,7 +70,8 @@ def discover_scoped_rules(
     if not touched:
         return []
 
-    cache_path, emitted = load_emitted(session_id, cache_name)
+    # Only now: the touched paths may go through the same symlink as the given root.
+    root = Path(root).resolve()
     found: list[MatchedRule] = []
     for path in rule_paths(root):
         rule = parse_rule(path, root)
@@ -88,10 +85,6 @@ def discover_scoped_rules(
                     origins.append(RuleOrigin(rule.relative_path, pattern, touched_path))
         if not origins:
             continue
-        key = cache_key(rule.relative_path, rule.content_fingerprint)
-        if key in emitted:
-            continue
-        emitted.add(key)
         origins.sort(key=lambda origin: (origin.matched_path, origin.pattern))
         found.append(
             MatchedRule(
@@ -104,7 +97,6 @@ def discover_scoped_rules(
                 origins=tuple(origins),
             )
         )
-    save_emitted(cache_path, emitted)
     return found
 
 

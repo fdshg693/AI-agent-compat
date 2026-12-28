@@ -42,9 +42,9 @@ def test_export_since_keeps_events_before_the_cutoff(fixture_home, capsys, monke
     seen = []
     real = cli.iter_events
 
-    def track(adapter, session, f=None):
+    def track(session, f=None):
         seen.append(f)
-        yield from real(adapter, session, f)
+        yield from real(session, f)
 
     monkeypatch.setattr(cli, "iter_events", track)
     assert cli.main(["export", "--tool", "claude"]) == 0
@@ -73,9 +73,9 @@ def test_export_streams_without_buffering(fixture_home, capsys, monkeypatch):
             order.append(("pull-session", s.id))
             yield s
 
-    def track_events(adapter, s, f=None):
+    def track_events(s, f=None):
         order.append(("pull-events", s.id))
-        for e in real_events(adapter, s, f):
+        for e in real_events(s, f):
             order.append(("pull-event", s.id))
             yield e
 

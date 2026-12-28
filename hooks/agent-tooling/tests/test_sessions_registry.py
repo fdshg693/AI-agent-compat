@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import signal
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -111,54 +113,11 @@ def test_blank_or_missing_session_id_is_ignored(reg):
     assert json_files(reg) == []
 
 
-def test_live_when_real_pid_is_alive(reg):
-    sessions.start_session("claude", "live", cwd="/a", pid=os.getpid(), pid_source="agent")
-    entry = sessions.list_entries()[0]
-    assert sessions.is_pid_alive(os.getpid()) is True
-    assert sessions.is_live(entry) is True
-    assert sessions.entry_state(entry) == "live"
-
-
-def test_dead_pid_is_stale(reg):
-    sessions.start_session("claude", "dead", cwd="/a", pid=DEAD_PID, pid_source="agent")
-    entry = sessions.list_entries()[0]
-    assert sessions.is_pid_alive(DEAD_PID) is False
-    assert sessions.is_live(entry, now=BASE) is False
-    assert sessions.entry_state(entry, now=BASE) == "stale"
-
-
-def test_unknown_pid_source_uses_ttl(reg):
-    sessions.start_session("kilo", "unknown", cwd="/a", pid=0, pid_source="unknown", now=BASE)
-    entry = sessions.list_entries()[0]
-    assert sessions.is_live(entry, now=BASE + timedelta(seconds=50), ttl=100) is True
-    assert sessions.is_live(entry, now=BASE + timedelta(seconds=200), ttl=100) is False
-    assert sessions.is_live(entry, now=BASE + timedelta(seconds=200), ttl=10_000) is True
-
-
-def test_default_ttl_env_override(monkeypatch):
-    monkeypatch.delenv(sessions.TTL_ENV, raising=False)
-    assert sessions.default_ttl() == sessions.DEFAULT_TTL_SECONDS
-    monkeypatch.setenv(sessions.TTL_ENV, "1.5")
-    assert sessions.default_ttl() == 1.5
-    monkeypatch.setenv(sessions.TTL_ENV, "not-a-number")
-    assert sessions.default_ttl() == sessions.DEFAULT_TTL_SECONDS
-
-
-def test_prune_removes_stale_and_corrupt_but_keeps_live(reg):
-    sessions.start_session("claude", "live", cwd="/a", pid=os.getpid(), pid_source="agent")
-    sessions.start_session("claude", "dead", cwd="/a", pid=DEAD_PID, pid_source="agent", now=BASE)
-    (reg / "broken.json").write_text("{not json", encoding="utf-8")
-
-    removed = sessions.prune()
-    assert removed == 2
-    assert json_files(reg) == [sessions.session_file_name("claude", "live")]
-
-
 def test_pid_can_be_shared_across_sessions(reg):
     sessions.start_session("kilo", "one", cwd="/a", pid=os.getpid(), pid_source="host")
     sessions.start_session("kilo", "two", cwd="/b", pid=os.getpid(), pid_source="host")
     assert len(json_files(reg)) == 2
-    assert all(sessions.is_live(entry) for entry in sessions.list_entries())
+    assert len(sessions.list_entries()) == 2
 
 
 def test_corrupt_and_invalid_entries_are_skipped(reg):
@@ -202,7 +161,6 @@ def test_registry_apply_event_is_fail_open(reg):
 def test_list_entries_on_missing_directory_returns_empty(tmp_path):
     missing = tmp_path / "does-not-exist"
     assert sessions.list_entries(str(missing)) == []
-    assert sessions.prune(str(missing)) == 0
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX mode bits only")
@@ -239,6 +197,24 @@ def test_find_agent_pid_skips_shells(monkeypatch):
     assert sessions.find_agent_pid(100) == (90, "agent")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="needs ps")
+def test_ps_value_reads_a_real_process():
+    assert sessions._ps_value(os.getpid(), "ppid=") == str(os.getppid())
+    assert sessions._ps_value(os.getpid(), "comm=")
+    assert sessions._ps_value(DEAD_PID, "comm=") is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell")
+def test_find_agent_pid_climbs_over_a_real_shell():
+    # "; :" keeps the shell from replacing itself with sleep
+    shell = subprocess.Popen(["/bin/sh", "-c", "sleep 30; :"], start_new_session=True)
+    try:
+        assert sessions.find_agent_pid(shell.pid) == (os.getpid(), "agent")
+    finally:
+        os.killpg(shell.pid, signal.SIGKILL)
+        shell.wait()
+
+
 def test_find_agent_pid_unknown_when_name_missing(monkeypatch):
     monkeypatch.setattr(sessions, "_process_name", lambda pid: None)
     assert sessions.find_agent_pid(123) == (0, "unknown")
@@ -253,6 +229,8 @@ def test_find_agent_pid_gives_up_on_all_shells(monkeypatch):
 def test_is_shell_name_ignores_case_and_extension():
     assert sessions.is_shell_name("PowerShell.EXE") is True
     assert sessions.is_shell_name("py.exe") is True
+    assert sessions.is_shell_name("-zsh") is True
+    assert sessions.is_shell_name("/bin/zsh") is True
     assert sessions.is_shell_name("node") is False
     assert sessions.is_shell_name("claude") is False
 

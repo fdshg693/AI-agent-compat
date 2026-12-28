@@ -1,6 +1,6 @@
 """端末種別ごとの通知（音・視覚通知）。フック本体ではない。
 
-各エージェントのアダプタ（例: `adapters/claude/stop_alert.py`）から呼ぶ共通処理。
+フックの本体（`hooks/scenarios/stop_alert/body.py` など）から呼ぶ共通処理。
 `_platform_key()`（`sys.platform`。interop が有効な WSL だけ `wsl`）で下の表から
 バックエンドを選び、表に無い OS では
 `{"ok": False, "mode": "unsupported"}` を返すだけにする。
@@ -152,7 +152,7 @@ def notify_suppression(state_dir: Path | None, session_id: str = "") -> dict:
 
     戻り値は `{"snooze": {"scope": "global"|"session", "until": <epoch 秒>} | None,
     "mute": 同じ形 | None}`。スヌーズは音も窓も、消音は音だけを止める合図で、
-    `notify_sound`／`notify_popup` の `enabled` への合成はアダプタが行う。
+    `notify_sound`／`notify_popup` の `enabled` への合成はフックの本体が行う。
     抑止のボタンを持つ OS（`_POPUP_WINDOWS` にある OS＝Windows）だけで判定し、
     それ以外の OS・`state_dir` が無い・状態ファイルが読めないときは抑止なしを返す。
     """

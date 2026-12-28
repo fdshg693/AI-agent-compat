@@ -4,6 +4,8 @@ Spec: skills/plugins/ai-tools-knowledge/skills/antigravity-logs/SKILL.md (+ form
 
 - Base: ``AGENT_LOGS_ANTIGRAVITY_DIR`` > ``~/.gemini``; the three roots below it are all
   scanned and conversations are de-duplicated by id. ``Session.source`` is the root name.
+  ``origin`` follows from it, except for ``antigravity``, which the IDE, the CLI and the
+  agent manager share.
 - Per conversation, 3-level fallback:
   1. body from ``brain/<id>/.system_generated/logs/transcript_full.jsonl``
      (else the truncated ``transcript.jsonl``);
@@ -13,12 +15,15 @@ Spec: skills/plugins/ai-tools-knowledge/skills/antigravity-logs/SKILL.md (+ form
   with the newest ``last_modified_time``. Title / workspace fall back to any root's summary.
   Title: user rename in ``annotations/<id>.pbtxt`` > summary ``title`` > first line of
   ``preview`` (``title`` is often empty).
-- SQLite is always opened with ``mode="copy"`` (``mode=ro`` was suspected of leaving
-  ``-wal``/``-shm`` next to the originals).
 - Tokens: ``input_tokens`` / ``output_tokens`` / ``cache_read_tokens`` of each
   ``PLANNER_RESPONSE`` step, put on the first event emitted for that step. No cost.
 - Tool results carry no name / id: they are paired in order with the calls of the
   preceding ``PLANNER_RESPONSE``; ``call_id`` is synthesized as ``<step_index>.<n>``.
+- Activities come from the transcript only. Skills: the ``<SKILL>`` block of a slash command,
+  or reading ``SKILL.md`` (``inferred``, once per skill and session). Subagents:
+  ``invoke_subagent``, whose result only says that the child was launched, so there is no
+  duration. Hooks: only denials, blocked stops and injected messages leave a trace, and
+  none names the script. Reasons and injected text are not kept.
 - ``daemon/`` (``csrfToken``), ``installation_id``, ``log/``, ``presence/`` are never opened;
   secret-looking keys are dropped from ``Event.raw``.
 """
@@ -33,13 +38,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from agent_logs.adapters.base import Adapter
-from agent_logs.model import Event, Filters, Session, SourceInfo
+from agent_logs.activity import skill_from_path
+from agent_logs.adapters.base import Adapter, derive_origin
+from agent_logs.model import Activity, Event, Filters, Session, SourceInfo
 from agent_logs.paths import home, list_dir, mtime, normalize_path, tool_root
 from agent_logs.readers import dumps_compact, iter_jsonl, open_sqlite, text_of
 from agent_logs.timeutil import parse_ts
 
 ROOTS = ("antigravity", "antigravity-cli", "antigravity-ide")
+_ORIGINS = {"antigravity-cli": "terminal", "antigravity-ide": "ide"}
 _SUMMARY_COLS = (
     "conversation_id",
     "title",
@@ -60,6 +67,13 @@ _SYSTEM_TYPES = {
     "ERROR_MESSAGE",
 }
 _SUMMARY_TYPES = {"CHECKPOINT", "CONVERSATION_HISTORY"}
+_SKILL_TAG = re.compile(r"<SKILL>\s*The user has explicitly invoked the \(([^()\n]+)\) skill")
+_WRAPPER = re.compile(r"\AThe following is a <SYSTEM_MESSAGE>.*?\n<SYSTEM_MESSAGE>\s*", re.S)
+_INJECTED = re.compile(r"message was injected by an? ([\w-]+) hook:")
+_STOP_BLOCKED = "Stop hook blocked termination:"
+_HOOK_DENIAL = "tool call denied by pre-tool hook"
+_PERMISSION_DENIAL = "permission check failed for"
+_CHILD_ID = re.compile(r'"conversationId":\s*"([^"]+)"')
 _TITLE_RE = re.compile(r'title:\s*"((?:[^"\\]|\\.)*)"')
 
 
@@ -90,9 +104,20 @@ class _Conv:
 class AntigravityAdapter(Adapter):
     name = "antigravity"
     env_var = "AGENT_LOGS_ANTIGRAVITY_DIR"
+    activity_kinds = ("skill", "subagent", "hook")
+    activity_gaps = {
+        "hook": "only denials, blocked stops and injected messages are recorded, not every run"
+    }
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._by_id: dict[str, _Conv] = {}  # every conversation, also those filtered out
 
     def base(self) -> Path:
         return tool_root(self.name, home() / ".gemini")
+
+    def places(self) -> list[Path]:
+        return [self.base() / r for r in ROOTS]
 
     # ------------------------------------------------------------ discovery
 
@@ -108,16 +133,16 @@ class AntigravityAdapter(Adapter):
         if not db.is_file():
             return []
         try:
-            with open_sqlite(db, mode="copy") as conn:
+            with open_sqlite(db) as conn:
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(conversation_summaries)")}
                 if "conversation_id" not in cols:
-                    self.warn(f"{db}: no conversation_summaries table")
+                    self.warn(f"{db}: no conversation_summaries table", kind="index", file=db)
                     return []
                 sel = ", ".join(c for c in _SUMMARY_COLS if c in cols)
                 rows = conn.execute(f"SELECT {sel} FROM conversation_summaries").fetchall()
                 return [dict(r) for r in rows if r["conversation_id"]]
         except Exception as exc:  # noqa: BLE001 - sqlite / OS errors per file
-            self.warn(f"{db}: {type(exc).__name__}: {exc}")
+            self.warn(f"{db}: {type(exc).__name__}: {exc}", kind="index", file=db)
             return []
 
     def _scan_root(self, root_name: str) -> dict[str, _Cand]:
@@ -207,7 +232,9 @@ class AntigravityAdapter(Adapter):
     # ------------------------------------------------------------ sessions
 
     def iter_sessions(self, filters: Filters) -> Iterator[Session]:
-        for conv in self._conversations():
+        conversations = self._conversations()
+        self._by_id = {c.id: c for c in conversations}
+        for conv in conversations:
             p = conv.primary
             if filters.since:
                 latest = max(
@@ -228,20 +255,24 @@ class AntigravityAdapter(Adapter):
             if s is not None:
                 yield s
 
+    def parent_session(self, session: Session) -> Session | None:
+        conv = self._by_id.get(session.parent_id or "")
+        if conv is None:
+            return None
+        s = Session(id=conv.id, tool=self.name, source=conv.primary.root)
+        _link(s, _summary_of(conv))
+        return s
+
     def _session(self, conv: _Conv) -> Session | None:
         p = conv.primary
         cands = [p, *conv.others]
-        summ_c = next((c for c in cands if c.summary), None)
-        if p.summary is None and summ_c is not None:
-            # newest summary among the other roots
-            summ_c = max((c for c in cands if c.summary), key=lambda c: _key(c.summary_time))
-        summary = p.summary or (summ_c.summary if summ_c else None) or {}
+        summary = _summary_of(conv)
         s = Session(id=conv.id, tool=self.name, source=p.root)
         uris = _json_list(summary.get("workspace_uris"))
         if uris:
             s.cwd = str(uris[0])
             s.project = normalize_path(s.cwd)
-        s.parent_id = summary.get("parent_conversation_id") or None
+        _link(s, summary)
         title = None
         for c in cands:
             if c.annotation:
@@ -276,7 +307,7 @@ class AntigravityAdapter(Adapter):
                     if v is not None:
                         tok[k] = (tok[k] or 0) + v
         except OSError as exc:
-            self.warn(f"{p.transcript}: {exc}")
+            self.warn(f"{p.transcript}: {exc}", file=p.transcript)
             return s
         s.message_count, s.tool_call_count = msgs, calls
         for k, v in tok.items():
@@ -318,6 +349,7 @@ class AntigravityAdapter(Adapter):
                     tool_name=name or t.lower(),
                     call_id=cid,
                     text=text,
+                    ok=_worked(rec),
                     **base,
                 )
             else:
@@ -360,8 +392,131 @@ class AntigravityAdapter(Adapter):
             e.tokens_in, e.tokens_out, e.tokens_cache_read = tin, tout, tcache
         yield from events
 
+    # ------------------------------------------------------------ activities
+
+    def iter_activities(self, session: Session) -> Iterator[Activity]:
+        if not isinstance(session.ref, Path):
+            return
+        launches: dict[str, list[Activity]] = {}
+        explicit: list[Activity] = []
+        read: dict[str, Activity] = {}
+        hooks: list[Activity] = []
+
+        def new(kind: str, ev: Event, **values) -> Activity:
+            return Activity(session_id=session.id, tool=self.name, kind=kind, ts=ev.ts, **values)
+
+        for ev in self._walk(session.ref, session.id):
+            if ev.kind == "message" and ev.role == "user":
+                for name in _SKILL_TAG.findall(ev.text or ""):
+                    explicit.append(new("skill", ev, name=name, trigger="user", status="ok"))
+            elif ev.kind == "tool_call" and ev.tool_name in ("read_file", "invoke_subagent"):
+                args = _json_dict(ev.text)
+                if ev.tool_name == "read_file":
+                    name = skill_from_path(args.get("Path"))
+                    if name and name not in read:
+                        read[name] = new(
+                            "skill",
+                            ev,
+                            name=name,
+                            trigger="file-read",
+                            call_id=ev.call_id,
+                            evidence="inferred",
+                        )
+                    continue
+                several = args.get("Subagents")
+                several = several if isinstance(several, list) and several else [args]
+                launches[ev.call_id or f"?{len(launches)}"] = [
+                    new(
+                        "subagent",
+                        ev,
+                        name=(a.get("TypeName") if isinstance(a, dict) else None) or None,
+                        trigger="model",
+                        call_id=ev.call_id,
+                    )
+                    for a in several
+                ]
+            elif ev.kind == "tool_result":
+                error = text_of(ev.raw.get("error")) or ""
+                denied = error.startswith(_HOOK_DENIAL)
+                if denied:
+                    hooks.append(
+                        new(
+                            "hook",
+                            ev,
+                            trigger=f"PreToolUse:{ev.tool_name}",
+                            status="blocked",
+                            call_id=ev.call_id,
+                        )
+                    )
+                acts = launches.get(ev.call_id or "", [])
+                children = _CHILD_ID.findall(ev.text or "") if acts else []
+                for i, act in enumerate(acts):
+                    if denied:
+                        act.status = "blocked"
+                    elif ev.raw.get("status") == "ERROR":
+                        act.status = None if error.startswith(_PERMISSION_DENIAL) else "error"
+                    elif len(children) == len(acts):
+                        act.child_id = children[i]
+            elif ev.kind == "system" and ev.raw.get("type") == "SYSTEM_MESSAGE":
+                found = _system_hook(ev.text or "")
+                if found:
+                    hooks.append(new("hook", ev, trigger=found[0], status=found[1]))
+        yield from explicit
+        named = {a.name for a in explicit}
+        yield from (a for name, a in read.items() if name not in named)
+        for acts in launches.values():
+            yield from acts
+        yield from hooks
+
 
 # ---------------------------------------------------------------- helpers
+
+
+def _worked(rec: dict[str, Any]) -> bool | None:
+    """A failed command is ``DONE`` with an ``exit_code``; refused calls give ``None``."""
+    if rec.get("status") == "ERROR":
+        error = text_of(rec.get("error")) or ""
+        return None if error.startswith((_HOOK_DENIAL, _PERMISSION_DENIAL)) else False
+    if rec.get("status") != "DONE":
+        return None
+    return not _int(rec.get("exit_code"))
+
+
+def _system_hook(text: str) -> tuple[str, str] | None:
+    """``(event, status)`` when a system message was written for a hook."""
+    head = _WRAPPER.sub("", text)[:300]
+    # Messages from other agents can quote anything.
+    if re.match(r"\[Message\](?![^\n]*\bsender=system\b)", head):
+        return None
+    if _STOP_BLOCKED in head:
+        return "Stop", "blocked"
+    m = _INJECTED.search(head)
+    if not m:
+        return None
+    return "".join(p[:1].upper() + p[1:] for p in m.group(1).split("-")), "ok"
+
+
+def _json_dict(text: str | None) -> dict[str, Any]:
+    try:
+        value = json.loads(text or "")
+    except json.JSONDecodeError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _summary_of(conv: _Conv) -> dict[str, Any]:
+    """The summary row of its own root, else the newest one among the other roots."""
+    if conv.primary.summary:
+        return conv.primary.summary
+    found = [c for c in conv.others if c.summary]
+    return max(found, key=lambda c: _key(c.summary_time)).summary or {} if found else {}
+
+
+def _link(s: Session, summary: dict[str, Any]) -> None:
+    # Set for subagents only: a fork leaves it empty.
+    s.parent_id = summary.get("parent_conversation_id") or None
+    s.child = s.parent_id is not None
+    derive_origin(s, _ORIGINS.get(s.source or ""))
 
 
 def _key(dt: datetime | None) -> float:

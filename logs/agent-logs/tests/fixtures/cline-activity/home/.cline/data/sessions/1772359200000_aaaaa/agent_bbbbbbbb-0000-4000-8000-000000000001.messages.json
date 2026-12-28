@@ -1,0 +1,46 @@
+{
+ "version": 1,
+ "agent": "subagent",
+ "sessionId": "1772359200000_aaaaa__agent_bbbbbbbb-0000-4000-8000-000000000001",
+ "messages": [
+  {
+   "id": "m1",
+   "role": "user",
+   "ts": 1772359200000,
+   "content": [
+    {
+     "type": "text",
+     "text": "unique task"
+    }
+   ]
+  },
+  {
+   "id": "a1",
+   "role": "assistant",
+   "ts": 1772359201000,
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "call_1",
+     "name": "spawn_agent",
+     "input": {
+      "task": "nested task"
+     }
+    }
+   ]
+  },
+  {
+   "id": "r1",
+   "role": "user",
+   "ts": 1772359201500,
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "call_1",
+     "name": "spawn_agent",
+     "content": "{\"text\": \"FAKE-SECRET-VALUE\", \"iterations\": 1, \"finishReason\": \"completed\", \"usage\": {\"inputTokens\": 100, \"outputTokens\": 20}}"
+    }
+   ]
+  }
+ ]
+}

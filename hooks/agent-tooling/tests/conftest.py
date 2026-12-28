@@ -9,10 +9,12 @@ if str(REPO_ROOT) not in sys.path:
 
 
 @pytest.fixture(autouse=True)
-def _no_copilot_cli(monkeypatch):
-    """Keep a Copilot CLI shell from tripping the guard in generated Claude hooks.
+def _no_other_agent(monkeypatch):
+    """Keep Copilot CLI and Grok Build from tripping the guard in generated Claude hooks.
 
     ``generated/claude/*.py`` exit 0 silently at import when ``COPILOT_CLI=1``
-    and ``CLAUDECODE`` is unset. Tests that want the guard set it themselves.
+    and ``CLAUDECODE`` is unset, or when ``GROK_HOOK_EVENT`` is set.
+    Tests that want the guard set it themselves.
     """
     monkeypatch.delenv("COPILOT_CLI", raising=False)
+    monkeypatch.delenv("GROK_HOOK_EVENT", raising=False)

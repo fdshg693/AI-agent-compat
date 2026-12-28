@@ -1,0 +1,17 @@
+set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
+
+# List available recipes
+default:
+    @just --list
+
+# Unit tests (made-up registries only; never reads real sessions)
+test:
+    mise exec -- uv run pytest "{{justfile_directory()}}/tests"
+
+# Run the CLI from the source tree (e.g. `just run --all`)
+run *args:
+    mise exec -- uv run --project "{{justfile_directory()}}" agent-live {{args}}
+
+# Install `agent-live` as a global command (editable)
+install:
+    mise exec -- uv tool install --editable "{{justfile_directory()}}"

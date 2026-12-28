@@ -1,0 +1,13 @@
+# Written with agent-hook-kit: events and matchers come from the function in body.py.
+# Codex only sends apply_patch here, and Copilot denies a call when the hook cannot start.
+id: protect_generated
+description: .agents/protect-generated.json に書いた生成物への直接編集を拒否し、直すソースと再生成のコマンドを案内する
+module: agent_tooling.hooks.scenarios.protect_generated.body
+distributable: true
+agents:
+  claude: {}
+  codex: {}
+  cursor: {}
+  antigravity: {}
+  copilot: {}
+  kilo: {}

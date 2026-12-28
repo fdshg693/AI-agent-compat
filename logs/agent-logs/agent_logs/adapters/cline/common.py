@@ -17,7 +17,7 @@ _TITLE_LEN = 80
 _SUM_KEYS = ("tokens_in", "tokens_out", "tokens_cache_read", "tokens_cache_write", "cost")
 
 
-def load_json(path: Path, warn: Callable[[str], None]) -> Any:
+def load_json(path: Path, warn: Callable[..., None]) -> Any:
     """read_json with one retry (files are rewritten whole while a task runs)."""
     if path.name in _SECRET_NAMES or is_link_like(path):
         return None
@@ -25,7 +25,7 @@ def load_json(path: Path, warn: Callable[[str], None]) -> Any:
     if data is None:
         data = read_json(path)
     if data is None:
-        warn(f"{path}: unreadable JSON")
+        warn(f"{path}: unreadable JSON", file=path)
     return data
 
 

@@ -14,7 +14,7 @@
 | Cline          | なし（プラグイン / CLI hook はある）                                                            | [cline-plugin-writer](../../../../../skills/plugins/ai-tools-knowledge/skills/cline-plugin-writer/SKILL.md) |
 | GitHub Copilot | [copilot-hooks](../../../../../skills/plugins/ai-tools-knowledge/skills/copilot-hooks/SKILL.md) | 同左                                                                                                        |
 
-このディレクトリの `generated/` にアダプタが無いのは Cline（command hook 契約が無い）だけ。
+このディレクトリの `generated/` に無いのは Cline（command hook 契約が無い）だけ。
 
 ## Codex
 
@@ -30,7 +30,7 @@
 
 専用の Hooks 作成スキルは無い。`.cursor/hooks.json` の仕様は公式ドキュメント参照スキルで調べる。
 
-- [cursor-docs](../../../../../skills/plugins/ai-tools-knowledge/skills/cursor-docs/SKILL.md) — `cursor.com/docs/hooks.md`。
+- [cursor-docs](../../../../../skills/plugins/ai-tools-knowledge/skills/cursor-docs/SKILL.md) — `docs.grok.com/build/agents-window/hooks.md`（旧 `cursor.com/docs/hooks.md`）。
 - プラグインに hooks を同梱するなら [cursor-plugin-use](../../../../../skills/plugins/ai-tools-knowledge/skills/cursor-plugin-use/SKILL.md)。
 - Python SDK から `.cursor/hooks.json` を効かせるなら [cursor-sdk-use](../../../../../skills/plugins/ai-tools-knowledge/skills/cursor-sdk-use/SKILL.md)（同梱 [hooks.md](../../../../../skills/plugins/ai-tools-knowledge/skills/cursor-sdk-use/hooks.md)）。
 
@@ -57,7 +57,7 @@ stdin JSON の command hook 契約は無い（このディレクトリの `gener
 
 ## GitHub Copilot
 
-アダプタは `agent_sessions` と `notify`（`../adapters/copilot/`）。
+対応するフックは `agent_sessions`・`notify`・`protect_generated`。
 
 - [copilot-hooks](../../../../../skills/plugins/ai-tools-knowledge/skills/copilot-hooks/SKILL.md) — Copilot CLI・VS Code の Copilot ハーネス・cloud agent の hooks。読み込み元（`.github/hooks/*.json`・`~/.copilot/hooks/*.json`・リポジトリの `.claude/settings.json`）、イベント、camelCase と PascalCase のペイロード、終了コード（`preToolUse` は fail-closed）。同梱 [references/hooks.md](../../../../../skills/plugins/ai-tools-knowledge/skills/copilot-hooks/references/hooks.md) が詳細。
 - [writing-plugins](../../../../../skills/plugins/ai-tools-knowledge/skills/copilot-writing-plugins/SKILL.md) — agent plugin に同梱する hooks。コンポーネント設計は同梱 [references/components.md](../../../../../skills/plugins/ai-tools-knowledge/skills/copilot-writing-plugins/references/components.md)。

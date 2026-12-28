@@ -3,6 +3,7 @@
 # here: the installer builds them from the install location.
 id: agent_sessions
 description: AIエージェントのセッション開始/終了/CWD変更をユーザー単位のセッションレジストリへ反映する（注入しない）
+module: agent_tooling.hooks.scenarios.agent_sessions.body
 distributable: true
 agents:
   claude:
@@ -14,15 +15,12 @@ agents:
       - event: SessionEnd
         matcher: "*"
   codex:
-    registrations:
-      - event: SessionStart
+    registration_overrides:
+      SessionStart:
         statusMessage: Registering agent session
-      - event: SessionEnd
+      SessionEnd:
         statusMessage: Removing agent session
-  cursor:
-    registrations:
-      - event: sessionStart
-      - event: sessionEnd
+  cursor: {}
   antigravity:
     registrations:
       - event: PreToolUse
@@ -30,8 +28,5 @@ agents:
       - event: PreInvocation
       - event: Stop
   # camelCase 名で登録する（PascalCase 名は Claude 互換のペイロードになる）。サブエージェントのイベントは無視
-  copilot:
-    registrations:
-      - event: sessionStart
-      - event: sessionEnd
+  copilot: {}
   kilo: {}

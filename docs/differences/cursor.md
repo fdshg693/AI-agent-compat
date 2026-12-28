@@ -1,7 +1,7 @@
 ---
 type: AI Tool
 title: Cursor と Claude Code の書き方の違い
-description: Lists only the points where Cursor (the AI code editor and its `agent` CLI) differs from Claude Code when writing skills, plugins, marketplaces, rules, memory files, hooks and subagents, with links to the minimal format samples in agent-compat/formats/cursor and to the ai-tools-knowledge skills that are the source of truth. Use when porting or comparing a Claude Code skill, plugin, rule, hook or subagent for Cursor, or when checking which Claude Code frontmatter fields Cursor does not support.
+description: Lists only the points where Cursor (now the Agents Window of Grok Build, plus the legacy `agent` CLI; not the newer `grok`) differs from Claude Code when writing skills, plugins, marketplaces, rules, memory files, hooks and subagents, with links to the minimal format samples in agent-compat/formats/cursor and to the ai-tools-knowledge skills that are the source of truth. Use when porting or comparing a Claude Code skill, plugin, rule, hook or subagent for Cursor, or when checking which Claude Code frontmatter fields Cursor does not support.
 tags: [cursor, claude-code]
 generated: { by: claude-opus-5-5, at: 2026-11-10T11:06:35Z }
 status: draft
@@ -9,7 +9,7 @@ status: draft
 
 # Cursor と Claude Code の書き方の違い
 
-Claude Code を基準に、Cursor で書き方が変わる点だけを並べる。仕組みの詳細と出典は各知識スキル、実物の形は [formats/cursor](../../formats/cursor/README.md) を見る。
+Claude Code を基準に、Cursor で書き方が変わる点だけを並べる。対象は Grok Build（旧 Cursor）の Agents Window と、旧 CLI（`agent`・`cursor-agent`）。旧 CLI の後継の `grok` は、設定フォルダ（`.grok/`）もフックの形式も違う別の製品で、ここでは扱わない。仕組みの詳細と出典は各知識スキル、実物の形は [formats/cursor](../../formats/cursor/README.md) を見る。
 
 ## スキル
 
@@ -31,7 +31,7 @@ Claude Code を基準に、Cursor で書き方が変わる点だけを並べる�
 
 ## ルール
 
-- `.claude/rules/*.md`（`paths`）の代わりに `.cursor/rules/**/*.mdc`。拡張子は `.mdc` 必須で、`.md` は無視される。
+- `.claude/rules/*.md`（`paths`）の代わりに `.cursor/rules/**/*.mdc`。拡張子は `.mdc` 必須で、`.md` は無視される。ただし `grok` で開くと、直下の `.md` は毎回全文が読まれるので、`README.md` も置かない。
 - frontmatter は `alwaysApply`・`description`・`globs` の組み合わせで、常時／ファイル一致／Agent 判断／`@rule-name` 手動 の4通りになる。
 - ルールは Agent（Chat）だけに効く。Tab と Inline Edit（Ctrl+K）には効かない。
 - サンプル: [rule/rule.example.mdc](../../formats/cursor/rule/rule.example.mdc)（`tools/coding-agent/agents-rules` の出力と同じ形）。出典: [cursor-memory](../../../skills/plugins/ai-tools-knowledge/skills/cursor-memory/SKILL.md)（`memory.md`）。
@@ -48,7 +48,7 @@ Claude Code を基準に、Cursor で書き方が変わる点だけを並べる�
 
 - `settings.json` ではなく専用の `hooks.json`（`"version": 1`）。プロジェクトは `.cursor/hooks.json`（コマンドはリポジトリルート相対）、ユーザーは `~/.cursor/hooks.json`（`~/.cursor/` 相対）。
 - イベント名は小文字始まり（`beforeShellExecution`・`preToolUse`・`afterFileEdit`・`stop` など）。エディタ固有の `beforeTabFileRead`・`workspaceOpen` もある。
-- stdin／stdout とも JSON。終了コード 2 で拒否、それ以外の失敗は処理続行（fail-open）。
+- stdin／stdout とも JSON。終了コード 2 で拒否。異常終了と時間切れは、既定では処理続行（`failClosed: true` で止まる）。権限を決めるイベントで不正な JSON を返すと、`failClosed` に関係なく止まる。
 - Cloud agent ではコマンド型だけが動き、ユーザーフックと一部イベント（`sessionStart` など）は動かない。
 - プラグイン内での hooks の置き場所は未確認。
 - サンプル: [hooks/hooks.json](../../formats/cursor/hooks/hooks.json)。出典: [cursor-sdk-use](../../../skills/plugins/ai-tools-knowledge/skills/cursor-sdk-use/SKILL.md)（`hooks.md`・`references/hooks.md`）。

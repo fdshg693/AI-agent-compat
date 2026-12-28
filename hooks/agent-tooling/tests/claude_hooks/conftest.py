@@ -1,6 +1,6 @@
 """Fixtures for the Claude-only hooks (formerly .claude/hooks/tests/).
 
-Unit tests import the adapter modules (``agent_tooling.adapters.claude.*``).
+Unit tests import the bodies (``agent_tooling.hooks.scenarios.<id>.body``).
 End-to-end tests copy the *generated* single-file hook into a throwaway
 ``<project>/.claude/hooks/`` and run it with stdin JSON, so install-location
 path resolution (config/, .env, state/, logs/ next to the hook) is exercised
@@ -41,9 +41,11 @@ HOOK_ENV_VARS = (
     "AIM_TRANSLATE_MODEL",
     "AIM_SKILL_RECOMMEND_MODEL",
     # The generated Claude hooks exit early under GitHub Copilot CLI
-    # (``COPILOT_CLI=1`` without ``CLAUDECODE``); tests set both explicitly.
+    # (``COPILOT_CLI=1`` without ``CLAUDECODE``) and under Grok Build
+    # (``GROK_HOOK_EVENT``); tests set them explicitly.
     "COPILOT_CLI",
     "CLAUDECODE",
+    "GROK_HOOK_EVENT",
 )
 
 

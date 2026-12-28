@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 
-from agent_tooling.adapters.claude import inject_env_vars as hook
-from agent_tooling.adapters.claude.common.dotenv import load_dotenv_value
+from agent_tooling.hooks.common.dotenv import load_dotenv_value
+from agent_tooling.hooks.scenarios.inject_env_vars import body as hook
 
 # ---------------------------------------------------------------------------
 # parse_env_yaml
@@ -171,7 +171,11 @@ def test_build_export_prefix_multiple_vars_preserves_order():
 
 
 def _payload(tool_name, command):
-    return {"tool_name": tool_name, "tool_input": {"command": command}}
+    return {
+        "hook_event_name": "PreToolUse",
+        "tool_name": tool_name,
+        "tool_input": {"command": command},
+    }
 
 
 def test_e2e_no_config_is_noop(install_hook):
@@ -291,3 +295,20 @@ def test_e2e_powershell_uses_env_syntax(install_hook):
     assert result.returncode == 0
     command = json.loads(result.stdout)["hookSpecificOutput"]["updatedInput"]["command"]
     assert command == "$env:FOO='bar'\nGet-ChildItem"
+
+
+def test_e2e_values_stay_out_of_the_logs(install_hook, tmp_path):
+    hook_ = install_hook("inject_env_vars")
+    (hook_.config_dir / "inject_env_vars.yaml").write_text(
+        "vars:\n  TOKEN: s3cret-value\n", encoding="utf-8"
+    )
+    kit_log = tmp_path / "kit-log"
+    env = {"HOOK_LOG": "true", "AGENT_HOOK_KIT_LOG": str(kit_log)}
+    result = hook_.run(_payload("Bash", "echo test"), env=env)
+    assert "s3cret-value" in result.stdout
+    logs = [*(hook_.hooks_dir / "logs").rglob("*.log"), *kit_log.iterdir()]
+    assert len(logs) == 2
+    for path in logs:
+        assert "s3cret-value" not in path.read_text(encoding="utf-8")
+    assert "s3cret-value" not in result.stderr
+    assert "s3cret-value" not in json.loads(result.stdout)["systemMessage"]

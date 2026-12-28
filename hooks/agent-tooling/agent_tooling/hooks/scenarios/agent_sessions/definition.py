@@ -1,4 +1,4 @@
-"""Contract for the agent-sessions hook scenario.
+"""Contract for the agent_sessions hook scenario.
 
 This scenario only writes/removes entries in the per-user session registry
 (``agent_tooling.core.sessions``) and injects no context.  One artifact per
@@ -10,7 +10,7 @@ agent branches on the normalized ``action`` derived from the tool event:
 - ``heartbeat``: refresh ``last_seen`` only.
 
 ``pid_source`` records how the PID was obtained (``agent`` ancestor, ``host``
-shared server, or ``unknown``) and drives the liveness fallback in the store.
+shared server, or ``unknown``); ``agent-live`` uses it to tell what is still open.
 """
 
 from __future__ import annotations

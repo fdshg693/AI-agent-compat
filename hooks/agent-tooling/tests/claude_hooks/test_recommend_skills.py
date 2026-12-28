@@ -1,13 +1,23 @@
-"""recommend_skills (UserPromptSubmit): skill collection/parsing units and no-op e2e paths.
+"""recommend_skills (UserPromptSubmit): skill collection/parsing units judging, and e2e.
 
-Paths that reach ``aim_cli`` need network and an API key, so e2e covers only
-the fall-through cases. The generated hook keeps ``import yaml`` (declared in
+``aim`` needs network and an API key, so the tests replace ``run_aim``, or put a
+fake ``aim`` on PATH for the generated hook. The generated hook keeps ``import yaml`` (declared in
 ``project_imports``); the test venv has PyYAML via the dev group.
 """
 
 from __future__ import annotations
 
-from agent_tooling.adapters.claude import recommend_skills as hook
+import os
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+from agent_hook_kit.claude import CLAUDE
+from agent_hook_kit.testing import HookTester
+from agent_tooling.hooks.scenarios.recommend_skills import body as hook
 
 
 def _write_skill(dir_path, name=None, description="does something useful", extra=""):
@@ -162,7 +172,161 @@ def test_parse_recommendations_empty_response():
 
 
 # ---------------------------------------------------------------------------
-# End-to-end (no-op paths only)
+# The hook with ``run_aim`` replaced
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def recommending(tmp_path, monkeypatch, clean_hook_env):
+    """Run the hook over skills "alpha" and "beta", one per batch, with ``answer`` as aim.
+
+    Returns ``(result, log)``; ``log`` is what the hook records under ``HOOK_LOG``.
+    """
+    for name in ("alpha", "beta"):
+        _write_skill(tmp_path / "roots" / name, name=name)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "recommend_skills.yaml").write_text("roots: [roots]\n", encoding="utf-8")
+    log = {}
+
+    class Log:
+        def __enter__(self):
+            return log
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(hook, "hook_dir", lambda: tmp_path)
+    monkeypatch.setattr(hook, "debug_log", lambda hook_id: Log())
+    monkeypatch.setattr(hook.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setenv("AIM_SKILL_RECOMMEND_BATCH_SIZE", "1")
+
+    def run(answer, prompt="do something"):
+        monkeypatch.setattr(hook, "run_aim", answer)
+        result = HookTester(hook.hook, CLAUDE, cwd=tmp_path).prompt(prompt)
+        assert result.error is None
+        return result, log
+
+    return run
+
+
+def _pick_all(model, prompt, timeout, *, expand_paths=True):
+    names = [name for name in ("alpha", "beta") if f"- {name}: " in prompt]
+    return "\n".join(f"{name} :: fits" for name in names)
+
+
+def test_recommends_from_every_batch_in_order(recommending, monkeypatch):
+    monkeypatch.setenv("AIM_SKILL_RECOMMEND_MODEL", " some-alias ")
+    calls = []
+
+    def answer(model, prompt, timeout, *, expand_paths=True):
+        calls.append((model, "see @src/foo.py" in prompt, expand_paths))
+        return _pick_all(model, prompt, timeout)
+
+    result, log = recommending(answer, "see @src/foo.py")
+    assert calls == [("some-alias", True, False)] * 2
+    assert "(aim/some-alias)" in result.context
+    assert result.context.index("(alpha): fits") < result.context.index("(beta): fits")
+    assert log["recommendations"] == ["alpha", "beta"]
+
+
+def test_context_names_only_aim_when_the_model_is_not_set(recommending):
+    result, log = recommending(_pick_all)
+    assert "(aim)" in result.context
+    assert log["model"] == "default"
+
+
+def test_none_from_every_batch_adds_nothing(recommending):
+    result, log = recommending(lambda *args, **kwargs: "NONE")
+    assert result.context is None or result.context == ""
+    assert log["reason"] == "no relevant skills"
+    assert log["warnings"] == []
+
+
+@pytest.mark.parametrize(
+    ("error", "warning"),
+    [
+        (RuntimeError("aim exited with code 1: boom"), "boom"),
+        (subprocess.TimeoutExpired("aim", 45), "timed out"),
+        (FileNotFoundError("aim"), "aim call failed"),
+    ],
+)
+def test_failed_batch_keeps_the_others(recommending, error, warning):
+    def answer(model, prompt, timeout, *, expand_paths=True):
+        if "- alpha: " in prompt:
+            raise error
+        return _pick_all(model, prompt, timeout)
+
+    result, log = recommending(answer)
+    assert "(beta): fits" in result.context and "(alpha)" not in result.context
+    assert len(log["warnings"]) == 1 and warning in log["warnings"][0]
+
+
+def test_every_batch_failing_is_logged_as_a_failure(recommending):
+    def answer(*args, **kwargs):
+        raise RuntimeError("aim exited with code 1: unknown model")
+
+    result, log = recommending(answer)
+    assert not result.context
+    assert log["reason"] == "aim CLI failure"
+    assert all("unknown model" in warning for warning in log["warnings"])
+
+
+def test_missing_command_is_noop(recommending, monkeypatch):
+    monkeypatch.setattr(hook.shutil, "which", lambda name: None)
+    result, log = recommending(lambda *args, **kwargs: pytest.fail("aim was run"))
+    assert not result.context
+    assert log["reason"] == "aim command not found on PATH"
+
+
+# ---------------------------------------------------------------------------
+# judge_all
+# ---------------------------------------------------------------------------
+
+
+def test_judge_all_limits_concurrency(monkeypatch):
+    lock = threading.Lock()
+    running = 0
+    peak = 0
+
+    def answer(model, prompt, timeout, *, expand_paths=True):
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.02)
+        with lock:
+            running -= 1
+        return "NONE"
+
+    monkeypatch.setattr(hook, "run_aim", answer)
+    batches = [_batch(f"s{i}") for i in range(6)]
+    assert hook.judge_all("p", batches, "", 45, time.monotonic() + 60, 2, []) == [[]] * 6
+    assert peak == 2
+
+
+def test_judge_all_shares_the_total_time(monkeypatch):
+    now = 0.0
+    timeouts = []
+
+    def answer(model, prompt, timeout, *, expand_paths=True):
+        nonlocal now
+        timeouts.append(timeout)
+        now += timeout
+        raise subprocess.TimeoutExpired("aim", timeout)
+
+    monkeypatch.setattr(hook, "run_aim", answer)
+    monkeypatch.setattr(hook.time, "monotonic", lambda: now)
+    warnings = []
+    batches = [_batch("a"), _batch("b"), _batch("c")]
+    answers = hook.judge_all("p", batches, "", 45, hook.TOTAL_TIMEOUT, 1, warnings)
+    assert answers == [None] * 3
+    assert timeouts == [45, 30]
+    assert now == hook.TOTAL_TIMEOUT
+    assert "no time left" in warnings[-1]
+
+
+# ---------------------------------------------------------------------------
+# End-to-end
 # ---------------------------------------------------------------------------
 
 
@@ -195,16 +359,6 @@ def test_e2e_no_roots_configured_is_noop(install_hook):
     _assert_noop(hook_.run({"hook_event_name": "UserPromptSubmit", "prompt": "do something"}))
 
 
-def test_choose_model_uses_caller_default_when_unset_or_unknown():
-    models = {"glm-5.3-flash": "z-ai/glm-5.3-flash"}
-    default = "glm-5.3-flash"
-    assert hook.choose_model(None, models, default) == default
-    assert hook.choose_model("", models, default) == default
-    assert hook.choose_model("   ", models, default) == default
-    assert hook.choose_model("mini-m3", models, default) == default
-    assert hook.choose_model("  glm-5.3-flash  ", models, default) == "glm-5.3-flash"
-
-
 def test_e2e_roots_with_no_skill_md_is_noop(install_hook):
     hook_ = install_hook("recommend_skills")
     (hook_.project / "empty-root").mkdir()
@@ -212,3 +366,28 @@ def test_e2e_roots_with_no_skill_md_is_noop(install_hook):
         "roots:\n  - empty-root\n", encoding="utf-8"
     )
     _assert_noop(hook_.run({"hook_event_name": "UserPromptSubmit", "prompt": "do something"}))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the fake aim is a script with a shebang")
+def test_e2e_runs_aim_with_the_prompt_on_stdin(install_hook, tmp_path):
+    hook_ = install_hook("recommend_skills")
+    _write_skill(hook_.project / "roots" / "alpha", name="alpha")
+    (hook_.config_dir / "recommend_skills.yaml").write_text("roots: [roots]\n", encoding="utf-8")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    aim = bin_dir / "aim"
+    aim.write_text(
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        "assert sys.argv[1:] == ['--no-expand']\n"
+        "assert '@src/missing.py' in sys.stdin.read()\n"
+        "print('alpha :: fits')\n",
+        encoding="utf-8",
+    )
+    aim.chmod(0o755)
+    result = hook_.run(
+        {"hook_event_name": "UserPromptSubmit", "prompt": "fix @src/missing.py"},
+        env={"PATH": str(bin_dir)},
+    )
+    assert result.returncode == 0, result.stderr
+    assert "(alpha): fits" in result.stdout
