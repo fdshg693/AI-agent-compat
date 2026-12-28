@@ -30,7 +30,7 @@
 
 専用の Hooks 作成スキルは無い。`.cursor/hooks.json` の仕様は公式ドキュメント参照スキルで調べる。
 
-- [cursor-docs](../../../../../skills/plugins/ai-tools-knowledge/skills/cursor-docs/SKILL.md) — `cursor.com/docs/hooks.md`。
+- [cursor-docs](../../../../../skills/plugins/ai-tools-knowledge/skills/cursor-docs/SKILL.md) — `docs.grok.com/build/agents-window/hooks.md`（旧 `cursor.com/docs/hooks.md`）。
 - プラグインに hooks を同梱するなら [cursor-plugin-use](../../../../../skills/plugins/ai-tools-knowledge/skills/cursor-plugin-use/SKILL.md)。
 - Python SDK から `.cursor/hooks.json` を効かせるなら [cursor-sdk-use](../../../../../skills/plugins/ai-tools-knowledge/skills/cursor-sdk-use/SKILL.md)（同梱 [hooks.md](../../../../../skills/plugins/ai-tools-knowledge/skills/cursor-sdk-use/hooks.md)）。
 
