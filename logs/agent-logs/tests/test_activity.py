@@ -1,12 +1,17 @@
 import json
+import os
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
 from agent_logs import cli
 from agent_logs.activity import iter_activities, script_name, skills_read_by
 from agent_logs.adapters.base import Adapter
+from agent_logs.adapters.claude import ClaudeAdapter
 from agent_logs.model import Activity, Filters, Session
+from agent_logs.paths import list_dir, walk_files
+from agent_logs.query import iter_sessions
 
 MAIN = "aaaaaaaa-0000-4000-8000-000000000001"
 FORK = "bbbbbbbb-0000-4000-8000-000000000002"
@@ -224,3 +229,39 @@ def test_a_failing_session_becomes_a_warning():
 )
 def test_skills_read_by(command, expected):
     assert skills_read_by(command) == expected
+
+
+def _reverse_listing(monkeypatch):
+    """Make the file system list names in descending order."""
+    walk, iterdir = os.walk, Path.iterdir
+
+    def reversed_walk(*args, **kwargs):
+        for dir_path, dirs, files in walk(*args, **kwargs):
+            dirs.sort(reverse=True)  # in place, so that os.walk descends in this order
+            yield dir_path, dirs, sorted(files, reverse=True)
+
+    monkeypatch.setattr(os, "walk", reversed_walk)
+    monkeypatch.setattr(Path, "iterdir", lambda p: iter(sorted(iterdir(p), reverse=True)))
+
+
+def test_listing_order_does_not_matter(fixture_home, capsys, monkeypatch):
+    root = fixture_home("claude-activity") / ".claude"
+    args = ("--tool", "claude")
+    rows, files, folders = _run(capsys, *args)[0], list(walk_files(root)), list_dir(root)
+    _reverse_listing(monkeypatch)
+    assert (_run(capsys, *args)[0], list(walk_files(root)), list_dir(root)) == (
+        rows,
+        files,
+        folders,
+    )
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_the_copy_that_has_the_child_is_kept(fixture_home, reverse):
+    """A fork copies the call but not the child's file, and its id can sort first."""
+    fixture_home("claude-activity")
+    adapters = [ClaudeAdapter()]
+    f = Filters()
+    sessions = sorted(iter_sessions(adapters, f), key=lambda s: s.path, reverse=reverse)
+    found = [a for a in iter_activities(adapters, f, sessions) if a.call_id == "toolu_n1"]
+    assert [a.child_id for a in found] == ["nested"]

@@ -120,12 +120,13 @@ def is_link_like(path: str | os.PathLike) -> bool:
 
 
 def walk_files(root: Path, *, suffixes: tuple[str, ...] | None = None) -> Iterator[Path]:
-    """Files under ``root`` (recursive) without entering symlinked/junction dirs."""
+    """Files under ``root`` (recursive) without entering symlinked/junction dirs. In name
+    order: the file system's own order differs between machines and would change results."""
     if not root.is_dir():
         return
     for dir_path, dir_names, file_names in os.walk(root):
-        dir_names[:] = [d for d in dir_names if not is_link_like(os.path.join(dir_path, d))]
-        for name in file_names:
+        dir_names[:] = sorted(d for d in dir_names if not is_link_like(os.path.join(dir_path, d)))
+        for name in sorted(file_names):
             if suffixes is None or name.endswith(suffixes):
                 p = Path(dir_path) / name
                 if not is_link_like(p):
@@ -133,9 +134,9 @@ def walk_files(root: Path, *, suffixes: tuple[str, ...] | None = None) -> Iterat
 
 
 def list_dir(root: Path) -> list[Path]:
-    """Direct children of ``root`` that are not links (empty when missing)."""
+    """Direct children of ``root`` that are not links, in name order (empty when missing)."""
     try:
-        return [p for p in root.iterdir() if not is_link_like(p)]
+        return sorted(p for p in root.iterdir() if not is_link_like(p))
     except OSError:
         return []
 
