@@ -51,10 +51,12 @@ def iter_activities(
     """Activities of the selected sessions, each use once.
 
     ``--since`` / ``--until`` cut by the activity's own time; one without a time is kept.
-    Copies made by a fork share ``Activity.key`` with the original. Whichever is read
-    first is kept, so a copy still counts when its original is outside the selection.
+    Copies made by a fork share ``Activity.key`` with the original. One of those in the
+    selection is kept, so a copy still counts when its original is outside it: the first
+    that knows its child (a fork does not copy every child's file), else the first.
     """
-    seen: set[tuple] = set()
+    found: list[Activity] = []
+    at: dict[tuple, int] = {}  # key -> index in ``found``
     for s in iter_sessions(adapters, f) if sessions is None else sessions:
         adapter = s.adapter
         try:
@@ -63,16 +65,19 @@ def iter_activities(
                     continue
                 if act.key is not None:
                     key = (act.tool, act.kind, *act.key)
-                    if key in seen:
+                    i = at.setdefault(key, len(found))
+                    if i < len(found):
+                        if act.child_id and not found[i].child_id:
+                            found[i] = act
                         continue
-                    seen.add(key)
-                yield act
+                found.append(act)
         except Exception as exc:  # noqa: BLE001
             adapter.warn(
                 f"{s.id}: reading activities failed ({type(exc).__name__}: {exc})",
                 kind="activities",
                 session=s.id,
             )
+    yield from found
 
 
 # ------------------------------------------------------------ hook script names
